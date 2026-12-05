@@ -104,7 +104,7 @@ func (s heartbeatStateStore) Load(context.Context) (ports.State, error) {
 	return state, s.err
 }
 
-func (s heartbeatStateStore) Update(context.Context, uint64, func(*ports.State) error) (ports.State, error) {
+func (s heartbeatStateStore) Update(context.Context, func(*ports.State) error) (ports.State, error) {
 	return ports.State{}, errors.New("not used")
 }
 

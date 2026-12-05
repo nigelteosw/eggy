@@ -64,8 +64,7 @@ func TestDispatcherMarksEventAfterHandlerMutatesSharedState(t *testing.T) {
 	store := newMemoryStore()
 	dispatcher := NewDispatcher(func(id string) bool { return id == "42" }, store, map[events.Type]EventHandler{
 		events.TypeMessage: func(ctx context.Context, _ events.Event) error {
-			state, _ := store.Load(ctx)
-			_, err := store.Update(ctx, state.Version, func(state *ports.State) error {
+			_, err := store.Update(ctx, func(state *ports.State) error {
 				state.Repositories = map[string]ports.Repository{"eggy": {Name: "eggy"}}
 				return nil
 			})
@@ -197,12 +196,9 @@ func (s *memoryStore) Load(context.Context) (ports.State, error) {
 	defer s.mu.Unlock()
 	return s.state, nil
 }
-func (s *memoryStore) Update(_ context.Context, expected uint64, fn func(*ports.State) error) (ports.State, error) {
+func (s *memoryStore) Update(_ context.Context, fn func(*ports.State) error) (ports.State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state.Version != expected {
-		return ports.State{}, errors.New("conflict")
-	}
 	if err := fn(&s.state); err != nil {
 		return ports.State{}, err
 	}

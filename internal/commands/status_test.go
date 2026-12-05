@@ -29,7 +29,7 @@ func (s *accountStates) Load(ctx context.Context) (ports.State, error) {
 	return s.states[principal.AccountID], nil
 }
 
-func (s *accountStates) Update(context.Context, uint64, func(*ports.State) error) (ports.State, error) {
+func (s *accountStates) Update(context.Context, func(*ports.State) error) (ports.State, error) {
 	return ports.State{}, errors.New("status must not write state")
 }
 

@@ -8,8 +8,6 @@ import (
 	"github.com/nigelteosw/eggy/internal/core/approvals"
 )
 
-var ErrStateVersionConflict = errors.New("state version conflict")
-
 type State struct {
 	SchemaVersion     int                           `json:"schema_version"`
 	Version           uint64                        `json:"version"`
@@ -159,9 +157,16 @@ type LookChange struct {
 	CodeFont *string
 }
 
+// StateStore holds each account's operational state. Update is the only
+// write: it reads what is stored and applies mutate to it in one atomic step,
+// so a mutation always decides against the current record and two writers
+// can never lose each other's change. There is deliberately no "expected
+// version" to pass: every caller read the version only to hand it straight
+// back, so the check guarded nothing and failed any write that coincided with
+// another one -- an approve tap racing the chat message beside it.
 type StateStore interface {
 	Load(context.Context) (State, error)
-	Update(context.Context, uint64, func(*State) error) (State, error)
+	Update(context.Context, func(*State) error) (State, error)
 }
 
 // Describe says, in the owner's terms, what a mode does. Telegram's /mode reply

@@ -193,7 +193,7 @@ func (fakeContextStore) ReplaceDocument(context.Context, ports.ContextDocument, 
 type fakeStore struct{}
 
 func (fakeStore) Load(context.Context) (ports.State, error) { return ports.State{}, nil }
-func (fakeStore) Update(context.Context, uint64, func(*ports.State) error) (ports.State, error) {
+func (fakeStore) Update(context.Context, func(*ports.State) error) (ports.State, error) {
 	return ports.State{}, nil
 }
 

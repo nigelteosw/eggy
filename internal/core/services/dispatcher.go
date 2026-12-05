@@ -68,22 +68,18 @@ func (d *Dispatcher) Handle(ctx context.Context, event events.Event) error {
 	if err := handler(ctx, event); err != nil {
 		return err
 	}
-	state, err = d.store.Load(ctx)
-	if err != nil {
-		return err
-	}
-	if _, seen := state.ProcessedEvents[event.ID]; seen {
-		return nil
-	}
 	// The recorded time is when the event was handled, not the event's own
 	// timestamp: nothing reads the value except this retention sweep, and a
 	// sweep must measure how long ago Eggy saw an event. Keying off the
 	// producer's clock would expire a replayed old event on the write that
 	// recorded it, silently dropping the deduplication it exists for.
 	now := time.Now().UTC()
-	_, err = d.store.Update(ctx, state.Version, func(state *ports.State) error {
+	_, err = d.store.Update(ctx, func(state *ports.State) error {
 		if state.ProcessedEvents == nil {
 			state.ProcessedEvents = map[string]time.Time{}
+		}
+		if _, seen := state.ProcessedEvents[event.ID]; seen {
+			return nil
 		}
 		cutoff := now.Add(-processedEventRetention)
 		for id, handled := range state.ProcessedEvents {

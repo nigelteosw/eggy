@@ -59,7 +59,7 @@ func TestPrivateStoresRequireAPrincipal(t *testing.T) {
 		"ListTraces":          func() error { _, err := db.ListTraces(ctx, 5); return err },
 		"Trace":               func() error { _, _, _, err := db.Trace(ctx, "tr"); return err },
 		"State.Load":          func() error { _, err := db.State().Load(ctx); return err },
-		"State.Update":        func() error { _, err := db.State().Update(ctx, 0, func(*ports.State) error { return nil }); return err },
+		"State.Update":        func() error { _, err := db.State().Update(ctx, func(*ports.State) error { return nil }); return err },
 		"Schedules.List":      func() error { _, err := db.Schedules().List(ctx); return err },
 		"Schedules.Create":    func() error { return db.Schedules().Create(ctx, ports.Schedule{ID: "s", Instruction: "x"}) },
 		"Schedules.Update":    func() error { return db.Schedules().Update(ctx, "s", func(*ports.Schedule) error { return nil }) },
@@ -192,7 +192,7 @@ func TestTracesAndSpansAreScopedByAccount(t *testing.T) {
 func TestMachineStateIsPerAccount(t *testing.T) {
 	db := newTestStore(t, 0)
 	state := db.State()
-	if _, err := state.Update(as("a"), 0, func(next *ports.State) error {
+	if _, err := state.Update(as("a"), func(next *ports.State) error {
 		next.ApprovalMode = ports.ModeStrict
 		next.Approvals["ap"] = approvals.Approval{ID: "ap", Status: approvals.Pending}
 		next.ProcessedEvents["telegram:1"] = time.Now()
@@ -203,7 +203,7 @@ func TestMachineStateIsPerAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Each account has its own version counter, so b's first write is at 0.
-	bState, err := state.Update(as("b"), 0, func(next *ports.State) error {
+	bState, err := state.Update(as("b"), func(next *ports.State) error {
 		next.ApprovalMode = ports.ModeAuto
 		return nil
 	})

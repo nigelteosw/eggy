@@ -74,11 +74,7 @@ func (o *AppOptions) applyDefaults() {
 
 func initializeAccountState(stateStore ports.StateStore, repositories map[string]ports.Repository, accountID string) error {
 	ctx := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: accountID})
-	initial, err := stateStore.Load(ctx)
-	if err != nil {
-		return err
-	}
-	if _, err := stateStore.Update(ctx, initial.Version, func(state *ports.State) error {
+	if _, err := stateStore.Update(ctx, func(state *ports.State) error {
 		state.Repositories = repositories
 		return nil
 	}); err != nil {

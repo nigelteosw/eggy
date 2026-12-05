@@ -28,7 +28,7 @@ func (s *fakeStateStore) Load(context.Context) (ports.State, error) {
 	return s.state, nil
 }
 
-func (s *fakeStateStore) Update(_ context.Context, _ uint64, mutate func(*ports.State) error) (ports.State, error) {
+func (s *fakeStateStore) Update(_ context.Context, mutate func(*ports.State) error) (ports.State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.state

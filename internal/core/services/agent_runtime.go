@@ -205,25 +205,9 @@ func (r *AgentRuntime) ResetUsage(ctx context.Context) error {
 }
 
 func (r *AgentRuntime) update(ctx context.Context, mutate func(*ports.State)) error {
-	const maxAttempts = 32
-	for range maxAttempts {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		state, err := r.store.Load(ctx)
-		if err != nil {
-			return err
-		}
-		_, err = r.store.Update(ctx, state.Version, func(state *ports.State) error {
-			mutate(state)
-			return nil
-		})
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, ports.ErrStateVersionConflict) {
-			return err
-		}
-	}
-	return fmt.Errorf("state update remained conflicted after %d attempts", maxAttempts)
+	_, err := r.store.Update(ctx, func(state *ports.State) error {
+		mutate(state)
+		return nil
+	})
+	return err
 }

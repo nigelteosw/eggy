@@ -3,7 +3,9 @@ package sqlite
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,7 +26,7 @@ func TestStateStoreStartsEmptyAndRoundTripsEveryField(t *testing.T) {
 		t.Fatalf("initial=%#v", initial)
 	}
 	seen := time.Date(2026, 9, 6, 10, 0, 0, 0, time.FixedZone("SGT", 8*3600))
-	updated, err := state.Update(ctx, 0, func(next *ports.State) error {
+	updated, err := state.Update(ctx, func(next *ports.State) error {
 		next.ApprovalMode = ports.ModeStrict
 		next.Approvals = map[string]approvals.Approval{"a1": {ID: "a1", Action: "tool_call", Status: approvals.Pending, CreatedAt: seen, ExpiresAt: seen.Add(30 * time.Minute)}}
 		next.ProcessedEvents = map[string]time.Time{"telegram:1": seen}
@@ -60,27 +62,38 @@ func TestStateStoreStartsEmptyAndRoundTripsEveryField(t *testing.T) {
 	}
 }
 
-// The version check is what keeps two writers from silently overwriting each
-// other. A stale expectation must fail rather than win.
-func TestStateStoreRefusesAStaleUpdateAndWritesNothing(t *testing.T) {
+// Writers to one account's state never lose each other's change: each
+// mutation runs on what the one before it committed. An expected-version check
+// here once refused the second of two coinciding writes, which surfaced as an
+// approve tap failing with "state version conflict".
+func TestStateStoreConcurrentUpdatesAllLand(t *testing.T) {
 	state := newTestStore(t, 0).State()
 	ctx := as("owner")
-	if _, err := state.Update(ctx, 0, func(next *ports.State) error {
-		next.ApprovalMode = ports.ModeNormal
-		return nil
-	}); err != nil {
-		t.Fatal(err)
+	const writers = 16
+	var group sync.WaitGroup
+	errs := make(chan error, writers)
+	for i := range writers {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			id := fmt.Sprintf("a%d", i)
+			_, err := state.Update(ctx, func(next *ports.State) error {
+				next.Approvals[id] = approvals.Approval{ID: id}
+				return nil
+			})
+			errs <- err
+		}()
 	}
-	_, err := state.Update(ctx, 0, func(next *ports.State) error {
-		next.ApprovalMode = ports.ModeAuto
-		return nil
-	})
-	if !errors.Is(err, ports.ErrStateVersionConflict) {
-		t.Fatalf("err=%v", err)
+	group.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	current, err := state.Load(ctx)
-	if err != nil || current.ApprovalMode != ports.ModeNormal || current.Version != 1 {
-		t.Fatalf("current=%#v err=%v", current, err)
+	if err != nil || len(current.Approvals) != writers || current.Version != writers {
+		t.Fatalf("approvals=%d version=%d err=%v, want %d of each", len(current.Approvals), current.Version, err, writers)
 	}
 }
 
@@ -89,14 +102,14 @@ func TestStateStoreRefusesAStaleUpdateAndWritesNothing(t *testing.T) {
 func TestStateStoreRollsBackAFailedMutation(t *testing.T) {
 	state := newTestStore(t, 0).State()
 	ctx := as("owner")
-	if _, err := state.Update(ctx, 0, func(next *ports.State) error {
+	if _, err := state.Update(ctx, func(next *ports.State) error {
 		next.Approvals["keep"] = approvals.Approval{ID: "keep"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	failure := errors.New("mutation failed")
-	if _, err := state.Update(ctx, 1, func(next *ports.State) error {
+	if _, err := state.Update(ctx, func(next *ports.State) error {
 		next.Approvals["gone"] = approvals.Approval{ID: "gone"}
 		delete(next.Approvals, "keep")
 		return failure
@@ -118,7 +131,7 @@ func TestStateStoreRollsBackAFailedMutation(t *testing.T) {
 func TestStateStoreCarriesTheRetiredAutoModeBoolean(t *testing.T) {
 	state := newTestStore(t, 0).State()
 	ctx := as("owner")
-	if _, err := state.Update(ctx, 0, func(next *ports.State) error {
+	if _, err := state.Update(ctx, func(next *ports.State) error {
 		next.ApprovalAutoMode = true
 		return nil
 	}); err != nil {
@@ -128,7 +141,7 @@ func TestStateStoreCarriesTheRetiredAutoModeBoolean(t *testing.T) {
 	if err != nil || !loaded.ApprovalAutoMode {
 		t.Fatalf("loaded=%#v err=%v", loaded, err)
 	}
-	if _, err := state.Update(ctx, 1, func(next *ports.State) error {
+	if _, err := state.Update(ctx, func(next *ports.State) error {
 		next.ApprovalMode = ports.ModeAuto
 		next.ApprovalAutoMode = false
 		return nil

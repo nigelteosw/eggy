@@ -401,7 +401,7 @@ func TestChangingTheModeTakesEffectOnTheNextCall(t *testing.T) {
 func TestTheRetiredAutoBooleanIsHonouredOnce(t *testing.T) {
 	ctx := asAccount("42")
 	store := newFakeStateStore()
-	if _, err := store.Update(ctx, 0, func(state *ports.State) error {
+	if _, err := store.Update(ctx, func(state *ports.State) error {
 		state.ApprovalAutoMode = true
 		return nil
 	}); err != nil {

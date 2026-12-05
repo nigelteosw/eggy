@@ -70,12 +70,9 @@ func (s *memoryStateStore) Load(context.Context) (ports.State, error) {
 	return s.state, nil
 }
 
-func (s *memoryStateStore) Update(_ context.Context, expected uint64, fn func(*ports.State) error) (ports.State, error) {
+func (s *memoryStateStore) Update(_ context.Context, fn func(*ports.State) error) (ports.State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state.Version != expected {
-		return ports.State{}, errors.New("conflict")
-	}
 	if err := fn(&s.state); err != nil {
 		return ports.State{}, err
 	}

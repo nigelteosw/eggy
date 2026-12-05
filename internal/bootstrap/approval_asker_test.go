@@ -95,7 +95,7 @@ func newAskerStateStore() *askerStateStore { return &askerStateStore{} }
 
 func (s *askerStateStore) Load(context.Context) (ports.State, error) { return s.state, nil }
 
-func (s *askerStateStore) Update(_ context.Context, _ uint64, mutate func(*ports.State) error) (ports.State, error) {
+func (s *askerStateStore) Update(_ context.Context, mutate func(*ports.State) error) (ports.State, error) {
 	next := s.state
 	if err := mutate(&next); err != nil {
 		return ports.State{}, err

@@ -122,7 +122,7 @@ func TestImportIsSkippedOnEveryLaterBoot(t *testing.T) {
 	if err := store.MigrateAccounts(as("owner"), "owner", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.State().Update(as("owner"), 12, func(next *ports.State) error {
+	if _, err := store.State().Update(as("owner"), func(next *ports.State) error {
 		next.ApprovalMode = ports.ModeNormal
 		return nil
 	}); err != nil {

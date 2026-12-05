@@ -69,11 +69,7 @@ func (s *ApprovalService) Request(ctx context.Context, action approvals.Action, 
 		AccountID:             principal.AccountID,
 		IntegrationGeneration: s.currentGeneration(ctx),
 	}
-	state, err := s.store.Load(ctx)
-	if err != nil {
-		return approvals.Approval{}, err
-	}
-	_, err = s.store.Update(ctx, state.Version, func(state *ports.State) error {
+	_, err = s.store.Update(ctx, func(state *ports.State) error {
 		if state.Approvals == nil {
 			state.Approvals = map[string]approvals.Approval{}
 		}
@@ -84,10 +80,6 @@ func (s *ApprovalService) Request(ctx context.Context, action approvals.Action, 
 }
 
 func (s *ApprovalService) Decide(ctx context.Context, id string, approved bool) error {
-	state, err := s.store.Load(ctx)
-	if err != nil {
-		return err
-	}
 	// The expiry transition is committed and the error returned afterwards,
 	// rather than returned from the mutation. A store discards the whole
 	// update when the mutation errors, so marking the record Expired and
@@ -96,7 +88,7 @@ func (s *ApprovalService) Decide(ctx context.Context, id string, approved bool) 
 	// count of "approvals waiting" could only ever grow. Nothing else can
 	// retire one, since Decide is the only path that checks the window.
 	expired := false
-	_, err = s.store.Update(ctx, state.Version, func(state *ports.State) error {
+	_, err := s.store.Update(ctx, func(state *ports.State) error {
 		approval, ok := state.Approvals[id]
 		if !ok || approval.Status != approvals.Pending {
 			return approvals.ErrNotAuthorized
@@ -176,11 +168,7 @@ func (s *ApprovalService) SetMode(ctx context.Context, mode ports.ApprovalMode) 
 	if !mode.Valid() {
 		return fmt.Errorf("approval mode %q must be strict, normal or auto", mode)
 	}
-	state, err := s.store.Load(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = s.store.Update(ctx, state.Version, func(state *ports.State) error {
+	_, err := s.store.Update(ctx, func(state *ports.State) error {
 		state.ApprovalMode = mode
 		// Cleared as it is superseded, so the retired field cannot come back
 		// later and contradict an explicit choice.
@@ -193,11 +181,7 @@ func (s *ApprovalService) SetMode(ctx context.Context, mode ports.ApprovalMode) 
 // Invalidate marks a pending approval unusable without changing approvals
 // that were already decided or consumed.
 func (s *ApprovalService) Invalidate(ctx context.Context, id string) error {
-	state, err := s.store.Load(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = s.store.Update(ctx, state.Version, func(state *ports.State) error {
+	_, err := s.store.Update(ctx, func(state *ports.State) error {
 		approval, ok := state.Approvals[id]
 		if !ok || approval.Status != approvals.Pending {
 			return approvals.ErrNotAuthorized
@@ -219,16 +203,12 @@ func (s *ApprovalService) Authorize(ctx context.Context, action approvals.Action
 		return err
 	}
 	generation := s.currentGeneration(ctx)
-	state, err := s.store.Load(ctx)
-	if err != nil {
-		return err
-	}
 	// A refusal that changes the record (expiry, a stale generation) is
 	// committed and returned afterwards: a store discards the whole update
 	// when the mutation errors, so returning the error here would throw the
 	// status change away and leave the approval looking usable.
 	var refusal error
-	_, err = s.store.Update(ctx, state.Version, func(state *ports.State) error {
+	_, err = s.store.Update(ctx, func(state *ports.State) error {
 		refusal = nil
 		approval, ok := state.Approvals[approvalID]
 		if !ok || approval.Action != action || approval.Status != approvals.Approved {

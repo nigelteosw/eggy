@@ -357,7 +357,7 @@ func (s heartbeatSwitches) Load(ctx context.Context) (ports.State, error) {
 	return ports.State{Agent: ports.AgentRuntimeState{Heartbeat: s[principal.AccountID]}}, nil
 }
 
-func (heartbeatSwitches) Update(context.Context, uint64, func(*ports.State) error) (ports.State, error) {
+func (heartbeatSwitches) Update(context.Context, func(*ports.State) error) (ports.State, error) {
 	return ports.State{}, errors.New("read-only")
 }
 

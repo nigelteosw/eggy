@@ -11,7 +11,7 @@ import (
 )
 
 // newStateStore backs the runtime with the real store, because what these
-// tests exercise is the compare-and-set around a selection: a map behind a
+// tests exercise is the atomic update around a selection: a map behind a
 // mutex would pass while the concurrent case that matters went untested.
 func newStateStore(t *testing.T) ports.StateStore {
 	t.Helper()

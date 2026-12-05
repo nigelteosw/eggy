@@ -13,14 +13,12 @@ import (
 )
 
 // StateStore is ports.StateStore over the machine-state tables. It replaced
-// state.json, and it keeps that file's contract exactly: Load returns a
-// snapshot with a version, and Update refuses a mutation whose caller read an
-// older one. What state.json never had is an account: every row here belongs
-// to the principal on the context, with its own version counter, so one
-// person's /mode or model choice is theirs alone and two people's writes
-// cannot conflict with each other. What changed is where the compare-and-set happens -- a single
-// IMMEDIATE transaction rather than a file lock around a rewrite -- so an
-// interrupted update leaves the previous state rather than a partial file.
+// state.json. Every row belongs to the principal on the context, so one
+// person's /mode or model choice is theirs alone. Update reads, mutates and
+// writes inside one transaction on the store's single connection, so writers
+// are serialized, each mutation sees the one before it, and an interrupted
+// update leaves the previous state rather than a partial one. Version counts
+// committed writes; nothing compares it.
 type StateStore struct{ db *sql.DB }
 
 // State returns the store's operational state. It is a view onto the same
@@ -46,7 +44,7 @@ func (s *StateStore) Load(ctx context.Context) (ports.State, error) {
 	return loadState(ctx, s.db, account)
 }
 
-func (s *StateStore) Update(ctx context.Context, expectedVersion uint64, mutate func(*ports.State) error) (ports.State, error) {
+func (s *StateStore) Update(ctx context.Context, mutate func(*ports.State) error) (ports.State, error) {
 	if err := ctx.Err(); err != nil {
 		return ports.State{}, err
 	}
@@ -54,10 +52,9 @@ func (s *StateStore) Update(ctx context.Context, expectedVersion uint64, mutate 
 	if err != nil {
 		return ports.State{}, err
 	}
-	// The read and the compare-and-set share one transaction, and the store
-	// runs on a single connection, so two updaters cannot both read version
-	// N and both believe they won: the second blocks here and then fails its
-	// version check.
+	// The read and the write share one transaction, and the store runs on a
+	// single connection, so a second updater blocks here and then mutates
+	// what the first one committed.
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ports.State{}, err
@@ -66,9 +63,6 @@ func (s *StateStore) Update(ctx context.Context, expectedVersion uint64, mutate 
 	state, err := loadState(ctx, tx, account)
 	if err != nil {
 		return ports.State{}, err
-	}
-	if state.Version != expectedVersion {
-		return ports.State{}, fmt.Errorf("%w: expected %d, current %d", ports.ErrStateVersionConflict, expectedVersion, state.Version)
 	}
 	if err := mutate(&state); err != nil {
 		return ports.State{}, err

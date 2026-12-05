@@ -2,7 +2,6 @@ package repo
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
@@ -29,12 +28,9 @@ func (s *memoryStore) Load(context.Context) (ports.State, error) {
 	return s.state, nil
 }
 
-func (s *memoryStore) Update(_ context.Context, expected uint64, mutate func(*ports.State) error) (ports.State, error) {
+func (s *memoryStore) Update(_ context.Context, mutate func(*ports.State) error) (ports.State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state.Version != expected {
-		return ports.State{}, errors.New("conflict")
-	}
 	if err := mutate(&s.state); err != nil {
 		return ports.State{}, err
 	}

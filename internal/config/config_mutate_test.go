@@ -527,6 +527,31 @@ func TestSetGoogleTrimsThePastedClientID(t *testing.T) {
 	}
 }
 
+// A config saved before the trim, or edited by hand, already holds the padded
+// id; loading it must heal it rather than keep sending it to Google.
+func TestLoadConfigTrimsAStoredGoogleClientID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	body := validConfig() + `
+google:
+  enabled: true
+  client_id: " padded.apps.googleusercontent.com"
+  client_secret_env: "GOOGLE_CLIENT_SECRET"
+  products: ["gmail"]
+`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := testSecrets()
+	env["GOOGLE_CLIENT_SECRET"] = "secret"
+	loaded, _, err := LoadConfig(path, mapEnv(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Google.ClientID != "padded.apps.googleusercontent.com" {
+		t.Fatalf("client_id=%q, want it trimmed on load", loaded.Google.ClientID)
+	}
+}
+
 // require_approval has three states and a surface has to be able to reach all
 // of them: leave it alone, restore the default by removing the key, or replace
 // it -- including with an empty list, which is the owner saying nothing should

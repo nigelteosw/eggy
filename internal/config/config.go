@@ -688,6 +688,10 @@ func (c *Config) applyDefaults() error {
 	// those readers from disagreeing: every load path runs applyDefaults, so
 	// nothing downstream has to lowercase a product name again.
 	c.Google.Products = normalizeProducts(c.Google.Products)
+	// The client id is pasted from Google's console, and Google reports a
+	// padded id as a client that does not exist. SetGoogle trims what it
+	// writes; this heals a file saved before that, or edited by hand.
+	c.Google.ClientID = strings.TrimSpace(c.Google.ClientID)
 	c.Finance.Currency = normalizeFinanceCurrency(c.Finance.Currency)
 	c.Weather.Area = normalizeWeatherArea(c.Weather.Area)
 	if c.Tavily.APIKeyEnv == "" {

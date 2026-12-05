@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nigelteosw/eggy/internal/sandbox"
 )
 
 // repoCloneTimeout bounds making one repository's working copy.
@@ -63,11 +65,11 @@ func (r *repoState) state(dir, name string) (bool, string) {
 }
 
 func (s *Service) repos() []string {
-	if s.opts.Repos == nil || s.opts.Mirror == nil {
+	if s.opts.Repositories == nil {
 		return nil
 	}
 	var out []string
-	for _, name := range s.opts.Repos() {
+	for _, name := range s.opts.Repositories.RepositoryNames() {
 		if spaceName.MatchString(name) {
 			out = append(out, name)
 		}
@@ -117,7 +119,7 @@ func (s *Service) cloneRepo(ctx context.Context, c *core, name string) (err erro
 	if err != nil {
 		return err
 	}
-	return c.run(ctx, "git", "clone", "--quiet", "--no-local", mirror, filepath.Join(c.dir, "ws", name))
+	return c.run(ctx, "git", "clone", "--quiet", "--no-local", mirror, sandbox.SpaceDir(c.dir, name))
 }
 
 // syncMirror brings the repository's mirror up to date and names it safe in
@@ -126,7 +128,7 @@ func (s *Service) cloneRepo(ctx context.Context, c *core, name string) (err erro
 // the git in the image). The account's runs and terminals share that config,
 // so its own git pull and its runs' fetches work too.
 func (s *Service) syncMirror(ctx context.Context, c *core, name string) (string, error) {
-	mirror, err := s.opts.Mirror(ctx, name)
+	mirror, err := s.opts.Repositories.MirrorFor(ctx, name)
 	if err != nil {
 		return "", err
 	}
@@ -152,7 +154,7 @@ func (s *Service) UpdateRepo(ctx context.Context, name string) error {
 	if _, err := s.syncMirror(ctx, c, name); err != nil {
 		return err
 	}
-	return c.run(ctx, "git", "-C", filepath.Join(c.dir, "ws", name), "fetch", "--quiet", "origin")
+	return c.run(ctx, "git", "-C", sandbox.SpaceDir(c.dir, name), "fetch", "--quiet", "origin")
 }
 
 // DeleteSpace ends the space's terminals and deletes its folder. A
@@ -168,7 +170,7 @@ func (s *Service) DeleteSpace(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(c.dir, "ws", name)
+	dir := sandbox.SpaceDir(c.dir, name)
 	if _, err := os.Stat(dir); err != nil {
 		return ErrNotFound
 	}
@@ -189,7 +191,7 @@ func (s *Service) Spaces(ctx context.Context) ([]Space, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(filepath.Join(c.dir, "ws"))
+	entries, err := os.ReadDir(sandbox.SpaceDir(c.dir, ""))
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +252,7 @@ func (s *Service) CreateSpace(ctx context.Context, name string) error {
 	}
 	// The folder is made by a program in the sandbox, as its owner, so the
 	// extension never needs coder's ownership rights itself.
-	return c.run(ctx, "mkdir", "-p", "--", filepath.Join(c.dir, "ws", name))
+	return c.run(ctx, "mkdir", "-p", "--", sandbox.SpaceDir(c.dir, name))
 }
 
 // checkNewSpace refuses a name a space cannot take.
@@ -270,6 +272,6 @@ func (s *Service) checkNewSpace(name string) error {
 // clones into an empty folder; one with files in it is left alone and the
 // clone's refusal says why.
 func hasCopy(dir, name string) bool {
-	_, err := os.Stat(filepath.Join(dir, "ws", name, ".git"))
+	_, err := os.Stat(filepath.Join(sandbox.SpaceDir(dir, name), ".git"))
 	return err == nil
 }

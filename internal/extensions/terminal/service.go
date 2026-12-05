@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/nigelteosw/eggy/internal/ports"
+	"github.com/nigelteosw/eggy/internal/sandbox"
 )
 
 // spaceLabel is the label a terminal carries naming the space it runs in.
@@ -85,16 +86,25 @@ type Options struct {
 	// sandbox user (sandbox.PrepareTerminalDir).
 	Prepare  func(dir string) error
 	Launcher Launcher
-	// Repos names the configured repositories, each of which is a space in
-	// every account's workspace. Mirror brings one's read-only mirror up
-	// to date and returns its path; it is the agent runner's, as root, with
-	// the token. Both nil means no repository spaces.
-	Repos  func() []string
-	Mirror func(ctx context.Context, name string) (string, error)
+	// Repositories are the configured repositories, each a space in every
+	// account's workspace. Nil means no repository spaces.
+	Repositories Repositories
 	// Runs lists the calling account's agent runs. Nil means none are shown.
 	Runs   func(ctx context.Context) ([]Run, error)
 	Logger *slog.Logger
 	Now    func() time.Time
+}
+
+// Repositories is where repository spaces come from. Whoever keeps the
+// repository mirrors provides it (the agent runner today); the terminal knows
+// nothing of tokens, GitHub or how a mirror is fetched.
+type Repositories interface {
+	// RepositoryNames are the configured repositories, by name.
+	RepositoryNames() []string
+	// MirrorFor brings the named repository's read-only mirror up to date
+	// for the calling account and returns its path. Its error is shown to
+	// the owner on the space, so it says what to do.
+	MirrorFor(ctx context.Context, name string) (string, error)
 }
 
 // Service is the one path to terminals. The panel is a thin caller of it.
@@ -234,7 +244,7 @@ func (s *Service) Start(ctx context.Context, space, command string, cols, rows u
 		return Terminal{}, err
 	}
 	labels := map[string]string{spaceLabel: space, commandLabel: command}
-	return s.start(ctx, c, argv, filepath.Join(c.dir, "ws", space), labels, cols, rows)
+	return s.start(ctx, c, argv, sandbox.SpaceDir(c.dir, space), labels, cols, rows)
 }
 
 // start runs argv in cwd, which must be a folder, as a terminal carrying

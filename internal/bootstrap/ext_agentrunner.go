@@ -57,15 +57,15 @@ func newAgentRunner(cfg config.Config, secrets config.Secrets, store ports.Agent
 	if err != nil {
 		return nil, nil, err
 	}
-	dirName, err := accountDirName(secrets.EncryptionKey)
+	ws, err := sandbox.NewWorkspace(dataDir, secrets.EncryptionKey)
 	if err != nil {
 		return nil, nil, err
 	}
 	// New runs live in their account's workspace, beside its terminals.
 	workspaces := agentrunner.NewWorkspaces(filepath.Join(dataDir, "agent-runs"), runner).
-		InAccounts(filepath.Join(dataDir, sandbox.WorkspaceDir), dirName).
+		InAccounts(ws).
 		// Runs clone from a mirror only root fetches, with the token.
-		WithMirrors(filepath.Join(dataDir, "mirrors"))
+		WithMirrors(ws.Mirrors())
 	service, err := agentrunner.New(agentrunner.Options{
 		Store:         store,
 		Credentials:   creds,

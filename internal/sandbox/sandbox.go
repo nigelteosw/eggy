@@ -109,49 +109,6 @@ func validRunDir(runDir string) error {
 	return nil
 }
 
-// WorkspaceDir holds one directory per account under the data directory:
-// <account>/{ws,home,tmp} for the account's terminals and working copies,
-// and <account>/runs/<id>/ for its agent runs, all owned by the account's
-// own uid. See docs/superpowers/specs/2026-11-20-shared-workspace-design.md.
-const WorkspaceDir = "workspace"
-
-// LegacyTerminalDir is where terminals lived before the shared workspace;
-// MigrateLayout moves it once.
-const LegacyTerminalDir = "terminal"
-
-// runsDir is the account subdirectory holding its agent runs.
-const runsDir = "runs"
-
-// MirrorsDir holds the read-only repository mirrors under the data directory.
-const MirrorsDir = "mirrors"
-
-// mirrorsFor is the mirrors directory a workspace path may read: for an
-// account directory or a run in one. Anything else reads no mirror.
-func mirrorsFor(dir string) (string, bool) {
-	dir = filepath.Clean(dir)
-	if account, ok := AccountOf(dir); ok {
-		dir = account
-	}
-	workspace := filepath.Dir(dir)
-	if filepath.Base(workspace) != WorkspaceDir {
-		return "", false
-	}
-	return filepath.Join(filepath.Dir(workspace), MirrorsDir), true
-}
-
-// AccountOf reports the account directory a run directory belongs to, when
-// it is <data>/workspace/<account>/runs/<id>. It is a rule on the path
-// alone, so the parent and the sandbox-exec child always agree on it.
-func AccountOf(runDir string) (string, bool) {
-	runDir = filepath.Clean(runDir)
-	runs := filepath.Dir(runDir)
-	account := filepath.Dir(runs)
-	if filepath.Base(runs) != runsDir || filepath.Base(filepath.Dir(account)) != WorkspaceDir {
-		return "", false
-	}
-	return account, true
-}
-
 // terminalFlag selects terminal mode on the sandbox-exec command line.
 const terminalFlag = "--terminal"
 

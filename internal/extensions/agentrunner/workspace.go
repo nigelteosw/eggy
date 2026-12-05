@@ -51,10 +51,9 @@ var runIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 // account's uid; runs from before the shared workspace stay where they were,
 // under root, and are still found there.
 type Workspaces struct {
-	root     string // <data>/agent-runs: older runs, and git's askpass scratch
-	mirrors  string // <data>/mirrors; empty clones each run straight from the remote
-	accounts string // <data>/workspace; empty puts new runs under root, as before
-	dirName  func(account string) string
+	root     string             // <data>/agent-runs: older runs, and git's askpass scratch
+	mirrors  string             // <data>/mirrors; empty clones each run straight from the remote
+	accounts *sandbox.Workspace // nil puts new runs under root, as before
 	runner   CommandRunner
 }
 
@@ -63,10 +62,10 @@ func NewWorkspaces(root string, runner CommandRunner) *Workspaces {
 	return &Workspaces{root: root, runner: runner}
 }
 
-// InAccounts puts new runs in each account's workspace under root, in the
-// directory dirName names, which must be the terminal's name for the account.
-func (w *Workspaces) InAccounts(root string, dirName func(account string) string) *Workspaces {
-	w.accounts, w.dirName = root, dirName
+// InAccounts puts new runs in each account's directory of the shared
+// workspace, where the account's terminals can open them.
+func (w *Workspaces) InAccounts(ws sandbox.Workspace) *Workspaces {
+	w.accounts = &ws
 	return w
 }
 
@@ -77,9 +76,9 @@ func (w *Workspaces) Dir(runID string) string {
 	if !runIDPattern.MatchString(runID) {
 		panic(fmt.Sprintf("agentrunner: run id %q is not 32 hex characters", runID))
 	}
-	if w.accounts != "" {
+	if w.accounts != nil {
 		// The id is 32 hex characters, so the pattern matches only itself.
-		if found, _ := filepath.Glob(filepath.Join(w.accounts, "*", "runs", runID)); len(found) == 1 {
+		if found, _ := filepath.Glob(sandbox.RunDir(filepath.Join(w.accounts.Root(), "*"), runID)); len(found) == 1 {
 			return found[0]
 		}
 	}
@@ -89,17 +88,17 @@ func (w *Workspaces) Dir(runID string) string {
 // newDir is where a new run for account goes, its account directory
 // prepared first.
 func (w *Workspaces) newDir(account, runID string) (string, error) {
-	if w.accounts == "" || account == "" {
+	if w.accounts == nil || account == "" {
 		return w.Dir(runID), nil
 	}
 	if !runIDPattern.MatchString(runID) {
 		panic(fmt.Sprintf("agentrunner: run id %q is not 32 hex characters", runID))
 	}
-	accountDir := filepath.Join(w.accounts, w.dirName(account))
+	accountDir := w.accounts.Account(account)
 	if err := w.runner.PrepareAccountDir(accountDir); err != nil {
 		return "", err
 	}
-	return filepath.Join(accountDir, "runs", runID), nil
+	return sandbox.RunDir(accountDir, runID), nil
 }
 
 // Clone creates the run's directory and checks out baseBranch of cloneURL into

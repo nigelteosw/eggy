@@ -3,8 +3,9 @@ package terminal
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"regexp"
+
+	"github.com/nigelteosw/eggy/internal/sandbox"
 )
 
 // runLabel names the agent run a terminal was opened in.
@@ -23,7 +24,7 @@ type Run struct {
 // checkout is a run's working tree in the account's workspace. A run from
 // before the shared workspace has none here, and is not listed.
 func (c *core) checkout(id string) string {
-	return filepath.Join(c.dir, "runs", id, "ws")
+	return sandbox.RunCheckout(c.dir, id)
 }
 
 func (c *core) hasCheckout(id string) bool {

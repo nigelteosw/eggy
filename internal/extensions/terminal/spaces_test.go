@@ -39,18 +39,29 @@ func newRepoService(t *testing.T) (*Service, string, *fakeLauncher) {
 	l := &fakeLauncher{t: t}
 	root := t.TempDir()
 	svc, err := New(Options{
-		Root:     root,
-		DirName:  func(a string) string { return "dir-" + a },
-		Prepare:  func(dir string) error { return os.MkdirAll(filepath.Join(dir, "ws"), 0o755) },
-		Launcher: l,
-		Repos:    func() []string { return []string{"app"} },
-		Mirror:   func(context.Context, string) (string, error) { return mirror, nil },
+		Root:         root,
+		DirName:      func(a string) string { return "dir-" + a },
+		Prepare:      func(dir string) error { return os.MkdirAll(filepath.Join(dir, "ws"), 0o755) },
+		Launcher:     l,
+		Repositories: &fakeRepos{names: []string{"app"}, mirror: func(context.Context, string) (string, error) { return mirror, nil }},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
 	return svc, root, l
+}
+
+// fakeRepos is a Repositories whose mirror a test can swap.
+type fakeRepos struct {
+	names  []string
+	mirror func(context.Context, string) (string, error)
+}
+
+func (f *fakeRepos) RepositoryNames() []string { return f.names }
+
+func (f *fakeRepos) MirrorFor(ctx context.Context, name string) (string, error) {
+	return f.mirror(ctx, name)
 }
 
 func spaceNamed(spaces []Space, name string) (Space, bool) {
@@ -153,9 +164,10 @@ func TestEmptyFolderWithARepositoryNameIsFilled(t *testing.T) {
 // listing; Fetch from GitHub retries it.
 func TestFailedCopyIsShownAndRetriedOnUpdate(t *testing.T) {
 	svc, root, _ := newRepoService(t)
-	good := svc.opts.Mirror
+	repos := svc.opts.Repositories.(*fakeRepos)
+	good := repos.mirror
 	var calls atomic.Int32
-	svc.opts.Mirror = func(ctx context.Context, name string) (string, error) {
+	repos.mirror = func(ctx context.Context, name string) (string, error) {
 		calls.Add(1)
 		return "", errors.New("no token")
 	}
@@ -175,7 +187,7 @@ func TestFailedCopyIsShownAndRetriedOnUpdate(t *testing.T) {
 	if calls.Load() != before {
 		t.Fatal("a failed copy is retried on every listing")
 	}
-	svc.opts.Mirror = good
+	repos.mirror = good
 	if err := svc.UpdateRepo(ctx, "app"); err != nil {
 		t.Fatal(err)
 	}

@@ -2,12 +2,15 @@ package agentrunner
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/nigelteosw/eggy/internal/config"
 )
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -72,5 +75,42 @@ func TestRunsCloneFromAMirror(t *testing.T) {
 	}
 	if _, err := w.Mirror(context.Background(), "../escape", remote, "tok"); err == nil {
 		t.Fatal("a mirror name with a path in it was accepted")
+	}
+}
+
+// GitHub's refusals of a clone are explained in terms of the token the
+// owner can change; anything else is left as git said it.
+func TestMirrorRefusalsSayWhatToDo(t *testing.T) {
+	repo := config.RepositoryConfig{Name: "web", CloneURL: "https://github.com/Acme/web"}
+	refused := errors.New("git clone: exit status 128: Cloning into bare repository '/data/mirrors/web.git.partial'... remote: Write access to repository not granted. fatal: unable to access 'https://github.com/Acme/web/': The requested URL returned error: 403")
+	notFound := errors.New("git clone: exit status 128: remote: Repository not found. fatal: repository 'https://github.com/Acme/web/' not found")
+	noUser := errors.New("git clone: exit status 128: fatal: could not read Username for 'https://github.com': terminal prompts disabled")
+	other := errors.New("git fetch: exit status 128: fatal: unable to access: Could not resolve host: github.com")
+
+	for _, tc := range []struct {
+		name     string
+		hasToken bool
+		err      error
+		want     []string
+	}{
+		{"token refused", true, refused, []string{"Acme/web", "token", "My settings"}},
+		{"token cannot see it", true, notFound, []string{"Acme/web", "token", "Acme"}},
+		{"no token", false, noUser, []string{"Acme/web", "no GitHub token", "My settings"}},
+		{"no token, not found", false, notFound, []string{"no GitHub token"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := explainMirrorError(repo, tc.hasToken, tc.err).Error()
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Fatalf("%q lacks %q", got, w)
+				}
+			}
+			if strings.Contains(got, "exit status") {
+				t.Fatalf("%q still reads as git's output", got)
+			}
+		})
+	}
+	if got := explainMirrorError(repo, true, other); got != other {
+		t.Fatalf("an unrelated failure was rewritten: %v", got)
 	}
 }

@@ -8,7 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
+
+	"github.com/nigelteosw/eggy/internal/config"
 )
 
 // mirrorName is what a repository's name must look like to name its mirror:
@@ -94,9 +97,56 @@ func (s *Service) MirrorFor(ctx context.Context, name string) (string, error) {
 		if err != nil {
 			token = ""
 		}
-		return s.opts.Workspaces.Mirror(ctx, repo.Name, repo.CloneURL, token)
+		path, err := s.opts.Workspaces.Mirror(ctx, repo.Name, repo.CloneURL, token)
+		if err != nil {
+			return "", explainMirrorError(repo, token != "", err)
+		}
+		return path, nil
 	}
 	return "", fmt.Errorf("%s is not a configured repository", name)
+}
+
+// githubRefusals are what git prints when GitHub will not let the token (or,
+// with none, an anonymous request) read the repository. GitHub says "write
+// access ... not granted" with a 403 even for a clone, when a token it
+// accepts cannot reach the repository.
+var githubRefusals = []string{
+	"Write access to repository not granted",
+	"returned error: 403",
+	"Repository not found",
+	"Authentication failed",
+	"could not read Username",
+	"Invalid username or token",
+}
+
+// explainMirrorError turns GitHub's refusal into what the owner can do about
+// it: the mirror is fetched with their own token, and only they can change
+// what it reaches. Any other failure is returned as it was.
+func explainMirrorError(repo config.RepositoryConfig, hasToken bool, err error) error {
+	refused := false
+	for _, r := range githubRefusals {
+		if strings.Contains(err.Error(), r) {
+			refused = true
+			break
+		}
+	}
+	if !refused {
+		return err
+	}
+	where := repo.Name
+	owner, name, perr := ParseCloneURL(repo.CloneURL)
+	if perr == nil {
+		where = owner + "/" + name
+	}
+	const card = "My settings → GitHub token for Agent Runner"
+	if !hasToken {
+		return fmt.Errorf("GitHub would not share %s, and this account has no GitHub token connected. Connect one with read access to it under %s", where, card)
+	}
+	hint := "give it read access to that repository"
+	if perr == nil {
+		hint += fmt.Sprintf(" (a fine-grained token must have %s as its resource owner, and the organization may need to approve it)", owner)
+	}
+	return fmt.Errorf("GitHub refused %s to your GitHub token: %s, then save it again under %s", where, hint, card)
 }
 
 // RepositoryNames are the configured repositories, by name.

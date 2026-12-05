@@ -2,12 +2,8 @@ package bootstrap
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"log/slog"
-	"path/filepath"
 
 	"github.com/nigelteosw/eggy/internal/config"
 	"github.com/nigelteosw/eggy/internal/extensions/agentrunner"
@@ -29,20 +25,20 @@ func newTerminal(cfg config.Config, secrets config.Secrets, layout home.Layout, 
 		slog.Warn("terminal: not offered, the sandbox probe did not pass", "reason", box.terminalReason)
 		return nil, nil
 	}
-	dirName, err := accountDirName(secrets.EncryptionKey)
+	ws, err := sandbox.NewWorkspace(layout.Root, secrets.EncryptionKey)
 	if err != nil {
 		return nil, err
 	}
 	opts := terminal.Options{
-		Root:     filepath.Join(layout.Root, sandbox.WorkspaceDir),
-		DirName:  dirName,
+		Root:     ws.Root(),
+		DirName:  ws.Name,
 		Prepare:  box.sandbox.PrepareAccountDir,
 		Launcher: terminal.SandboxLauncher{Start: box.sandbox.Terminal},
 	}
 	if runner != nil {
 		// The agent runner's repositories are spaces too, cloned from the
-		// mirrors it keeps.
-		opts.Repos, opts.Mirror = runner.RepositoryNames, runner.MirrorFor
+		// mirrors it keeps, and its runs open in the same workspace.
+		opts.Repositories = runner
 		opts.Runs = terminalRuns(runner)
 	}
 	svc, err := terminal.New(opts)
@@ -50,24 +46,6 @@ func newTerminal(cfg config.Config, secrets config.Secrets, layout home.Layout, 
 		slog.Info("terminal: ready")
 	}
 	return svc, err
-}
-
-// accountDirName names each account's workspace directory, shared by its
-// terminals and its agent runs, with a keyed hash
-// of its id. Each account's terminals already run as their own uid, which is
-// what keeps accounts apart; an unguessable name is defence in depth, and keeps
-// account ids out of the paths every program in the container can see.
-func accountDirName(key string) (func(string) string, error) {
-	if key == "" {
-		return nil, errors.New("workspace: needs the encryption key to name account directories")
-	}
-	return func(account string) string {
-		mac := hmac.New(sha256.New, []byte(key))
-		// The label predates the shared workspace and stays, so existing
-		// directories keep their names.
-		mac.Write([]byte("eggy terminal directory\x00" + account))
-		return hex.EncodeToString(mac.Sum(nil))[:32]
-	}, nil
 }
 
 // panelTerminal presents the service to the panel, translating its types.

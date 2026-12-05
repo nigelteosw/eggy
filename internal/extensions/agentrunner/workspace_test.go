@@ -143,13 +143,18 @@ func TestSweepHonorsRetention(t *testing.T) {
 // A new run goes in its account's workspace, and Dir finds it there; a run
 // from before the shared workspace is still found under the old root.
 func TestRunsLiveInTheirAccountWorkspace(t *testing.T) {
-	legacy, accounts := t.TempDir(), filepath.Join(t.TempDir(), "workspace")
-	w := NewWorkspaces(legacy, &fakeRunner{}).InAccounts(accounts, func(a string) string { return "acct-" + a })
+	legacy := t.TempDir()
+	ws, err := sandbox.NewWorkspace(t.TempDir(), "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := NewWorkspaces(legacy, &fakeRunner{}).InAccounts(ws)
 	dir, err := w.newDir("alice", runIDA)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(accounts, "acct-alice", "runs", runIDA)
+	// The same directory the terminal opens a shell in for this run.
+	want := sandbox.RunDir(ws.Account("alice"), runIDA)
 	if dir != want {
 		t.Fatalf("new run dir = %s, want %s", dir, want)
 	}

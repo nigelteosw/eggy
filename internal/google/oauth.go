@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -201,6 +202,43 @@ func (a *Auth) CompleteLogin(ctx context.Context, code, state string) error {
 		stored.State, stored.CodeVerifier, stored.StateExpires = "", "", time.Time{}
 		stored.Email, stored.Subject = identity.email, identity.subject
 		stored.Generation++
+		return nil
+	})
+}
+
+// Renew refreshes a live grant in place, so Reconnect on a connection that
+// still works needs no consent screen. It refuses, without asking Google,
+// whatever only consent can fix: no refresh token, a configured scope the
+// grant lacks, or an identity not verified as Eggy's. A refresh Google
+// refuses is reported and leaves the record as it was. The generation does
+// not move: it is the same grant, so approvals bound to it stay valid.
+func (a *Auth) Renew(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	record, err := a.store.Load()
+	if err != nil {
+		return err
+	}
+	if record.RefreshToken == "" {
+		return ErrNotAuthorized
+	}
+	for _, scope := range a.scopes {
+		if !slices.Contains(record.Scopes, scope) {
+			return fmt.Errorf("the Google grant lacks %s; consent is needed", scope)
+		}
+	}
+	if a.expectedEmail != "" && record.Email != a.expectedEmail {
+		return ErrIdentityMismatch
+	}
+	// An expired token is what makes the source refresh rather than hand
+	// back the stored one.
+	stale := &oauth2.Token{RefreshToken: record.RefreshToken, Expiry: time.Unix(1, 0)}
+	token, err := a.config().TokenSource(oauthContext(ctx, a.client), stale).Token()
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrNotAuthorized, err)
+	}
+	return a.store.Update(func(stored *TokenRecord) error {
+		applyToken(stored, token)
 		return nil
 	})
 }

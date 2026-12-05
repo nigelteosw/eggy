@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/nigelteosw/eggy/internal/config"
+	"github.com/nigelteosw/eggy/internal/panel"
 )
 
 type fakeGoogleCompleter struct {
@@ -47,7 +48,7 @@ func TestGoogleCallbackRequiresStateAndReturnsToTheCard(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/auth/google/callback?code=4/x&state=abc", nil))
-	if response.Code != http.StatusFound || response.Header().Get("Location") != googleCallbackReturn {
+	if response.Code != http.StatusFound || response.Header().Get("Location") != panel.GoogleCardPath {
 		t.Fatalf("status=%d location=%q", response.Code, response.Header().Get("Location"))
 	}
 	if completer.codes[0] != "4/x" || completer.states[0] != "abc" {

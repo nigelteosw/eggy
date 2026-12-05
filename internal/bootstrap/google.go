@@ -69,10 +69,6 @@ func googleRedirectURL(cfg config.Config) string {
 	return strings.TrimRight(cfg.Server.PublicBaseURL, "/") + panel.GoogleCallbackPath
 }
 
-// googleCallbackReturn is where a finished login lands: the card the owner
-// pressed Connect on, now showing whose account is connected.
-const googleCallbackReturn = "/customize?tab=connectors"
-
 // googleLoginCompleter is the one thing the callback needs from the adapter.
 type googleLoginCompleter interface {
 	CompleteLogin(ctx context.Context, code, state string) error
@@ -101,7 +97,7 @@ func googleCallbackHandler(auth googleLoginCompleter) http.Handler {
 			http.Error(response, "Google authorization failed: "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		http.Redirect(response, request, googleCallbackReturn, http.StatusFound)
+		http.Redirect(response, request, panel.GoogleCardPath, http.StatusFound)
 	})
 }
 
@@ -232,6 +228,8 @@ func newGoogleAdmin(auth *googleadapter.Auth) *googleAdmin {
 }
 
 func (a *googleAdmin) BeginLogin(ctx context.Context) (string, error) { return a.auth.BeginLogin(ctx) }
+
+func (a *googleAdmin) Renew(ctx context.Context) error { return a.auth.Renew(ctx) }
 
 func (a *googleAdmin) CompleteLogin(ctx context.Context, code, state string) error {
 	return a.auth.CompleteLogin(ctx, code, state)

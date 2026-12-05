@@ -173,7 +173,7 @@ instead, and remember that whatever Eggy can see is visible to every Eggy user.
 
 ## 6. Authorize
 
-**With a Web client**, press **Connect Google** on the Google card in the web panel, sign in as Eggy's account, and approve. Google returns you to the card, which shows whose account is connected. `/google login` in chat works too: it returns the same link, and the login finishes on its own once you approve.
+**With a Web client**, press **Connect Google** on the Google card in the web panel, sign in as Eggy's account, and approve. Google returns you to the card, which shows whose account is connected. Pressing it again on a connection that still works only refreshes the token and goes back to the card, with no Google screen; Google's consent screen appears only when the connection is dead, a newly enabled product needs a scope the grant lacks, or the grant is not verified as Eggy's account. `/google login` in chat works too: it returns the same link, and the login finishes on its own once you approve.
 
 **With a Desktop client**, from Telegram or the web chat:
 
@@ -243,6 +243,7 @@ An event created with `attendees` emails them, and deleting an event tells its g
 | `no pending Google login, or it expired` | More than ten minutes passed, or the code was already used. Run `/google login` again |
 | `Google returned no refresh token` | The account has consented before. Revoke Eggy at [myaccount.google.com/permissions](https://myaccount.google.com/permissions) and authorize again |
 | `Google token exchange failed: invalid_client` | The client secret does not belong to the client ID, or `GOOGLE_CLIENT_SECRET` is unset |
+| Google says `The OAuth client was not found` (`invalid_client`) | The client ID names no client: check it against the console, and that the client's project still exists. A client created minutes ago can take a while to appear |
 | `Google token exchange failed: invalid_grant` | The code expired or was already spent. Start over |
 | `authorization was refused: access_denied` | External consent screen and the account is not on the test-user list |
 | `authorization was refused: redirect_uri_mismatch` | `http://localhost:1` is not authorized on that client. Either add it verbatim under Authorized redirect URIs, or switch to a Desktop app client (step 4) |

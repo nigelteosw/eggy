@@ -215,6 +215,9 @@ type GoogleConnection struct {
 // Bootstrap hands one over only for a Web client: a Desktop client's login
 // comes back by paste, which only /google login can receive.
 type GoogleLoginStarter interface {
+	// Renew refreshes a grant that still works, without consent; an error
+	// means only the consent screen can fix it.
+	Renew(ctx context.Context) error
 	BeginLogin(ctx context.Context) (string, error)
 }
 

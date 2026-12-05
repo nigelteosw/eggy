@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -602,11 +603,42 @@ func TestWebMCPLoginIsAbsentWithoutAManager(t *testing.T) {
 type fakeGoogleLogin struct {
 	url      string
 	requests int
+	renewed  bool
+	renews   int
 }
 
 func (f *fakeGoogleLogin) BeginLogin(context.Context) (string, error) {
 	f.requests++
 	return f.url, nil
+}
+
+func (f *fakeGoogleLogin) Renew(context.Context) error {
+	f.renews++
+	if !f.renewed {
+		return errors.New("invalid_grant")
+	}
+	return nil
+}
+
+// Reconnect on a connection that still works refreshes it in place and goes
+// back to the card, with no consent screen and no login started.
+func TestWebGoogleReconnectRenewsALiveGrantWithoutConsent(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	runtime := &fakeGoogleLogin{url: "https://accounts.google.com/o/oauth2/v2/auth?state=abc", renewed: true}
+	webConfig := testWebConfig(t, now)
+	webConfig.GoogleLogin = runtime
+	handler := NewWebHandler(writeConfigFile(t, validConfig()), webConfig)
+
+	request := httptest.NewRequest(http.MethodGet, "/auth/google", nil)
+	request.AddCookie(webLoginCookie(t, handler))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusFound || response.Header().Get("Location") != GoogleCardPath {
+		t.Fatalf("status=%d location=%q, want the card", response.Code, response.Header().Get("Location"))
+	}
+	if runtime.renews != 1 || runtime.requests != 0 {
+		t.Fatalf("renews=%d logins=%d, want one renew and no login", runtime.renews, runtime.requests)
+	}
 }
 
 // TestWebGoogleLoginRedirectsAndRequiresSession is the Connect button. It is

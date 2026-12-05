@@ -19,6 +19,17 @@ export const navigation: readonly DocNavGroup[] = [
     ],
   },
   {
+    label: "Everyday guide",
+    items: [
+      { title: "What Eggy is", path: "/everyday/what-is-eggy", description: "Eggy in everyday words, with no technical background needed." },
+      { title: "Your first steps", path: "/everyday/first-steps", description: "Sign in, say hello, link Telegram, and make Eggy yours." },
+      { title: "Things to ask Eggy", path: "/everyday/things-to-ask", description: "Reminders, email, money, the web and photos, by example." },
+      { title: "Staying in control", path: "/everyday/staying-in-control", description: "How Eggy asks before acting, and what stays private." },
+      { title: "Help with code", path: "/everyday/coding", description: "The Agent Runner and the Terminal, explained simply." },
+      { title: "Words you'll see", path: "/everyday/glossary", description: "A short glossary." },
+    ],
+  },
+  {
     label: "Use Eggy",
     items: [
       { title: "Web chat and settings", path: "/use/web-chat", description: "Chat, traces, and the runtime settings panel in one authenticated UI." },
@@ -46,6 +57,7 @@ export const navigation: readonly DocNavGroup[] = [
       { title: "Discord", path: "/configure/discord", description: "Talk to Eggy in a private Discord DM, with the bot added from the panel." },
       { title: "Repository inspection", path: "/configure/repositories", description: "Configure trusted read-only repository access." },
       { title: "Agent Runner", path: "/configure/agent-runner", description: "Let Eggy change allowed repositories, run their checks, and open a pull request for review." },
+      { title: "Terminal", path: "/configure/terminal", description: "A shell, Claude Code or Codex in the panel, in a workspace of your own." },
     ],
   },
   {

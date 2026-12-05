@@ -4,6 +4,8 @@ description: Let Eggy change repositories you allow, run their checks, and open 
 eyebrow: Configure
 ---
 
+> **In plain words:** describe a change to a software project, and Eggy makes it, tests it and proposes it on GitHub for a person to review. It never accepts its own proposal. New to this? Read [Help with code](/eggy/everyday/coding/) first.
+
 The Agent Runner lets Eggy make a change in a repository you allow. It works in the background, runs only the checks you list, and opens a pull request. It never approves or merges that pull request. A person reviews it.
 
 Without this section there is no runner, no Agent Runner page, no `/code` command, and no `agent_runner` tool.
@@ -28,7 +30,9 @@ Coding runs always use `model`, whatever you chose for chat with `/model`. The t
 
 ## Give it a GitHub token
 
-Create a fine-grained GitHub token with **Contents** and **Pull requests** read and write, limited to the repositories you allow. Paste it into the GitHub token field on the Agent Runner page.
+Create a fine-grained GitHub token with **Contents** and **Pull requests** read and write, limited to the repositories you allow. Paste it under **Settings → My settings**, in **GitHub token for Agent Runner**. The field then shows which repositories the token can push to.
+
+For a repository owned by an organization, the token's **resource owner** must be that organization, not your personal account, and the organization may need to approve the token before GitHub honours it. A token that cannot reach a repository fails with a message naming the repository and the fix.
 
 The token is sealed in Eggy's database for your account. Eggy never shows it back, and only you see it. When you add a repository, Eggy checks your saved token against it after the next restart.
 
@@ -90,7 +94,23 @@ Cancel a run from its page, or with `/code cancel <id>`.
 - **One branch and one pull request per run.** The branch is named `eggy/<run-id>`. The pull request is a draft when the checks did not all run and pass.
 - **No approving, merging, tagging, force-pushing, or deleting refs.**
 - **A 24-hour mandate.** It belongs to the account that started the run, and Eggy re-checks it before every push and every pull request.
-- **Bash only in a sandbox.** On Linux, a run's commands run as a separate `coder` user under Landlock. Bash is offered only after a startup probe proves the sandbox works. Elsewhere, a run can read and edit files and run no commands, and the panel says so.
+- **Bash only in a sandbox.** On Linux, a run's commands run as your account's own Linux user under Landlock, confined to the run's folder and your workspace's `home/` and `tmp/`. Bash is offered only after a startup probe proves the sandbox works. Elsewhere, a run can read and edit files and run no commands, and the panel says so.
+
+## Where a run works
+
+Each account has one workspace, shared with its [terminals](/eggy/configure/terminal/):
+
+```text
+/data/workspace/<account>/
+  home/          your logins and tools, shared by your terminals and runs
+  ws/<repo>/     your own working copies, which a run cannot touch
+  runs/<id>/ws/  each run's checkout
+/data/mirrors/<repo>.git   one read-only mirror per repository
+```
+
+- **Mirrors hold the token, nothing else does.** Eggy fetches each repository into a mirror with your token, outside the sandbox. A run's checkout and a terminal's working copy are cloned from the mirror, so the token never enters either.
+- **A run shares your home.** It can use a Claude Code or Codex login you made in a terminal, and it cannot push with anything it finds there: only the publisher pushes, under the run's mandate.
+- **You can look inside a run.** With terminals on, a run is listed under its repository's space, and **Open a shell in this run's checkout** starts a terminal there.
 
 ## Limits
 

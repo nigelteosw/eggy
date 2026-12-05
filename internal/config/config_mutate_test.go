@@ -505,6 +505,28 @@ google:
 	}
 }
 
+// A client id copied out of Google's console often carries a space or newline,
+// and Google answers the padded id with "OAuth client was not found".
+func TestSetGoogleTrimsThePastedClientID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(validConfig()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	input := GoogleInput{Enabled: true, ClientID: " new.apps.googleusercontent.com\n", ClientSecretEnv: "GOOGLE_CLIENT_SECRET", Products: []string{"gmail"}}
+	if err := SetGoogle(path, input); err != nil {
+		t.Fatal(err)
+	}
+	env := testSecrets()
+	env["GOOGLE_CLIENT_SECRET"] = "secret"
+	reloaded, _, err := LoadConfig(path, mapEnv(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Google.ClientID != "new.apps.googleusercontent.com" {
+		t.Fatalf("client_id=%q, want it trimmed", reloaded.Google.ClientID)
+	}
+}
+
 // require_approval has three states and a surface has to be able to reach all
 // of them: leave it alone, restore the default by removing the key, or replace
 // it -- including with an empty list, which is the owner saying nothing should

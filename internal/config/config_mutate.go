@@ -479,8 +479,10 @@ func SetGoogle(path string, input GoogleInput) error {
 		if expected != "" {
 			google.ExpectedEmail = expected
 		}
-		if input.ClientID != "" {
-			google.ClientID = input.ClientID
+		// Trimmed because it is pasted from Google's console, and Google
+		// reports a padded id as a client that does not exist.
+		if clientID := strings.TrimSpace(input.ClientID); clientID != "" {
+			google.ClientID = clientID
 		}
 		if input.ClientSecretEnv != "" {
 			google.ClientSecretEnv = input.ClientSecretEnv

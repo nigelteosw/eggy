@@ -26,10 +26,6 @@ import (
 // internal/themes/themes.json, whose first entry is the default.
 const LookCustom = "custom"
 
-// Palette modes an account may choose. They match the deployment default's
-// names in internal/config, which core may not import.
-var themeModes = []string{"system", "light", "dark"}
-
 // The palettes come from internal/themes, the one file colours are written
 // in. The default theme's tokens are every token a look may set, and its
 // palettes are what a partial override is laid over and checked against.

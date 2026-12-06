@@ -1,6 +1,8 @@
 package config
 
 import (
+	"github.com/nigelteosw/eggy/internal/themes"
+
 	"bytes"
 	"errors"
 	"fmt"
@@ -117,9 +119,9 @@ type ApprovalsConfig struct {
 // dark setting, so an absent appearance section needs no migration. Dark and
 // light are the owner's explicit choice.
 const (
-	ThemeSystem = "system"
-	ThemeDark   = "dark"
-	ThemeLight  = "light"
+	ThemeSystem = themes.SchemeSystem
+	ThemeDark   = themes.SchemeDark
+	ThemeLight  = themes.SchemeLight
 )
 
 // AppearanceConfig is the owner's web panel preference. It lives in YAML

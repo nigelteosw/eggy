@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nigelteosw/eggy/internal/fsutil/filelock"
+	"github.com/nigelteosw/eggy/internal/themes"
 	"gopkg.in/yaml.v3"
 )
 
@@ -520,7 +521,7 @@ func SetGoogle(path string, input GoogleInput) error {
 // form.
 func SetAppearance(path, theme string) error {
 	trimmed := strings.TrimSpace(theme)
-	if trimmed != ThemeSystem && trimmed != ThemeDark && trimmed != ThemeLight {
+	if !themes.ValidScheme(trimmed) {
 		return fmt.Errorf("appearance.theme must be %q, %q or %q", ThemeSystem, ThemeDark, ThemeLight)
 	}
 	return mutate(path, func(cfg *Config) error {

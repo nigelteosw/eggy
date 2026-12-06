@@ -17,3 +17,18 @@ func TestParseRefusesAThemeThatSetsAnUnknownToken(t *testing.T) {
 		t.Fatal("expected refusal")
 	}
 }
+
+// The scheme names are written here once; config's appearance setting and
+// each account's own choice both check against this.
+func TestValidSchemeAcceptsExactlyTheThreeSchemes(t *testing.T) {
+	for _, name := range []string{SchemeSystem, SchemeLight, SchemeDark} {
+		if !ValidScheme(name) {
+			t.Errorf("ValidScheme(%q) = false", name)
+		}
+	}
+	for _, name := range []string{"", "Dark", "charcoal", "custom"} {
+		if ValidScheme(name) {
+			t.Errorf("ValidScheme(%q) = true", name)
+		}
+	}
+}

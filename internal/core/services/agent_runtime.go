@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/nigelteosw/eggy/internal/ports"
+	"github.com/nigelteosw/eggy/internal/themes"
 )
 
 type AgentRuntime struct {
@@ -152,7 +153,7 @@ func (r *AgentRuntime) SetTheme(ctx context.Context, theme string) error {
 // means "follow the deployment default". The settings tool calls it before
 // writing anything, so one refused field never leaves half a request applied.
 func CheckTheme(theme string) error {
-	if theme = strings.TrimSpace(theme); theme != "" && !slices.Contains(themeModes, theme) {
+	if theme = strings.TrimSpace(theme); theme != "" && !themes.ValidScheme(theme) {
 		return errors.New("theme must be system, light or dark")
 	}
 	return nil

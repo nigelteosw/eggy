@@ -25,6 +25,21 @@ import (
 //go:embed themes.json
 var raw []byte
 
+// The colour schemes a panel can be drawn in, which are separate from the
+// looks in themes.json: a look is a palette, and a scheme picks its light or
+// dark half. System, the default, follows the device. Config's deployment
+// default and each account's own choice are both checked against these.
+const (
+	SchemeSystem = "system"
+	SchemeLight  = "light"
+	SchemeDark   = "dark"
+)
+
+// ValidScheme reports whether name is one of the three schemes.
+func ValidScheme(name string) bool {
+	return name == SchemeSystem || name == SchemeLight || name == SchemeDark
+}
+
 // Theme is one entry of themes.json.
 type Theme struct {
 	Name        string            `json:"name"`

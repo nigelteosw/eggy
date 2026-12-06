@@ -51,9 +51,7 @@ const maxMessages = 25
 // request per message. That is why the count is bounded here rather than
 // passed through.
 func (w *Workspace) GmailSearch(ctx context.Context, query string, max int) ([]Message, error) {
-	if max <= 0 || max > maxMessages {
-		max = 10
-	}
+	max = resultCount(max, 10, maxMessages)
 	var listing struct {
 		Messages []struct{ ID, ThreadID string } `json:"messages"`
 	}
@@ -425,9 +423,7 @@ func (w *Workspace) GmailDraft(ctx context.Context, outgoing Outgoing) (Draft, e
 
 // GmailDrafts lists what is waiting, with enough of each to tell them apart.
 func (w *Workspace) GmailDrafts(ctx context.Context, max int) ([]Draft, error) {
-	if max <= 0 || max > maxMessages {
-		max = 10
-	}
+	max = resultCount(max, 10, maxMessages)
 	var listing struct {
 		Drafts []struct {
 			ID      string `json:"id"`

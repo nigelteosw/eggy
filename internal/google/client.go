@@ -252,6 +252,16 @@ func writePart(writer *multipart.Writer, contentType string, content []byte) err
 // googleError surfaces the API's own message. A 403 from a scope the consent
 // screen dropped and a 403 from an API that was never enabled in the Cloud
 // project read identically as a status code and not at all alike as a repair.
+// resultCount is how many results a list call asks Google for: the requested
+// count when it is in (0, ceiling], and fallback otherwise. Each product sets
+// its own fallback and ceiling; this is the one rule for reading them.
+func resultCount(requested, fallback, ceiling int) int {
+	if requested <= 0 || requested > ceiling {
+		return fallback
+	}
+	return requested
+}
+
 func googleError(status int, raw []byte) error {
 	var envelope struct {
 		Error struct {

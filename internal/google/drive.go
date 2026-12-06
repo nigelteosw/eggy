@@ -32,9 +32,7 @@ const folderType = "application/vnd.google-apps.folder"
 // mimeType filters and the like -- which is a sharper tool and a much easier
 // one to get a syntax error from.
 func (w *Workspace) DriveSearch(ctx context.Context, query string, max int, raw bool) ([]File, error) {
-	if max <= 0 || max > 50 {
-		max = 10
-	}
+	max = resultCount(max, 10, 50)
 	expression := query
 	if !raw {
 		expression = fmt.Sprintf("fullText contains '%s'", strings.ReplaceAll(query, "'", `\'`))

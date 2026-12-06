@@ -62,9 +62,7 @@ func (p person) contact() Contact {
 // hosts no People MCP server, so this is the one product where the choice of
 // integration decides whether it exists.
 func (w *Workspace) ContactsList(ctx context.Context, max int) ([]Contact, error) {
-	if max <= 0 || max > 100 {
-		max = 20
-	}
+	max = resultCount(max, 20, 100)
 	values := url.Values{"pageSize": {fmt.Sprint(max)}, "personFields": {contactFields}}
 	var response struct {
 		Connections []person `json:"connections"`
@@ -105,9 +103,7 @@ func (w *Workspace) ContactsSearch(ctx context.Context, query string, max int) (
 	if strings.TrimSpace(query) == "" {
 		return nil, errors.New("a search query is required")
 	}
-	if max <= 0 || max > 30 {
-		max = 10
-	}
+	max = resultCount(max, 10, 30)
 	if err := w.warmContactSearch(ctx); err != nil {
 		return nil, err
 	}

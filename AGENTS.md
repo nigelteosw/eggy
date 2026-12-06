@@ -46,7 +46,7 @@ it here — do not restate it in `TODO.md`.
   package must be exported there (see `services.DecodeToolInput`). Test fakes
   are duplicated across the two rather than shared through an exported
   package: a fake is not API.
-- Keep `internal/core` and `internal/ports` provider-neutral. They must not import Telegram, DeepSeek, Codex, GitHub, YAML, JSON-file persistence, Docker, or Railway packages.
+- Keep `internal/core` and `internal/ports` provider-neutral. They must not import Telegram, DeepSeek, Codex, GitHub, YAML, JSON-file persistence, Docker, or Railway packages. `internal/architecture`'s test enforces this and the `config` <- `panel` <- `bootstrap` direction below from the import graph: core and ports may depend only on the standard library, each other and `internal/themes`, so widening that list is a change to argue, not a test to update.
 - Provider request/response types and credentials stay inside their adapter packages.
 - Register adapters and tools only through `internal/bootstrap`. Bootstrap is the composition root and nothing else: it wires adapters into services and owns the event loop. Config parsing and mutation belong in `internal/config`, the direct Telegram commands in `internal/commands`, and the HTTP surface in `internal/panel`. The dependency direction is one-way — `config` <- `panel` <- `bootstrap` — so neither config nor panel may import `internal/bootstrap`.
 - Treat configured repositories as trusted, but keep path, environment, timeout, output, and process-group restrictions intact.

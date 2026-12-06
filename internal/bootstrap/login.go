@@ -93,7 +93,7 @@ func RecoveryWeb(layout home.Layout, configPath string, getenv func(string) stri
 		return panel.WebUIConfig{}, func() {}, nil
 	}
 	return panel.WebUIConfig{
-		Auth: database, Sessions: database, Accounts: newAccountDirectory("", getenv, identity.Config),
+		Auth: database, Sessions: database, Accounts: newAccountDirectory("", identity.Config),
 		PasswordAccountID: accountID, EnvironmentAlias: alias, EnvironmentPasswordHash: hash,
 		PublicBaseURL: identity.Config.Server.PublicBaseURL,
 	}, func() { _ = database.Close() }, nil

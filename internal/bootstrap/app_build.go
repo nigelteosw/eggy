@@ -142,7 +142,7 @@ func (b *appBuilder) secretGuard() *services.SecretGuard {
 // account's runtime state. The list is the same for all of them; what is
 // private is the session state that hangs off it.
 func (b *appBuilder) initializeAccounts() error {
-	b.app.accounts = newAccountDirectory(b.options.ConfigPath, b.options.Getenv, b.config)
+	b.app.accounts = newAccountDirectory(b.options.ConfigPath, b.config)
 	b.repositories = configuredRepositories(b.config)
 	for _, account := range b.config.Principals() {
 		if err := initializeAccountState(b.stores.state, b.repositories, account.ID); err != nil {

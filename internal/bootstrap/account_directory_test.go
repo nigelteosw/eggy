@@ -42,7 +42,7 @@ func TestAccountDirectoryResolvesLiveValidatedConfig(t *testing.T) {
 	if err := os.WriteFile(path, []byte(liveAccountConfig()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	directory := newAccountDirectory(path, nil, config.Config{})
+	directory := newAccountDirectory(path, config.Config{})
 	if _, ok := directory.Account("new"); ok {
 		t.Fatal("unknown account resolved")
 	}
@@ -68,7 +68,7 @@ func TestAccountDirectoryFailsClosedOnInvalidConfig(t *testing.T) {
 	if err := os.WriteFile(path, []byte(liveAccountConfig()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	directory := newAccountDirectory(path, nil, config.Config{})
+	directory := newAccountDirectory(path, config.Config{})
 	if _, ok := directory.Account("nigel"); !ok {
 		t.Fatal("valid account did not resolve")
 	}

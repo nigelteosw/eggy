@@ -5,12 +5,17 @@ import (
 	"github.com/nigelteosw/eggy/internal/panel"
 )
 
+// accountDirectory answers "who are the accounts" from config.yaml as it is
+// now, so an account added or removed in the panel counts before a restart.
+// With no path (safe mode, tests) it answers from the config it was given.
+// A file that does not load or validate has no accounts: nobody is let in on
+// the strength of a document Eggy would refuse to start from.
 type accountDirectory struct {
 	configPath string
 	initial    config.Config
 }
 
-func newAccountDirectory(configPath string, _ func(string) string, initial config.Config) panel.AccountDirectory {
+func newAccountDirectory(configPath string, initial config.Config) panel.AccountDirectory {
 	return accountDirectory{configPath: configPath, initial: initial}
 }
 

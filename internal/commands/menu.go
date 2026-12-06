@@ -13,157 +13,227 @@ import (
 
 // Control renders personal controls and delegates all writes to Execute,
 // which uses the same runtime services as slash commands and the web panel.
+// Each action names one page; a "set:" action applies a choice and returns
+// to the settings page.
 func (s *CommandService) Control(ctx context.Context, action string) (ports.ControlPanel, error) {
-	panel := ports.ControlPanel{}
-	add := func(label, action string) {
-		panel.Options = append(panel.Options, ports.ControlOption{Label: label, Action: action})
-	}
-	report := func(command string) error {
-		text, _, err := s.Execute(ctx, command)
-		panel.Text = text
-		return err
-	}
-	page := 0
-	if offset, ok := strings.CutPrefix(action, "models:"); ok {
-		var err error
-		page, err = strconv.Atoi(offset)
-		if err != nil || page < 0 || page >= len(s.ModelAliases) {
-			return panel, errors.New("invalid model page")
-		}
-		action = "models"
-	}
+	p := &controlPanel{service: s, ctx: ctx}
+	var err error
 	switch action {
 	case "menu":
-		panel.Text = "**Menu**\nJust talk to me, or pick a control below."
-		add("Status", "status")
-		add("Your settings", "settings")
-		add("Help", "help")
-		add("Open web panel", "web")
+		p.menu()
 	case "settings":
-		panel.Text = "**Your settings**\nThese are yours alone, in Telegram and on the web."
-		if s.AgentRuntime != nil {
-			alias, err := s.AgentRuntime.SelectedModel(ctx)
-			if err != nil {
-				return panel, err
-			}
-			effort, err := s.AgentRuntime.ReasoningEffort(ctx)
-			if err != nil {
-				return panel, err
-			}
-			if effort == "" {
-				effort = "default"
-			}
-			thinking, err := s.AgentRuntime.ShowThinking(ctx)
-			if err != nil {
-				return panel, err
-			}
-			heartbeat, err := s.AgentRuntime.Heartbeat(ctx)
-			if err != nil {
-				return panel, err
-			}
-			add("Model · "+alias, "models")
-			add("Reasoning effort · "+effort, "effort")
-			add("Show thinking · "+onOff(thinking), "thinking")
-			add("Check-ins · "+onOff(heartbeat), "heartbeat")
-		}
-		if s.Approvals != nil {
-			mode, err := s.Approvals.Mode(ctx)
-			if err != nil {
-				return panel, err
-			}
-			add("When I ask · "+ModeLabel(mode), "mode")
-		}
-		add("Back to menu", "menu")
-	case "models":
-		if s.AgentRuntime == nil {
-			return panel, errors.New("model selection is unavailable")
-		}
-		selected, err := s.AgentRuntime.SelectedModel(ctx)
-		if err != nil {
-			return panel, err
-		}
-		panel.Text = fmt.Sprintf("**Choose your model**\nCurrent: %s\nChoose a configured alias below.", selected)
-		end := min(page+8, len(s.ModelAliases))
-		for _, alias := range s.ModelAliases[page:end] {
-			add(alias, "set:/model "+alias)
-		}
-		if end < len(s.ModelAliases) {
-			add("More models", fmt.Sprintf("models:%d", end))
-		}
-		if page > 0 {
-			add("Previous models", fmt.Sprintf("models:%d", max(0, page-8)))
-		}
-		add("Use default model", "set:/model default")
-		add("Back to settings", "settings")
+		err = p.settings()
 	case "effort":
-		if err := report("/model effort"); err != nil {
-			return panel, err
-		}
-		add("Default", "set:/model effort default")
-		if s.AgentRuntime != nil {
-			alias, err := s.AgentRuntime.SelectedModel(ctx)
-			if err != nil {
-				return panel, err
-			}
-			for _, effort := range s.AgentRuntime.ReasoningEfforts(alias) {
-				add(effort, "set:/model effort "+effort)
-			}
-		}
-		add("Back to settings", "settings")
-	case "thinking", "heartbeat":
-		command := "/heartbeat"
-		if action == "thinking" {
-			command = "/model thinking"
-		}
-		if err := report(command); err != nil {
-			return panel, err
-		}
-		add("On", "set:"+command+" on")
-		add("Off", "set:"+command+" off")
-		add("Back to settings", "settings")
+		err = p.effort()
+	case "thinking":
+		err = p.toggle("/model thinking")
+	case "heartbeat":
+		err = p.toggle("/heartbeat")
 	case "mode":
-		if err := report("/mode"); err != nil {
-			return panel, err
-		}
-		add("Auto", "confirm-auto")
-		add("Read", "set:/mode normal")
-		add("Manual", "set:/mode strict")
-		add("Back to settings", "settings")
+		err = p.mode()
 	case "confirm-auto":
-		panel.Text = "**Switch to Auto?**\nI'll read, change and send things for you without asking first. This applies only to your account."
-		add("Use Auto", "enable-auto")
-		add("Keep asking", "mode")
+		p.confirmAuto()
 	case "status", "help", "web":
-		if err := report("/" + action); err != nil {
-			return panel, err
+		if err = p.report("/" + action); err == nil {
+			p.add("Back to menu", "menu")
 		}
-		add("Back to menu", "menu")
+	case "models":
+		err = p.models(0)
 	default:
-		command, ok := strings.CutPrefix(action, "set:")
-		if action == "enable-auto" {
-			command = "/mode auto"
-			ok = true
-		} else if ok {
-			ok = s.personalControlCommand(ctx, command)
+		offset, paged := strings.CutPrefix(action, "models:")
+		if !paged {
+			return s.applyControl(ctx, action)
 		}
-		if !ok {
-			return panel, errors.New("unknown personal control")
+		// A page past the end is refused; the first page of an empty list is
+		// still a page.
+		page, parseErr := strconv.Atoi(offset)
+		if parseErr != nil || page < 0 || page >= len(s.ModelAliases) {
+			return p.panel, errors.New("invalid model page")
 		}
-		var text string
-		var err error
-		if alias, isModel := strings.CutPrefix(command, "/model "); isModel && slices.Contains(s.ModelAliases, alias) && s.AgentRuntime != nil {
-			text = s.selectAlias(ctx, alias)
-		} else if text, _, err = s.Execute(ctx, command); err != nil {
-			return panel, err
-		}
-		panel, err = s.Control(ctx, "settings")
-		if err != nil {
-			return panel, err
-		}
-		// The tap's result is one line above the menu. Pasting the whole reply
-		// above it grew the message with every tap.
-		panel.Text = "✓ " + firstLine(text) + "\n\n" + panel.Text
+		err = p.models(page)
 	}
+	return p.panel, err
+}
+
+// controlPanel is one page of personal controls being built.
+type controlPanel struct {
+	service *CommandService
+	ctx     context.Context
+	panel   ports.ControlPanel
+}
+
+func (p *controlPanel) add(label, action string) {
+	p.panel.Options = append(p.panel.Options, ports.ControlOption{Label: label, Action: action})
+}
+
+// report shows a command's own answer as the page text, so a page says what
+// the command would.
+func (p *controlPanel) report(command string) error {
+	text, _, err := p.service.Execute(p.ctx, command)
+	p.panel.Text = text
+	return err
+}
+
+func (p *controlPanel) menu() {
+	p.panel.Text = "**Menu**\nJust talk to me, or pick a control below."
+	p.add("Status", "status")
+	p.add("Your settings", "settings")
+	p.add("Help", "help")
+	p.add("Open web panel", "web")
+}
+
+// settings lists each personal setting with its current value.
+func (p *controlPanel) settings() error {
+	p.panel.Text = "**Your settings**\nThese are yours alone, in Telegram and on the web."
+	if runtime := p.service.AgentRuntime; runtime != nil {
+		if err := p.runtimeSettings(runtime); err != nil {
+			return err
+		}
+	}
+	if approvals := p.service.Approvals; approvals != nil {
+		mode, err := approvals.Mode(p.ctx)
+		if err != nil {
+			return err
+		}
+		p.add("When I ask · "+ModeLabel(mode), "mode")
+	}
+	p.add("Back to menu", "menu")
+	return nil
+}
+
+func (p *controlPanel) runtimeSettings(runtime AgentSettings) error {
+	alias, err := runtime.SelectedModel(p.ctx)
+	if err != nil {
+		return err
+	}
+	effort, err := runtime.ReasoningEffort(p.ctx)
+	if err != nil {
+		return err
+	}
+	if effort == "" {
+		effort = "default"
+	}
+	thinking, err := runtime.ShowThinking(p.ctx)
+	if err != nil {
+		return err
+	}
+	heartbeat, err := runtime.Heartbeat(p.ctx)
+	if err != nil {
+		return err
+	}
+	p.add("Model · "+alias, "models")
+	p.add("Reasoning effort · "+effort, "effort")
+	p.add("Show thinking · "+onOff(thinking), "thinking")
+	p.add("Check-ins · "+onOff(heartbeat), "heartbeat")
+	return nil
+}
+
+// modelsPerPage keeps a model list inside what a chat keyboard shows well.
+const modelsPerPage = 8
+
+// models is one page of configured aliases, starting at page.
+func (p *controlPanel) models(page int) error {
+	aliases := p.service.ModelAliases
+	if p.service.AgentRuntime == nil {
+		return errors.New("model selection is unavailable")
+	}
+	selected, err := p.service.AgentRuntime.SelectedModel(p.ctx)
+	if err != nil {
+		return err
+	}
+	p.panel.Text = fmt.Sprintf("**Choose your model**\nCurrent: %s\nChoose a configured alias below.", selected)
+	end := min(page+modelsPerPage, len(aliases))
+	for _, alias := range aliases[page:end] {
+		p.add(alias, "set:/model "+alias)
+	}
+	if end < len(aliases) {
+		p.add("More models", fmt.Sprintf("models:%d", end))
+	}
+	if page > 0 {
+		p.add("Previous models", fmt.Sprintf("models:%d", max(0, page-modelsPerPage)))
+	}
+	p.add("Use default model", "set:/model default")
+	p.add("Back to settings", "settings")
+	return nil
+}
+
+// effort offers the reasoning efforts the selected model accepts.
+func (p *controlPanel) effort() error {
+	if err := p.report("/model effort"); err != nil {
+		return err
+	}
+	p.add("Default", "set:/model effort default")
+	if runtime := p.service.AgentRuntime; runtime != nil {
+		alias, err := runtime.SelectedModel(p.ctx)
+		if err != nil {
+			return err
+		}
+		for _, effort := range runtime.ReasoningEfforts(alias) {
+			p.add(effort, "set:/model effort "+effort)
+		}
+	}
+	p.add("Back to settings", "settings")
+	return nil
+}
+
+// toggle is an on/off page for a command that takes "on" or "off".
+func (p *controlPanel) toggle(command string) error {
+	if err := p.report(command); err != nil {
+		return err
+	}
+	p.add("On", "set:"+command+" on")
+	p.add("Off", "set:"+command+" off")
+	p.add("Back to settings", "settings")
+	return nil
+}
+
+// mode offers the approval modes. Auto goes through a confirmation page,
+// because it is the one choice that stops Eggy asking at all.
+func (p *controlPanel) mode() error {
+	if err := p.report("/mode"); err != nil {
+		return err
+	}
+	p.add("Auto", "confirm-auto")
+	p.add("Read", "set:/mode normal")
+	p.add("Manual", "set:/mode strict")
+	p.add("Back to settings", "settings")
+	return nil
+}
+
+func (p *controlPanel) confirmAuto() {
+	p.panel.Text = "**Switch to Auto?**\nI'll read, change and send things for you without asking first. This applies only to your account."
+	p.add("Use Auto", "enable-auto")
+	p.add("Keep asking", "mode")
+}
+
+// applyControl runs a "set:" choice, or the confirmed switch to Auto, and
+// returns to the settings page with the result on one line above it.
+func (s *CommandService) applyControl(ctx context.Context, action string) (ports.ControlPanel, error) {
+	command, ok := strings.CutPrefix(action, "set:")
+	if action == "enable-auto" {
+		command, ok = "/mode auto", true
+	} else if ok {
+		ok = s.personalControlCommand(ctx, command)
+	}
+	if !ok {
+		return ports.ControlPanel{}, errors.New("unknown personal control")
+	}
+	var text string
+	if alias, isModel := strings.CutPrefix(command, "/model "); isModel && slices.Contains(s.ModelAliases, alias) && s.AgentRuntime != nil {
+		text = s.selectAlias(ctx, alias)
+	} else {
+		var err error
+		if text, _, err = s.Execute(ctx, command); err != nil {
+			return ports.ControlPanel{}, err
+		}
+	}
+	panel, err := s.Control(ctx, "settings")
+	if err != nil {
+		return panel, err
+	}
+	// The tap's result is one line above the menu. Pasting the whole reply
+	// above it grew the message with every tap.
+	panel.Text = "✓ " + firstLine(text) + "\n\n" + panel.Text
 	return panel, nil
 }
 

@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -424,9 +423,7 @@ func LoadRecoveryIdentity(path string, getenv func(string) string) (RecoveryIden
 		return RecoveryIdentity{}, fmt.Errorf("decode config: %w", err)
 	}
 	cfg.normalizeAccounts()
-	if cfg.DataDir == "" {
-		cfg.DataDir = filepath.Dir(path)
-	}
+	cfg.defaultDataDir(path)
 	if cfg.Owner.ID == "" && cfg.Telegram.OwnerID != 0 && !cfg.AccountMode() {
 		cfg.Owner.ID = strconv.FormatInt(cfg.Telegram.OwnerID, 10)
 	}

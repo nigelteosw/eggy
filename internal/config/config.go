@@ -591,11 +591,7 @@ func LoadConfig(path string, getenv func(string) string) (Config, Secrets, error
 	if err := decodeKnownYAML(data, &cfg); err != nil {
 		return cfg, Secrets{}, fmt.Errorf("decode config: %w", err)
 	}
-	// An unset data_dir is the home this config lives in, so a config without
-	// one keeps every artifact beside itself rather than in a fixed /data.
-	if cfg.DataDir == "" {
-		cfg.DataDir = filepath.Dir(path)
-	}
+	cfg.defaultDataDir(path)
 	if err := cfg.applyDefaults(); err != nil {
 		return cfg, Secrets{}, err
 	}
@@ -646,6 +642,17 @@ func applyRuntimeOverrides(cfg *Config, getenv func(string) string) error {
 	}
 	cfg.Server.Listen = ":" + strconv.Itoa(port)
 	return nil
+}
+
+// defaultDataDir makes an unset data_dir the home this config lives in, so a
+// config without one keeps every artifact beside itself rather than in a
+// fixed /data. Both loaders apply it: a settings save writes back the
+// document it loaded, and loading with applyDefaults' /data instead wrote
+// "data_dir: /data" into the file, moving the home at the next start.
+func (c *Config) defaultDataDir(path string) {
+	if c.DataDir == "" {
+		c.DataDir = filepath.Dir(path)
+	}
 }
 
 func (c *Config) applyDefaults() error {

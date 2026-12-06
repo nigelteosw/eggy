@@ -32,6 +32,7 @@ func LoadDocument(path string) (Config, error) {
 	if err := decodeKnownYAML(data, &cfg); err != nil {
 		return Config{}, fmt.Errorf("decode config: %w", err)
 	}
+	cfg.defaultDataDir(path)
 	if err := cfg.applyDefaults(); err != nil {
 		return Config{}, err
 	}

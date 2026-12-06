@@ -116,21 +116,11 @@ func handlePasswordLogin(configPath string, webConfig WebUIConfig, throttle *ses
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip := clientIP(r, webConfig.TrustedProxyHops)
 		if delay := throttle.Delay(ip); delay > 0 {
-			w.Header().Set("Retry-After", strconv.Itoa(int((delay+time.Second-1)/time.Second)))
-			writeWebError(w, http.StatusTooManyRequests, "too many failed login attempts, try again shortly")
+			writeLoginThrottled(w, delay)
 			return
 		}
-		var credentials struct {
-			Username string `json:"username"`
-			Password string `json:"password"`
-		}
-		if err := decodeAuthBody(r, &credentials); err != nil {
-			writeWebError(w, http.StatusBadRequest, "invalid request body")
-			return
-		}
-		username := strings.TrimSpace(credentials.Username)
-		if username == "" || credentials.Password == "" || len(credentials.Password) > session.MaxPasswordBytes {
-			writeWebError(w, http.StatusBadRequest, "username and password are required")
+		username, password, ok := readLoginCredentials(w, r)
+		if !ok {
 			return
 		}
 		if !loginAvailable(webConfig) {
@@ -153,8 +143,7 @@ func handlePasswordLogin(configPath string, webConfig WebUIConfig, throttle *ses
 			accountKey = "account:" + id
 		}
 		if delay := throttle.Delay(accountKey); delay > 0 {
-			w.Header().Set("Retry-After", strconv.Itoa(int((delay+time.Second-1)/time.Second)))
-			writeWebError(w, http.StatusTooManyRequests, "too many failed login attempts, try again shortly")
+			writeLoginThrottled(w, delay)
 			return
 		}
 		deny := func() {
@@ -165,33 +154,24 @@ func handlePasswordLogin(configPath string, webConfig WebUIConfig, throttle *ses
 		var record ports.AccountAuth
 		if known {
 			var err error
-			record, err = webConfig.Auth.AccountAuth(r.Context(), id)
-			switch {
-			case errors.Is(err, ports.ErrAuthDenied):
-				known = false
-			case err != nil:
+			record, known, err = loginRecord(r.Context(), webConfig, id)
+			if err != nil {
 				writeWebError(w, http.StatusServiceUnavailable, "login is temporarily unavailable")
 				return
-			case record.Retired:
-				known = false
 			}
 		}
+		// Verified even when the account is unknown, against the dummy hash,
+		// so every failure costs what a wrong password does.
 		encoded := dummyHash
 		if known {
-			if environmentBound(webConfig, id) {
-				encoded = webConfig.EnvironmentPasswordHash
-			} else if record.PasswordHash != "" {
-				encoded = record.PasswordHash
-			} else {
-				known = false
-			}
+			encoded, known = loginPasswordHash(webConfig, id, record, dummyHash)
 		}
 		if !limiter.acquire() {
 			w.Header().Set("Retry-After", "1")
 			writeWebError(w, http.StatusTooManyRequests, "too many logins in progress, try again shortly")
 			return
 		}
-		verified := session.VerifyPassword(encoded, credentials.Password)
+		verified := session.VerifyPassword(encoded, password)
 		limiter.release()
 		if !known || !verified {
 			deny()
@@ -203,16 +183,7 @@ func handlePasswordLogin(configPath string, webConfig WebUIConfig, throttle *ses
 			return
 		}
 		expiresAt := now().Add(webSessionTTL)
-		err = withMembership(configPath, webConfig, id, func(m membership) error {
-			// The environment password belongs to whoever the config bound
-			// when this process read it. A binding moved since then is
-			// refused until restart rather than handing a boot-time secret
-			// to a newly selected person.
-			if environmentBound(webConfig, id) != (m.passwordAccountID == id) {
-				return ports.ErrAuthDenied
-			}
-			return webConfig.Auth.CreateAuthenticatedSession(r.Context(), hash, id, record.Generation, expiresAt)
-		})
+		err = createLoginSession(r.Context(), configPath, webConfig, id, record, hash, expiresAt)
 		switch {
 		case err == nil:
 		case errors.Is(err, ports.ErrAuthDenied):
@@ -230,6 +201,77 @@ func handlePasswordLogin(configPath string, webConfig WebUIConfig, throttle *ses
 		setAccountSessionCookie(w, raw, expiresAt)
 		writeWebResult(w, webResult{State: webSuccess, Title: "Logged in."})
 	}
+}
+
+// writeLoginThrottled answers a login attempt the throttle is holding back,
+// saying in whole seconds when to try again.
+func writeLoginThrottled(w http.ResponseWriter, delay time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int((delay+time.Second-1)/time.Second)))
+	writeWebError(w, http.StatusTooManyRequests, "too many failed login attempts, try again shortly")
+}
+
+// readLoginCredentials reads the username and password, refusing a body
+// without both or with a password longer than any hash will accept. It has
+// already answered when it returns false.
+func readLoginCredentials(w http.ResponseWriter, r *http.Request) (username, password string, ok bool) {
+	var credentials struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := decodeAuthBody(r, &credentials); err != nil {
+		writeWebError(w, http.StatusBadRequest, "invalid request body")
+		return "", "", false
+	}
+	username = strings.TrimSpace(credentials.Username)
+	if username == "" || credentials.Password == "" || len(credentials.Password) > session.MaxPasswordBytes {
+		writeWebError(w, http.StatusBadRequest, "username and password are required")
+		return "", "", false
+	}
+	return username, credentials.Password, true
+}
+
+// loginRecord is a configured account's credential record, and whether it
+// can sign in at all: a denied or retired record cannot. An error means the
+// store could not answer.
+func loginRecord(ctx context.Context, webConfig WebUIConfig, id string) (ports.AccountAuth, bool, error) {
+	record, err := webConfig.Auth.AccountAuth(ctx, id)
+	switch {
+	case errors.Is(err, ports.ErrAuthDenied):
+		return record, false, nil
+	case err != nil:
+		return record, false, err
+	case record.Retired:
+		return record, false, nil
+	}
+	return record, true, nil
+}
+
+// loginPasswordHash is the hash a password for id is verified against: the
+// environment password for the environment-bound account, otherwise the
+// stored one. An account with no password yet verifies the dummy hash and
+// is not known.
+func loginPasswordHash(webConfig WebUIConfig, id string, record ports.AccountAuth, dummyHash string) (string, bool) {
+	if environmentBound(webConfig, id) {
+		return webConfig.EnvironmentPasswordHash, true
+	}
+	if record.PasswordHash != "" {
+		return record.PasswordHash, true
+	}
+	return dummyHash, false
+}
+
+// createLoginSession creates the session under the config lock, once
+// membership is rechecked against the generation the password was verified
+// for. The environment password belongs to whoever the config bound when
+// this process read it: a binding moved since then is refused until restart
+// rather than handing a boot-time secret to a newly selected person.
+func createLoginSession(ctx context.Context, configPath string, webConfig WebUIConfig, id string, record ports.AccountAuth, hash string, expiresAt time.Time) error {
+	return withMembership(configPath, webConfig, id, func(m membership) error {
+		if environmentBound(webConfig, id) != (m.passwordAccountID == id) {
+			return ports.ErrAuthDenied
+		}
+		return webConfig.Auth.CreateAuthenticatedSession(ctx, hash, id, record.Generation, expiresAt)
+	})
 }
 
 // resolveUsername maps the typed name to an account ID: an exact configured

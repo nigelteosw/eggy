@@ -65,10 +65,18 @@ func (s *CommandService) model(ctx context.Context, args []string) (string, bool
 // selectAlias makes alias the account's model; "default" clears the choice.
 // The settings menu's model buttons call it directly, so an alias that
 // predates the reserved words and shares one is still one tap away.
-func (s *CommandService) selectAlias(ctx context.Context, alias string) string {
-	if alias == "default" {
-		alias = ""
+// choice reads a typed model or effort choice: "default" clears the
+// person's own choice, leaving the deployment's (or the provider's) in
+// force. /model and the settings tool both read choices through this.
+func choice(typed string) string {
+	if typed == "default" {
+		return ""
 	}
+	return typed
+}
+
+func (s *CommandService) selectAlias(ctx context.Context, alias string) string {
+	alias = choice(alias)
 	if err := s.AgentRuntime.SelectModel(ctx, alias); err != nil {
 		return fmt.Sprintf("Could not select model: %v\n\nAvailable: %s", err, strings.Join(s.ModelAliases, ", "))
 	}
@@ -103,10 +111,7 @@ func (s *CommandService) modelSetting(ctx context.Context, args []string) (strin
 		return "Thinking visibility: " + value + ". Shows provider-supplied reasoning; does not enable reasoning.", true, nil
 	}
 	if len(args) == 2 {
-		effort := args[1]
-		if effort == "default" {
-			effort = ""
-		}
+		effort := choice(args[1])
 		if err := s.AgentRuntime.SelectReasoningEffort(ctx, effort); err != nil {
 			return "Could not set effort: " + err.Error(), true, nil
 		}

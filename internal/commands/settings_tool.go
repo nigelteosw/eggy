@@ -342,9 +342,7 @@ func (t settingsTool) selectAlias(ctx context.Context, alias string) (json.RawMe
 	if alias == "" {
 		return nil, errors.New("select_model needs an alias")
 	}
-	if alias == "default" {
-		alias = ""
-	}
+	alias = choice(alias)
 	if err := t.s.AgentRuntime.SelectModel(ctx, alias); err != nil {
 		if _, onDisk := t.aliasOnDisk(alias); onDisk {
 			return nil, fmt.Errorf("alias %q was added but Eggy has not restarted since; it can be selected after /restart", alias)
@@ -545,9 +543,7 @@ func (t settingsTool) setEffort(ctx context.Context, effort string) (json.RawMes
 	if effort == "" {
 		return nil, errors.New("set_effort needs an effort")
 	}
-	if effort == "default" {
-		effort = ""
-	}
+	effort = choice(effort)
 	if err := t.s.AgentRuntime.SelectReasoningEffort(ctx, effort); err != nil {
 		model, _ := t.s.AgentRuntime.SelectedModel(ctx)
 		return nil, fmt.Errorf("%w; %s offers: default, %s", err, model, strings.Join(t.s.AgentRuntime.ReasoningEfforts(model), ", "))

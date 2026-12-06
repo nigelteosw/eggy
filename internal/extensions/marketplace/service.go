@@ -334,143 +334,196 @@ func (s *Service) Update(ctx context.Context, id string, req ApproveRequest, rep
 		return ports.MarketplaceInstall{}, err
 	}
 	scope := scopeOf(install, states)
-	owned := scope.owned
-	plan, err := s.planAt(ctx, req.PlanRequest, req.SHA, scope)
+	plan, err := s.reviewedPlan(ctx, req, scope)
 	if err != nil {
 		return ports.MarketplaceInstall{}, err
 	}
-	if plan.Digest != req.Digest {
-		return ports.MarketplaceInstall{}, ErrDigestMismatch
+	u := &update{
+		svc: s, ctx: ctx, install: install, origin: req.Source + "/" + req.Item,
+		states: states, owned: scope.owned, replace: toSet(replaceEdited),
+		recorded: map[string]ports.MarketplaceFile{}, planned: map[string]bool{},
 	}
-	if len(plan.Conflicts) > 0 {
-		return ports.MarketplaceInstall{}, ConflictError{Conflicts: plan.Conflicts}
-	}
-	replace := toSet(replaceEdited)
-	recorded := map[string]ports.MarketplaceFile{}
 	for _, f := range install.Files {
-		recorded[fileKey(f.Kind, f.Target)] = f
+		u.recorded[fileKey(f.Kind, f.Target)] = f
 	}
-
-	// Every change below is snapshotted first, so a failure at any step puts the
+	// Every change is snapshotted first, so a failure at any step puts the
 	// skills and MCP entries back as they were and leaves the record unchanged.
-	var undo journal
-	fail := func(err error) (ports.MarketplaceInstall, error) {
-		return ports.MarketplaceInstall{}, undo.rollback(ctx, err)
-	}
-
-	planned := map[string]bool{}
-	var files []ports.MarketplaceFile
-	// What the owner deleted and upstream still offers is withheld from the plan
-	// while its name is free. An existing tombstone is kept; a fresh deletion
-	// becomes one, so no later update brings it back, and it owns nothing.
-	for _, key := range plan.Withheld {
-		planned[key] = true
-		f := recorded[key]
-		if states[key].tombstone {
-			files = append(files, f)
-		} else {
-			files = append(files, tombstone(f.Kind, f.Target))
+	for _, step := range []func(Plan) error{u.keepWithheld, u.applySkills, u.removeDroppedSkills, u.applyMCP, u.removeDroppedMCP} {
+		if err := step(plan); err != nil {
+			return ports.MarketplaceInstall{}, u.undo.rollback(ctx, err)
 		}
 	}
-	for _, skill := range plan.Skills {
-		key := fileKey(kindSkill, skill.Name)
-		planned[key] = true
-		switch {
-		case owned[key] && states[key].edited && !replace[skill.Name]:
-			files = append(files, recorded[key])
-			continue
-		}
-		if err := s.snapshotSkill(ctx, &undo, skill.Name); err != nil {
-			return fail(err)
-		}
-		err := s.opts.Skills.WriteBundle(ctx, ports.SkillBundle{
-			Name: skill.Name, Description: skill.Description, Body: skill.Body,
-			Source: req.Source + "/" + req.Item, Extra: skill.Extra, Files: skill.Files,
-			Replace: owned[key],
-		})
-		if err != nil {
-			return fail(err)
-		}
-		files = append(files, ports.MarketplaceFile{Kind: kindSkill, Target: skill.Name, ContentHash: skill.Hash})
-	}
-	for _, f := range install.Files {
-		key := fileKey(f.Kind, f.Target)
-		if f.Kind != kindSkill || planned[key] {
-			continue
-		}
-		if states[key].missing || states[key].tombstone {
-			// Gone by the owner's hand and gone upstream, or a tombstone whose
-			// name may now be someone else's: nothing to keep or delete.
-			continue
-		}
-		if err := s.snapshotSkill(ctx, &undo, f.Target); err != nil {
-			return fail(err)
-		}
-		if states[key].edited && !replace[f.Target] {
-			if err := s.releaseSkill(ctx, f.Target); err != nil {
-				return fail(err)
-			}
-			continue
-		}
-		if err := s.opts.Skills.Delete(ctx, f.Target); err != nil && !errors.Is(err, ports.ErrSkillNotFound) {
-			return fail(err)
-		}
-	}
-
-	for _, server := range plan.MCP {
-		key := fileKey(kindMCP, server.Name)
-		planned[key] = true
-		state := states[key]
-		switch {
-		case !owned[key]:
-			if err := s.snapshotMCP(&undo, server.Name); err != nil {
-				return fail(err)
-			}
-			if err := s.opts.MCP.Add(server.Name, server.URL); err != nil {
-				return fail(err)
-			}
-		case state.edited:
-			// The owner enabled or changed it: their trust decision stands.
-			files = append(files, recorded[key])
-			continue
-		case recorded[key].ContentHash != server.Hash:
-			if err := s.snapshotMCP(&undo, server.Name); err != nil {
-				return fail(err)
-			}
-			// A new URL is a new server to trust, so it goes back to review; the
-			// owner's tuning of the entry is kept.
-			if err := s.opts.MCP.Retarget(server.Name, server.URL); err != nil {
-				return fail(err)
-			}
-		}
-		files = append(files, ports.MarketplaceFile{Kind: kindMCP, Target: server.Name, ContentHash: server.Hash})
-	}
-	for _, f := range install.Files {
-		key := fileKey(f.Kind, f.Target)
-		if f.Kind != kindMCP || planned[key] || states[key].missing || states[key].tombstone {
-			continue
-		}
-		if states[key].edited {
-			files = append(files, f)
-			continue
-		}
-		if err := s.snapshotMCP(&undo, f.Target); err != nil {
-			return fail(err)
-		}
-		if err := s.opts.MCP.Remove(f.Target); err != nil {
-			return fail(err)
-		}
-	}
-
 	install.Repo = plan.Repo
 	install.CommitSHA = plan.SHA
 	install.PlanDigest = plan.Digest
 	install.UpdatedAt = s.opts.Now()
-	install.Files = files
+	install.Files = u.files
 	if err := s.opts.Store.ReplaceInstall(ctx, install); err != nil {
-		return fail(err)
+		return ports.MarketplaceInstall{}, u.undo.rollback(ctx, err)
 	}
 	return install, nil
+}
+
+// reviewedPlan rebuilds the plan at the reviewed commit and refuses it unless
+// it is exactly what the owner reviewed and has nothing left to rename.
+func (s *Service) reviewedPlan(ctx context.Context, req ApproveRequest, scope updateScope) (Plan, error) {
+	plan, err := s.planAt(ctx, req.PlanRequest, req.SHA, scope)
+	if err != nil {
+		return Plan{}, err
+	}
+	if plan.Digest != req.Digest {
+		return Plan{}, ErrDigestMismatch
+	}
+	if len(plan.Conflicts) > 0 {
+		return Plan{}, ConflictError{Conflicts: plan.Conflicts}
+	}
+	return plan, nil
+}
+
+// update is one Update in progress: what the install held, what the owner
+// has done to it since, and the record being built for it.
+type update struct {
+	svc     *Service
+	ctx     context.Context
+	install ports.MarketplaceInstall
+	origin  string // source/item, recorded on each skill written
+	states  map[string]fileState
+	owned   map[string]bool
+	replace map[string]bool // edited skills the owner chose to overwrite
+	// recorded is the install's files as last recorded, by fileKey.
+	recorded map[string]ports.MarketplaceFile
+	// planned is every fileKey the new plan accounts for; anything recorded
+	// and not planned was dropped upstream.
+	planned map[string]bool
+	files   []ports.MarketplaceFile
+	undo    journal
+}
+
+// keepWithheld handles what the owner deleted and upstream still offers: it
+// is withheld from the plan while its name is free. An existing tombstone is
+// kept; a fresh deletion becomes one, so no later update brings it back, and
+// it owns nothing.
+func (u *update) keepWithheld(plan Plan) error {
+	for _, key := range plan.Withheld {
+		u.planned[key] = true
+		f := u.recorded[key]
+		if u.states[key].tombstone {
+			u.files = append(u.files, f)
+		} else {
+			u.files = append(u.files, tombstone(f.Kind, f.Target))
+		}
+	}
+	return nil
+}
+
+// applySkills writes each planned skill, except one the owner edited and did
+// not choose to replace, which is kept as it is.
+func (u *update) applySkills(plan Plan) error {
+	for _, skill := range plan.Skills {
+		key := fileKey(kindSkill, skill.Name)
+		u.planned[key] = true
+		if u.owned[key] && u.states[key].edited && !u.replace[skill.Name] {
+			u.files = append(u.files, u.recorded[key])
+			continue
+		}
+		if err := u.svc.snapshotSkill(u.ctx, &u.undo, skill.Name); err != nil {
+			return err
+		}
+		err := u.svc.opts.Skills.WriteBundle(u.ctx, ports.SkillBundle{
+			Name: skill.Name, Description: skill.Description, Body: skill.Body,
+			Source: u.origin, Extra: skill.Extra, Files: skill.Files,
+			Replace: u.owned[key],
+		})
+		if err != nil {
+			return err
+		}
+		u.files = append(u.files, ports.MarketplaceFile{Kind: kindSkill, Target: skill.Name, ContentHash: skill.Hash})
+	}
+	return nil
+}
+
+// removeDroppedSkills deletes the skills upstream dropped. One the owner
+// edited is released to them instead, unless they chose to replace it.
+func (u *update) removeDroppedSkills(Plan) error {
+	for _, f := range u.install.Files {
+		key := fileKey(f.Kind, f.Target)
+		if f.Kind != kindSkill || u.planned[key] {
+			continue
+		}
+		if u.states[key].missing || u.states[key].tombstone {
+			// Gone by the owner's hand and gone upstream, or a tombstone whose
+			// name may now be someone else's: nothing to keep or delete.
+			continue
+		}
+		if err := u.svc.snapshotSkill(u.ctx, &u.undo, f.Target); err != nil {
+			return err
+		}
+		if u.states[key].edited && !u.replace[f.Target] {
+			if err := u.svc.releaseSkill(u.ctx, f.Target); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := u.svc.opts.Skills.Delete(u.ctx, f.Target); err != nil && !errors.Is(err, ports.ErrSkillNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyMCP adds each planned MCP server the install does not own yet, and
+// retargets one whose URL changed. One the owner edited is left alone: they
+// enabled or changed it, and that trust decision stands.
+func (u *update) applyMCP(plan Plan) error {
+	for _, server := range plan.MCP {
+		key := fileKey(kindMCP, server.Name)
+		u.planned[key] = true
+		switch {
+		case !u.owned[key]:
+			if err := u.svc.snapshotMCP(&u.undo, server.Name); err != nil {
+				return err
+			}
+			if err := u.svc.opts.MCP.Add(server.Name, server.URL); err != nil {
+				return err
+			}
+		case u.states[key].edited:
+			u.files = append(u.files, u.recorded[key])
+			continue
+		case u.recorded[key].ContentHash != server.Hash:
+			if err := u.svc.snapshotMCP(&u.undo, server.Name); err != nil {
+				return err
+			}
+			// A new URL is a new server to trust, so it goes back to review;
+			// the owner's tuning of the entry is kept.
+			if err := u.svc.opts.MCP.Retarget(server.Name, server.URL); err != nil {
+				return err
+			}
+		}
+		u.files = append(u.files, ports.MarketplaceFile{Kind: kindMCP, Target: server.Name, ContentHash: server.Hash})
+	}
+	return nil
+}
+
+// removeDroppedMCP removes the MCP servers upstream dropped, keeping on the
+// record any the owner edited.
+func (u *update) removeDroppedMCP(Plan) error {
+	for _, f := range u.install.Files {
+		key := fileKey(f.Kind, f.Target)
+		if f.Kind != kindMCP || u.planned[key] || u.states[key].missing || u.states[key].tombstone {
+			continue
+		}
+		if u.states[key].edited {
+			u.files = append(u.files, f)
+			continue
+		}
+		if err := u.svc.snapshotMCP(&u.undo, f.Target); err != nil {
+			return err
+		}
+		if err := u.svc.opts.MCP.Remove(f.Target); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SetDisabled turns an install's skills and MCP entries off or on together.

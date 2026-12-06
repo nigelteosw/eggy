@@ -94,10 +94,18 @@ func run() error {
 	slog.SetDefault(logger)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// One server for the whole process: each mode below is installed behind
+	// it in turn, so a restart never closes the port.
+	door := newFrontDoor(logger)
+	defer func() {
+		if err := door.close(); err != nil {
+			logger.Warn("http shutdown", "error", err)
+		}
+	}()
 	for {
 		app, cfg, err := startup(layout, *configPath, getenv, logger, logFiles)
 		if err == nil {
-			serveErr := serveApp(ctx, cfg, app, logger)
+			serveErr := serveApp(ctx, door, cfg, app)
 			if errors.Is(serveErr, bootstrap.ErrRestart) {
 				// The same loop safe mode uses, for the ordinary case: /restart
 				// asked for a config reload, so build a new Eggy from the file
@@ -109,7 +117,7 @@ func run() error {
 			return serveErr
 		}
 		if errors.Is(err, config.ErrSetupRequired) {
-			completed, setupErr := serveSetupMode(ctx, safeModeListen(getenv), layout, *configPath, getenv)
+			completed, setupErr := serveSetupMode(ctx, door, safeModeListen(getenv), layout, *configPath, getenv)
 			if setupErr != nil {
 				return setupErr
 			}
@@ -120,7 +128,7 @@ func run() error {
 			continue
 		}
 		logger.Error("startup failed, entering safe mode", "error", err, "config", *configPath)
-		repaired, safeModeErr := serveSafeMode(ctx, safeModeListen(getenv), layout, *configPath, err, getenv, envSecrets, logger)
+		repaired, safeModeErr := serveSafeMode(ctx, door, safeModeListen(getenv), layout, *configPath, err, getenv, envSecrets, logger)
 		if safeModeErr != nil {
 			return safeModeErr
 		}
@@ -181,7 +189,7 @@ func newSetupMode(homePath, configPath, publicBaseURL string, getenv func(string
 	return mode, token, nil
 }
 
-func serveSetupMode(ctx context.Context, address string, layout home.Layout, configPath string, getenv func(string) string) (bool, error) {
+func serveSetupMode(ctx context.Context, door *frontDoor, address string, layout home.Layout, configPath string, getenv func(string) string) (bool, error) {
 	publicBaseURL := setupPublicBaseURL(getenv)
 	mode, token, err := newSetupMode(layout.Root, configPath, publicBaseURL, getenv, time.Now)
 	if err != nil {
@@ -193,23 +201,21 @@ func serveSetupMode(ctx context.Context, address string, layout home.Layout, con
 	// This credential intentionally bypasses the persistent application logger.
 	// It is configuration authority until exchanged or expired.
 	_, _ = fmt.Fprintf(os.Stderr, "Eggy setup URL (valid for 30 minutes): %s\n", setupURL(publicBaseURL, token))
-	server := newServer(address, panel.NewHTTPHandler(panel.Routes{
+	if err := door.listen(address); err != nil {
+		return false, err
+	}
+	door.install(panel.NewHTTPHandler(panel.Routes{
 		Ready: func() error { return config.ErrSetupRequired },
 		Web:   panel.NewSetupModeHandler(mode),
 	}))
-	listenErrors := make(chan error, 1)
-	go func() {
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			listenErrors <- err
-		}
-	}()
 	select {
-	case err := <-listenErrors:
+	case err := <-door.failed():
 		return false, err
 	case <-completed:
-		return true, shutdown(server)
+		door.retire()
+		return true, nil
 	case <-ctx.Done():
-		return false, shutdown(server)
+		return false, nil
 	}
 }
 
@@ -236,43 +242,34 @@ func startup(layout home.Layout, configPath string, getenv func(string) string, 
 	return app, cfg, nil
 }
 
-func serveApp(ctx context.Context, cfg config.Config, app *bootstrap.App, logger *slog.Logger) error {
-	server := newServer(cfg.Server.Listen, app.Handler())
-	errorsChannel := make(chan error, 2)
-	go func() {
-		if err := app.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			errorsChannel <- err
-		}
-	}()
-	go func() {
-		logger.Info("eggyd listening", "address", cfg.Server.Listen)
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errorsChannel <- err
-		}
-	}()
+// serveApp runs app behind the door until it stops. On a restart the door
+// keeps listening and holds new requests for the next App; the requests app
+// was serving finish first, as the turns did inside Run.
+func serveApp(ctx context.Context, door *frontDoor, cfg config.Config, app *bootstrap.App) error {
+	if err := door.listen(cfg.Server.Listen); err != nil {
+		return err
+	}
+	door.install(app.Handler())
+	stopped := make(chan error, 1)
+	go func() { stopped <- app.Run(ctx) }()
 	select {
-	case err := <-errorsChannel:
-		if errors.Is(err, bootstrap.ErrRestart) {
-			// A restart takes the listener down with the App it belonged to:
-			// the next attempt binds the address itself, and may bind a
-			// different one if the config changed it. Graceful, because the
-			// request that triggered this -- a panel save, or the webhook
-			// carrying /restart -- is still owed its response.
-			if shutdownErr := shutdown(server); shutdownErr != nil {
-				return shutdownErr
-			}
-			return err
+	case err := <-stopped:
+		door.retire()
+		if errors.Is(err, context.Canceled) {
+			return nil
 		}
 		return err
+	case err := <-door.failed():
+		return err
 	case <-ctx.Done():
-		return shutdown(server)
+		return nil
 	}
 }
 
 // serveSafeMode runs the repair surface until the owner saves a config that
 // loads, reporting whether that happened. The one alternative is ctx ending,
 // which means the platform is stopping the container.
-func serveSafeMode(ctx context.Context, address string, layout home.Layout, configPath string, failure error, getenv func(string) string, secrets config.Secrets, logger *slog.Logger) (bool, error) {
+func serveSafeMode(ctx context.Context, door *frontDoor, address string, layout home.Layout, configPath string, failure error, getenv func(string) string, secrets config.Secrets, logger *slog.Logger) (bool, error) {
 	repaired := make(chan struct{})
 	var once sync.Once
 	recovery, closeRecovery, err := bootstrap.RecoveryWeb(layout, configPath, getenv, secrets, logger)
@@ -295,27 +292,27 @@ func serveSafeMode(ctx context.Context, address string, layout home.Layout, conf
 	// time safe mode is up while /healthz stays 200: the process is alive, and
 	// a platform that reroutes away from a failing health check would take the
 	// repair page down with it.
-	server := newServer(address, panel.NewHTTPHandler(panel.Routes{
+	if err := door.listen(address); err != nil {
+		return false, err
+	}
+	door.install(panel.NewHTTPHandler(panel.Routes{
 		Ready: func() error { return failure },
 		Web:   handler,
 	}))
-	listenErrors := make(chan error, 1)
-	go func() {
-		logger.Warn("safe mode listening", "address", address)
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			listenErrors <- err
-		}
-	}()
+	logger.Warn("safe mode serving", "address", address)
 	select {
-	case err := <-listenErrors:
+	case err := <-door.failed():
 		return false, err
 	case <-repaired:
-		// Graceful: the save request that triggered this is still in flight,
-		// and the owner should get its response rather than a dropped
-		// connection.
-		return true, shutdown(server)
+		// Retiring waits for the save request that triggered this: the owner
+		// should get its response rather than a dropped connection.
+		door.retire()
+		return true, nil
 	case <-ctx.Done():
-		return false, shutdown(server)
+		// The recovery stores close on return; the door's close in run
+		// cannot come first, so retire here.
+		door.retire()
+		return false, nil
 	}
 }
 

@@ -42,8 +42,9 @@ fails, the file on disk is untouched and you see the new error. That is what
 makes it impossible to lock yourself out with a second bad config.
 
 Once one does load, Eggy retries startup in the same process — the supervisor
-loop that `/restart` also uses. Nothing redeploys and the container is never
-replaced.
+loop that `/restart` also uses. Nothing redeploys, the container is never
+replaced, and the port stays open: requests that arrive while Eggy starts are
+held and answered by it once it is ready.
 
 ## What it needs
 

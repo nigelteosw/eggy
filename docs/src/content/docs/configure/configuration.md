@@ -133,17 +133,19 @@ Procedural skills are not YAML configuration: they live as reviewed Markdown fil
 
 Two surfaces perform that restart: `/restart` in chat, and the **Restart** button on the settings panel's Advanced page. They are the same mechanism — one restart authority, two views onto it — so a restart the command would refuse the button refuses identically. Either way a config you edited from a phone can be applied from a phone.
 
-It is not a process restart: `eggyd` supervises the daemon rather than being it, so the command tears the daemon down and builds a new one from the file on disk inside the same process. Nothing redeploys, the container is never replaced, and the platform never sees the service go away.
+It is not a process restart: `eggyd` supervises the daemon rather than being it, so the command tears the daemon down and builds a new one from the file on disk inside the same process. Nothing redeploys, the container is never replaced, and the port never closes: one HTTP server lives as long as the process, and each daemon is installed behind it in turn.
 
 What happens, in order:
 
 1. **The config is loaded first, and a bad one cancels the restart.** Both surfaces run the same load startup would, with the same environment including `.env`. If the file would not load, nothing restarts: the reply is the error, and the Eggy you already had keeps running. This matters because a config that fails to load puts the process into safe mode — a repair page served in place of Eggy, with Telegram gone and only the browser able to reach it. That is a recovery path worth having, but not one to fall into from a phone by accident.
 2. **In-flight work finishes.** The restart is a signal to the event loop, not a cancellation. The loop stops accepting new work and waits for running turns — including the one that is still owed the `/restart` acknowledgement, which is why the confirmation always arrives. A long tool call delays the restart until it is done.
-3. **The old daemon closes down.** MCP clients disconnect and the conversation database closes, then the HTTP listener shuts down gracefully so requests already in flight get their responses — including the panel's own restart request, which is why the button gets an answer rather than a dropped connection.
-4. **A new daemon is built from the current `config.yaml`.** Providers, model aliases, MCP servers, repositories, the heartbeat, the scheduler, and the listen address are all rebuilt from what the file says now.
+3. **The old daemon closes down.** MCP clients disconnect and the conversation database closes. Requests it was still serving get a few seconds to finish — including the panel's own restart request, which is why the button gets an answer rather than a dropped connection — and then open chat streams are ended so the browser reconnects.
+4. **A new daemon is built from the current `config.yaml`.** Providers, model aliases, MCP servers, repositories, the heartbeat, the scheduler, and the listen address are all rebuilt from what the file says now. A changed listen address opens the new port before the old one closes; an unchanged one is never reopened.
+
+While the new daemon is being built, a request that arrives — a page load, an API call, a Telegram webhook — is held and answered by the new daemon once it is ready, or by safe mode if the new config fails. Only a rebuild that takes longer than 30 seconds turns a held request into a `503` with `Retry-After`. `/healthz` answers `200` throughout, since the process itself never stopped.
 
 Durable state is on the volume, not in memory, so it survives: conversation history, memory, approvals, the auto-mode setting, schedules, and thread-attached checkouts are all reattached by the new daemon exactly as a redeploy would leave them.
 
-The panel goes quiet while this happens: its chat stream is served by the daemon being replaced, so reload the page once the new one is listening.
+The panel's chat stream reconnects by itself to the new daemon. The **Restart** button reloads the page a few seconds later, so what you see afterwards is the new configuration.
 
 Two things a restart does not fix. `.env` is read once when the process starts, so a changed secret still needs a real process restart. And a config that fails to load *later* — one that passed the pre-flight but broke during construction, such as an unreachable repository — lands in safe mode like any other failed startup, which is the recovery path rather than a dead container.

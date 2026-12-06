@@ -45,13 +45,25 @@ Status key: `[ ]` candidate · `[a]` audited · `[x]` done · `[-]` declined
   - **By design:** an unknown theme loads as `system` and only
     `SetAppearance` refuses it. Reserved model aliases are refused for new
     aliases only (documented beside `ReservedModelAliases`).
-- [ ] **C3. `settings` tool vs commands.** `commands/settings_tool.go` (735)
+- [x] **C3. `settings` tool vs commands.** `commands/settings_tool.go` (735)
   must call the same runtime/config helpers as `/model`, `/mode`,
-  `/heartbeat`; check nothing is reimplemented.
-- [ ] **C4. Two theme homes.** `internal/home/themes.go` + `themes.json` vs
+  `/heartbeat`; check nothing is reimplemented. *Done 2026-12-06 (cfbddf4):
+  every write already goes through the same AgentRuntime, Approvals, config
+  setters and Restart. The tool's extra checks are deliberate, because a
+  model is the caller: add_model checks the ID against the catalog, and
+  set_mode refuses auto. The one duplicated rule, "default" clears a
+  choice, is now `choice()`.*
+- [x] **C4. Two theme homes.** `internal/themes/` (`themes.json`) vs
   `core/services/themes.go` (525). Possible "second implementation".
-- [ ] **C5. Google adapters' request plumbing.** `calendar.go`, `gmail.go`,
-  `tools.go` — shared request/paging/error-mapping helper?
+  *Done 2026-12-06 (7da3ede): not two implementations. themes is the data
+  and services the behaviour. The scheme names system/light/dark were
+  written in both config and services; they now live once in
+  `themes.SchemeSystem`/`SchemeLight`/`SchemeDark` and `ValidScheme`.*
+- [x] **C5. Google adapters' request plumbing.** `calendar.go`, `gmail.go`,
+  `tools.go` — shared request/paging/error-mapping helper? *Done
+  2026-12-06 (b31b8b4): already shared. Every product goes through
+  `Workspace.call`/`callRaw`/`upload` and `googleError`, and none pages by
+  hand. The count bound was written five times; it is now `resultCount`.*
 - [x] **C6. Stale memory: native Calendar.** Memory says deleted 2026-07-31;
   `internal/google/calendar.go` exists. Fix whichever is wrong. *Done
   2026-12-06: the memory was wrong. Calendar is back as a product of the

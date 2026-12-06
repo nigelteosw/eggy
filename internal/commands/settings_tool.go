@@ -499,7 +499,7 @@ func sharedView(cfg config.Config) sharedSettings {
 	shared := sharedSettings{CheckInEvery: "off", CheckInHours: "any hour", Timezone: cfg.Agent.Timezone, ImageModel: cfg.Agent.ImageModel}
 	if interval := cfg.Heartbeat.Interval.Value(); interval > 0 {
 		shared.CheckInEvery = interval.String()
-		if !cfg.TelegramEnabled() {
+		if cfg.ProactiveChannel() == "" {
 			shared.CheckInEvery += " (not running: check-ins arrive on Telegram, which is off)"
 		}
 	}

@@ -975,13 +975,12 @@ func TestNewAppBuildsAWebOnlyDeploymentWithNoTelegramConfiguration(t *testing.T)
 // Pinned as a test so a future destination change is a decision rather than
 // an accident.
 func TestUnpromptedTurnsAlwaysReportToTelegram(t *testing.T) {
-	if kind := proactiveDestination().Kind; kind != destination.Telegram {
-		t.Fatalf("proactive destination=%q, want Telegram", kind)
-	}
-
 	app, err := NewApp(appTestConfig(t.TempDir()), appTestSecrets("deepseek"), AppOptions{FakeAdapters: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if dest, ok := app.proactiveDestination("42"); !ok || dest.Kind != destination.Telegram {
+		t.Fatalf("proactive destination=%+v ok=%v, want Telegram", dest, ok)
 	}
 	telegramChannel, webChannel := &fakeChannel{name: "telegram"}, &fakeChannel{name: "web"}
 	app.channel = router.New(telegramChannel, webChannel, nil)

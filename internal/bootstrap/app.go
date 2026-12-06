@@ -126,6 +126,15 @@ type App struct {
 	restartOnce sync.Once
 }
 
+// accountRecord is one account as the live account list has it.
+func (a *App) accountRecord(id string) (panel.AccountRecord, bool) {
+	if a.accounts != nil {
+		return a.accounts.Account(id)
+	}
+	account, ok := a.config.Account(id)
+	return accountRecord(account), ok
+}
+
 func (a *App) accountRecords() []panel.AccountRecord {
 	if a.accounts != nil {
 		return a.accounts.Accounts()

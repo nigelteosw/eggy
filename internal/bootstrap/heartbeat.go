@@ -17,7 +17,7 @@ import (
 // so neither the prompt nor /heartbeat promises a check-in that cannot run.
 func heartbeatCadence(cfg config.Config) string {
 	interval := cfg.Heartbeat.Interval.Value()
-	if interval <= 0 || !cfg.TelegramEnabled() {
+	if interval <= 0 || cfg.ProactiveChannel() == "" {
 		return ""
 	}
 	when := "every " + compactDuration(interval)
@@ -35,8 +35,19 @@ func heartbeatLine(cfg config.Config) string {
 	if when == "" {
 		return ""
 	}
-	return "heartbeat: you check in on Telegram " + when + " and speak only when something needs the owner. " +
+	return "heartbeat: you check in on " + channelName(cfg.ProactiveChannel()) + " " + when + " and speak only when something needs the owner. " +
 		"When the owner mentions something they are waiting on or a deadline, add it to the watch list with the memory tool, without asking; that list is what you check."
+}
+
+// channelName is how a turn's prompt names a chat connection.
+func channelName(connection string) string {
+	switch connection {
+	case config.TelegramConnection:
+		return "Telegram"
+	case config.DiscordConnection:
+		return "Discord"
+	}
+	return connection
 }
 
 // compactDuration drops the zero units time.Duration.String spells out, so
@@ -56,21 +67,20 @@ func compactDuration(d time.Duration) string {
 // A nil channel blocks forever in a select, so an unconfigured heartbeat
 // costs nothing at runtime: no ticker, no goroutine, no branch ever taken.
 //
-// A configured Telegram channel is required too. Unprompted output is
-// addressed to proactiveDestination(), and router.New gives a web-only
-// deployment a noop Telegram deliberately -- so without this guard such a
-// deployment would wake every interval, run a full model turn, and deliver it
-// into the noop: a standing token cost that can never produce a visible
-// message. Logged rather than fatal, because the rest of the deployment is
-// valid and a silent no-op would be indistinguishable from a broken
-// heartbeat.
+// A channel for unprompted output is required too (config.ProactiveChannel).
+// router.New gives a web-only deployment a noop Telegram deliberately, so
+// without this guard such a deployment would wake every interval, run a full
+// model turn, and deliver it into the noop: a standing token cost that can
+// never produce a visible message. Logged rather than fatal, because the rest
+// of the deployment is valid and a silent no-op would be indistinguishable
+// from a broken heartbeat.
 func (a *App) heartbeatTicks() *heartbeatClock {
 	interval := a.config.Heartbeat.Interval.Value()
 	if interval <= 0 {
 		return nil
 	}
-	if !a.config.TelegramEnabled() {
-		slog.Warn("heartbeat.interval is set but no Telegram channel is configured; heartbeat disabled")
+	if a.config.ProactiveChannel() == "" {
+		slog.Warn("heartbeat.interval is set but no channel can deliver unprompted output (Telegram is off); heartbeat disabled")
 		return nil
 	}
 	// NewTimer first fires one interval after start, so a restart produces
@@ -151,18 +161,19 @@ func (a *App) heartbeatSchedule() turns.HeartbeatSchedule {
 }
 
 // heartbeatAccounts is who a tick beats for: every account that has switched
-// its heartbeat on, can be reached on Telegram, where unprompted output goes,
-// and whose watch list holds something. Each gets its own turn under its own principal, with its
-// own watch list and preferences; a person with nothing to watch costs no
-// model call, and a web-only person gets no beat because there is nowhere to
-// deliver one.
+// its heartbeat on, can be reached unprompted (proactiveDestination), and
+// whose watch list holds something. Each gets its own turn under its own
+// principal and destination, with its own watch list and preferences; a
+// person with nothing to watch costs no model call, and a person with no
+// channel gets no beat because there is nowhere to deliver one.
 func (a *App) heartbeatAccounts(ctx context.Context) []context.Context {
 	var beats []context.Context
 	for _, account := range a.accountRecords() {
-		if account.TelegramUserID == 0 {
+		dest, reachable := a.proactiveDestination(account.ID)
+		if !reachable {
 			continue
 		}
-		accountCtx := ports.WithPrincipal(ctx, ports.Principal{AccountID: account.ID})
+		accountCtx := destination.With(ports.WithPrincipal(ctx, ports.Principal{AccountID: account.ID}), dest)
 		if !turns.HeartbeatEligible(accountCtx, a.store, a.context) {
 			continue
 		}
@@ -233,7 +244,7 @@ func (a *App) onHeartbeatTick(ctx context.Context) bool {
 		for _, beatCtx := range beats {
 			// Not retried: the next tick is the retry, and a heartbeat has no
 			// durable claim to release.
-			response, err := a.turnService.HeartbeatTurn(destination.With(beatCtx, proactiveDestination()), turns.HeartbeatInstruction(a.config.Heartbeat.Instruction), a.config.Heartbeat.IncludeRecentHistory)
+			response, err := a.turnService.HeartbeatTurn(beatCtx, turns.HeartbeatInstruction(a.config.Heartbeat.Instruction), a.config.Heartbeat.IncludeRecentHistory)
 			if err != nil {
 				slog.Error("heartbeat failed", "error", err)
 				continue

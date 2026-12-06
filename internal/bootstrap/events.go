@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"github.com/nigelteosw/eggy/internal/commands"
+	"github.com/nigelteosw/eggy/internal/config"
 	"github.com/nigelteosw/eggy/internal/core/destination"
 	"github.com/nigelteosw/eggy/internal/core/events"
 	"github.com/nigelteosw/eggy/internal/ports"
@@ -96,7 +98,11 @@ func (a *App) processEvent(ctx context.Context, event events.Event) error {
 		if err != nil {
 			return err
 		}
-		return a.turnService.ScheduledTurn(destination.With(ctx, proactiveDestination()), message.Text)
+		unprompted, reachable := a.unpromptedContext(ctx, event)
+		if !reachable {
+			return nil
+		}
+		return a.turnService.ScheduledTurn(unprompted, message.Text)
 	case events.TypeScheduledMessage:
 		// A deterministic, pre-rendered notification (a reminder or
 		// watchdog-style check-in): delivered verbatim with no model call at
@@ -105,13 +111,17 @@ func (a *App) processEvent(ctx context.Context, event events.Event) error {
 		if err != nil {
 			return err
 		}
-		if err := a.channel.Deliver(destination.With(ctx, proactiveDestination()), message.Text); err != nil {
+		unprompted, reachable := a.unpromptedContext(ctx, event)
+		if !reachable {
+			return nil
+		}
+		if err := a.channel.Deliver(unprompted, message.Text); err != nil {
 			return err
 		}
 		// Recorded only once delivered: the owner's next plain reply
 		// ("yeah just submitted") is read against this history, and it must
 		// not refer to a reminder that never arrived.
-		return a.conversation.Record(ctx, proactiveDestination().ConversationID(), ports.Message{Role: ports.RoleAssistant, Content: message.Text}, "schedule")
+		return a.conversation.Record(ctx, destination.FromContext(unprompted).ConversationID(), ports.Message{Role: ports.RoleAssistant, Content: message.Text}, "schedule")
 	case events.TypeApproval:
 		var decision events.ApprovalDecision
 		if err := json.Unmarshal(event.Payload, &decision); err != nil {
@@ -123,6 +133,19 @@ func (a *App) processEvent(ctx context.Context, event events.Event) error {
 	}
 }
 
+// unpromptedContext addresses an unprompted event to where its owner can be
+// reached. The destination is decided here, never taken from the event: an
+// event naming a web thread must not turn a reminder into a push to it. An
+// owner with no channel is skipped, which is not a failure.
+func (a *App) unpromptedContext(ctx context.Context, event events.Event) (context.Context, bool) {
+	dest, reachable := a.proactiveDestination(event.Owner)
+	if !reachable {
+		slog.Warn("skipping unprompted output: the account has no channel for it", "event_id", event.ID, "account", event.Owner)
+		return ctx, false
+	}
+	return destination.With(ctx, dest), true
+}
+
 func decodeMessage(event events.Event) (events.Message, error) {
 	var message events.Message
 	if err := json.Unmarshal(event.Payload, &message); err != nil {
@@ -131,17 +154,24 @@ func decodeMessage(event events.Event) (events.Message, error) {
 	return message, nil
 }
 
-// proactiveDestination is where scheduled agent turns and messages report.
-// Telegram's, deliberately and for now: the web UI is a pull surface the
-// owner opens, not one Eggy pushes to, and one proactive channel keeps the
-// routing simple rather than per-channel.
+// proactiveDestination is where unprompted output for an account goes --
+// heartbeat check-ins, scheduled turns and reminders -- or false when it can
+// be reached nowhere. The deployment's channel is config.ProactiveChannel;
+// this adds the per-account half, read from the live account list so a link
+// made since boot counts. A new channel is a case here and one there.
 //
 // This is a decision, not a default. Every proactive path stamps it on ctx
 // explicitly instead of relying on destination.FromContext's Telegram
-// fallback, so making the surface configurable later means changing this
-// one function rather than finding the paths that silently fell through.
-func proactiveDestination() destination.Destination {
-	return destination.Destination{Kind: destination.Telegram}
+// fallback, so no path silently falls through to a channel the account is
+// not on.
+func (a *App) proactiveDestination(accountID string) (destination.Destination, bool) {
+	switch a.config.ProactiveChannel() {
+	case config.TelegramConnection:
+		if record, ok := a.accountRecord(accountID); ok && record.TelegramUserID != 0 {
+			return destination.Destination{Kind: destination.Telegram}, true
+		}
+	}
+	return destination.Destination{}, false
 }
 
 func newRunID() string {

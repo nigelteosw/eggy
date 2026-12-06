@@ -238,3 +238,41 @@ func TestChatAndWebSharePersonalModelSettings(t *testing.T) {
 		t.Fatalf("partner effort changed: %s %v", effort, err)
 	}
 }
+
+// Unprompted output goes only where the account can be reached. A reminder
+// for an account with no proactive channel is skipped and completed: it
+// used to be stamped for Telegram regardless and fail, or vanish into the
+// no-op Telegram a web-only deployment has.
+func TestReminderForAnAccountWithNoProactiveChannelIsSkipped(t *testing.T) {
+	app, err := NewApp(accountTestConfig(t.TempDir()), accountTestSecrets(), AppOptions{FakeAdapters: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.database.Close()
+	now := time.Date(2026, 9, 12, 10, 0, 0, 0, time.UTC)
+	nigel := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "nigel"})
+	partner := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "partner"})
+	for id, owner := range map[string]context.Context{"nigel-due": nigel, "partner-due": partner} {
+		if err := app.scheduler.Add(owner, ports.Schedule{ID: id, Kind: ports.ScheduleExact, Execution: ports.ScheduleExecutionMessage, Instruction: "remember", NextRun: now.Add(-time.Minute), Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := app.proactiveDestination("partner"); ok {
+		t.Fatal("partner has no Telegram link but has a proactive destination")
+	}
+	if err := app.onScheduleTick(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	app.workers.Wait()
+	if recent, _ := app.database.RecentMessages(nigel, "telegram", 10); len(recent) != 1 {
+		t.Fatalf("nigel's reminder history: %+v, want the delivered reminder", recent)
+	}
+	if recent, _ := app.database.RecentMessages(partner, "telegram", 10); len(recent) != 0 {
+		t.Fatalf("partner's undeliverable reminder was recorded: %+v", recent)
+	}
+	// Completed rather than failed: a failed run is due again next minute,
+	// which would retry -- and warn -- every minute until someone linked.
+	if schedules, err := app.database.Schedules().List(partner); err != nil || len(schedules) != 0 {
+		t.Fatalf("partner schedules after the skip: %+v, %v", schedules, err)
+	}
+}

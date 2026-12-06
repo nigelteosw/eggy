@@ -149,6 +149,20 @@ func (c Config) TelegramEnabled() bool {
 	return false
 }
 
+// ProactiveChannel names the channel unprompted output goes to -- heartbeat
+// check-ins and scheduled reminders -- as its connection ID, or "" when this
+// deployment has none. It is Telegram, deliberately and for now: the web panel
+// is a pull surface the owner opens, not one Eggy pushes to. Every check that
+// asks "can Eggy reach people unprompted?" asks this, so offering another
+// channel is a new case here plus the per-account rule in bootstrap's
+// proactiveDestination, not a search for every mention of Telegram.
+func (c Config) ProactiveChannel() string {
+	if c.TelegramEnabled() {
+		return TelegramConnection
+	}
+	return ""
+}
+
 // normalizeEmail is the one spelling rule for an address: trimmed and
 // lowercased, nothing more. An empty result means no address.
 func normalizeEmail(email string) string {
@@ -481,7 +495,7 @@ func ConvertToAccounts(path string, input ConvertInput) error {
 		}
 		// Heartbeat delivery moved with the sender; a heartbeat that now has
 		// nobody on Telegram is refused here, as SetHeartbeat refuses it.
-		if cfg.Heartbeat.Interval > 0 && !cfg.TelegramEnabled() {
+		if cfg.Heartbeat.Interval > 0 && cfg.ProactiveChannel() == "" {
 			return errors.New("heartbeat is configured but no account has a telegram_user_id to deliver it to")
 		}
 		return nil

@@ -162,6 +162,12 @@ removes or makes possible that the standard library and the current code do not.
   cannot confirm fails closed.
 - Unprompted turns cannot use MCP or mutate anything.
 - Heartbeats are per account and off until the account switches its own on (`/heartbeat on`, or the panel's personal settings). `heartbeat.interval` sets the deployment's cadence and nothing more; nothing may switch a person's heartbeat on for them.
+- Unprompted output -- heartbeat check-ins, scheduled turns, reminders -- goes
+  only to the deployment's `config.ProactiveChannel` (Telegram today), and per
+  account only through bootstrap's `proactiveDestination`, which the handler
+  decides itself and never takes from the event. An account with no channel
+  is skipped and logged, never redirected to another surface. A new
+  proactive channel is a case in those two functions.
 - Durable context retains active-secret filtering.
 - Config and owner-facing files retain locking and atomic writes.
 - Configured repositories and stdio MCP servers are trusted code running as

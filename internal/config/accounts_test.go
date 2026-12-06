@@ -469,3 +469,18 @@ func TestFirstBootGeneratesAnAccountsConfig(t *testing.T) {
 		t.Fatal("malformed entry accepted")
 	}
 }
+
+// Unprompted output -- check-ins and reminders -- has one channel today,
+// Telegram. ProactiveChannel is the one place that says so, so a second
+// channel is a new case there rather than a hunt for every "Telegram".
+func TestProactiveChannelIsTelegramWhenTelegramIsOn(t *testing.T) {
+	on, off := true, false
+	cfg := Config{Telegram: TelegramConfig{Enabled: &on}}
+	if got := cfg.ProactiveChannel(); got != TelegramConnection {
+		t.Fatalf("ProactiveChannel=%q with Telegram on, want %q", got, TelegramConnection)
+	}
+	cfg.Telegram.Enabled = &off
+	if got := cfg.ProactiveChannel(); got != "" {
+		t.Fatalf("ProactiveChannel=%q with Telegram off, want none", got)
+	}
+}

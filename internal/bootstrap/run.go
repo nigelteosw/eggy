@@ -144,11 +144,23 @@ func (a *App) onScheduleTick(ctx context.Context, now time.Time) error {
 		if schedule.Execution == ports.ScheduleExecutionMessage {
 			eventType = events.TypeScheduledMessage
 		}
+		// Unprompted output goes only where the account can be reached. A run
+		// with nowhere to go is completed rather than failed: a failed run is
+		// due again next minute, and would retry and warn every minute until
+		// someone linked a channel.
+		dest, reachable := a.proactiveDestination(schedule.Owner)
+		if !reachable {
+			slog.Warn("skipping a scheduled run: the account has no channel for unprompted output", "schedule_id", schedule.ID, "account", schedule.Owner)
+			if err := a.scheduler.Complete(ownerCtx, schedule.ID, schedule.PendingRun, a.now()); err != nil {
+				slog.Error("schedule completion acknowledgement failed", "schedule_id", schedule.ID, "error", err)
+			}
+			continue
+		}
 		payload, _ := json.Marshal(events.Message{Text: schedule.Instruction})
 		// The owner is the stored schedule's, never the instruction's
 		// and never a configured default: the dispatcher validates it
 		// and the completion below acts as it.
-		event := events.Event{ID: "schedule:" + schedule.ID + ":" + schedule.PendingRun.Format(time.RFC3339Nano), Type: eventType, Owner: schedule.Owner, Timestamp: now, Destination: proactiveDestination(), Payload: payload}
+		event := events.Event{ID: "schedule:" + schedule.ID + ":" + schedule.PendingRun.Format(time.RFC3339Nano), Type: eventType, Owner: schedule.Owner, Timestamp: now, Destination: dest, Payload: payload}
 		a.workers.Go(func() {
 			if err := a.HandleEvent(ctx, event); err != nil {
 				if failErr := a.scheduler.Fail(ownerCtx, schedule.ID, schedule.PendingRun); failErr != nil {

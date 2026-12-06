@@ -71,15 +71,28 @@ Status key: `[ ]` candidate · `[a]` audited · `[x]` done · `[-]` declined
 
 ## Inspirations from other agents (verify against primary docs first)
 
-- [ ] **I1. Tool middleware chain** (Hermes/OpenClaw style): approval gate,
+- [~] **I1. Tool middleware chain** (Hermes/OpenClaw style): approval gate,
   secret filter, tracing, timeout as composable layers instead of ad-hoc
-  wrappers in bootstrap.
-- [ ] **I2. One turn-context value** carrying principal, mode, tool allowlist,
-  destination instead of threading each.
-- [ ] **I3. Uniform lifecycle hooks** (pre/post turn, tool call, compaction)
-  instead of bespoke callbacks.
-- [ ] **I4. Architecture tests** that fail when `core`/`ports` import an
-  adapter, or `config`/`panel` import `bootstrap`.
+  wrappers in bootstrap. *Declined 2026-12-06: the approval gate is the one
+  wrapper on every tool, through `registerGated`; a chain of one is a
+  framework with nothing to chain. Reopen when a second every-tool wrapper
+  appears.*
+- [~] **I2. One turn-context value** carrying principal, mode, tool allowlist,
+  destination instead of threading each. *Declined 2026-12-06: a wide
+  signature change with no defect behind it. Decide it with subagent
+  delegation, where a child turn must inherit exactly the parent's
+  principal and mode.*
+- [~] **I3. Uniform lifecycle hooks** (pre/post turn, tool call, compaction)
+  instead of bespoke callbacks. *Declined 2026-12-06: a lifecycle interface
+  whose only caller is bootstrap, which AGENTS.md asks a change to argue
+  for. It belongs with the plugins/mods design if that goes ahead.*
+- [x] **I4. Architecture tests** that fail when `core`/`ports` import an
+  adapter, or `config`/`panel` import `bootstrap`. *Done 2026-12-06:
+  `internal/architecture` reads the import graph from `go list`. core and
+  ports may depend only on the standard library, core, ports and themes,
+  so YAML or a provider SDK fails as well as an adapter; config may not
+  depend on panel or bootstrap, nor panel on bootstrap. A second test
+  feeds the check a crossing of each kind.*
 
 ## Audit — area 1: `internal/bootstrap`
 

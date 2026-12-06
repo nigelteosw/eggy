@@ -62,13 +62,37 @@ func ValidateDocument(data []byte) error {
 	return candidate.Validate()
 }
 
+// Validate reports the first thing wrong with the config, checking in a fixed
+// order so the same document always reports the same error. Every write and
+// every start runs it.
 func (c Config) Validate() error {
-	if err := c.validateAccounts(); err != nil {
-		return err
+	for _, validate := range []func() error{
+		c.validateAccounts,
+		c.validateDiscord,
+		c.validateServer,
+		c.validateProviders,
+		c.validateRunnerAndHeartbeat,
+		c.validateTimezone,
+		c.validateRepositories,
+		c.validateMCP,
+		c.validateMarketplace,
+		c.validateGoogle,
+		c.validateGoogleIdentity,
+		c.validateTavily,
+		c.validateFinance,
+		c.validateWeather,
+		c.validateAgentRunner,
+		c.validateApprovals,
+		c.validateTracing,
+	} {
+		if err := validate(); err != nil {
+			return err
+		}
 	}
-	if err := c.validateDiscord(); err != nil {
-		return err
-	}
+	return nil
+}
+
+func (c Config) validateServer() error {
 	u, err := url.Parse(c.Server.PublicBaseURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return errors.New("server.public_base_url must be an HTTP(S) URL")
@@ -79,9 +103,12 @@ func (c Config) Validate() error {
 	if c.Server.TrustedProxyHops < 0 {
 		return errors.New("server.trusted_proxy_hops must not be negative")
 	}
-	if err := c.validateProviders(); err != nil {
-		return err
-	}
+	return nil
+}
+
+// validateRunnerAndHeartbeat keeps the order these checks have always run in,
+// which interleaves the two sections.
+func (c Config) validateRunnerAndHeartbeat() error {
 	if c.Runner.Timeout.Value() <= 0 {
 		return errors.New("runner.timeout must be positive")
 	}
@@ -100,9 +127,19 @@ func (c Config) Validate() error {
 	if c.Runner.Root != "" && c.DataDir != "" && !pathWithin(c.DataDir, c.Runner.Root) {
 		return errors.New("runner.root must be within data_dir for resumable implementation sessions")
 	}
+	return nil
+}
+
+func (c Config) validateTimezone() error {
 	if _, err := time.LoadLocation(c.Agent.Timezone); err != nil {
 		return errors.New("agent.timezone must be a valid IANA timezone")
 	}
+	return nil
+}
+
+// validateRepositories requires each repository to be named once, cloneable,
+// and on valid branch names, with at most one marked as Eggy's own source.
+func (c Config) validateRepositories() error {
 	names := map[string]bool{}
 	self := ""
 	for _, repo := range c.Repositories {
@@ -128,42 +165,26 @@ func (c Config) Validate() error {
 			}
 		}
 	}
-	if err := c.validateMCP(); err != nil {
-		return err
-	}
-	if err := c.validateMarketplace(); err != nil {
-		return err
-	}
-	if err := c.validateGoogle(); err != nil {
-		return err
-	}
-	if err := c.validateGoogleIdentity(); err != nil {
-		return err
-	}
-	if err := c.validateTavily(); err != nil {
-		return err
-	}
-	if err := c.validateFinance(); err != nil {
-		return err
-	}
-	if err := c.validateWeather(); err != nil {
-		return err
-	}
-	if err := c.validateAgentRunner(); err != nil {
-		return err
-	}
-	// An unrecognized mode is refused rather than falling back to a working
-	// one: an owner who wrote "readonly" meant to be asked about writes, and
-	// quietly running them instead is the one failure this setting exists to
-	// prevent.
+	return nil
+}
+
+// validateApprovals refuses an unrecognized mode rather than falling back to
+// a working one: an owner who wrote "readonly" meant to be asked about
+// writes, and quietly running them instead is the one failure this setting
+// exists to prevent.
+func (c Config) validateApprovals() error {
 	if mode := c.Approvals.Mode; mode != "" && !ports.ApprovalMode(mode).Valid() {
 		return fmt.Errorf("approvals.mode %q must be strict, normal or auto", mode)
 	}
-	// Every tracing limit is a ceiling on durable state, so a stated one that
-	// removes the ceiling is refused: the failure it would produce is a full
-	// disk hours later, nowhere near the edit. Zero is "not stated" and picks
-	// up the default in applyDefaults, exactly as every other optional
-	// setting here does.
+	return nil
+}
+
+// validateTracing refuses a stated limit that removes its ceiling. Every
+// tracing limit is a ceiling on durable state, and the failure it would
+// produce is a full disk hours later, nowhere near the edit. Zero is "not
+// stated" and picks up the default in applyDefaults, exactly as every other
+// optional setting here does.
+func (c Config) validateTracing() error {
 	if c.Tracing.KeepTurns < 0 {
 		return errors.New("tracing.keep_turns must be at least 1")
 	}

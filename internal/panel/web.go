@@ -365,17 +365,13 @@ func enabledFeatures(web WebUIConfig) []string {
 	return features
 }
 
-// configSections are the settings cards that read and write one config.yaml
-// section each.
-var configSections = []string{"providers", "models", "google", "heartbeat", "tracing", "appearance", "finance", "marketplace", "agent_runner", "terminal"}
-
 // mountSettings is the settings cards: one route pair per config section,
 // models, the raw document, and the weather card's settings.
 func (r webRoutes) mountSettings() {
 	mux, path, web := r.mux, r.configPath, r.web
-	for _, section := range configSections {
-		mux.Handle("GET /api/config/"+section, r.guard(webConfigGetRoute(path, section, web)))
-		mux.Handle("POST /api/config/"+section, r.guard(webConfigSetRoute(path, section, web)))
+	for name, section := range configSections {
+		mux.Handle("GET /api/config/"+name, r.guard(webConfigGetRoute(path, section, web)))
+		mux.Handle("POST /api/config/"+name, r.guard(webConfigSetRoute(path, name, section, web)))
 	}
 	mux.Handle("GET /api/config/models/available", r.guard(newModelDiscoveryHandler(web.ModelDiscovery)))
 	mux.Handle("DELETE /api/config/models/{alias}", r.guard(webModelRemoveRoute(path)))

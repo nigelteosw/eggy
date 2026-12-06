@@ -82,23 +82,12 @@ func migrateLocalLogin(ctx context.Context, layout home.Layout, configPath, pass
 	}
 	defer store.Close()
 
-	marker, found, err := store.LocalLoginCutover(ctx)
+	marker, err := startOrResumeCutover(ctx, store, sqlitestore.LocalLoginCutover{
+		Phase: sqlitestore.CutoverPrepared, ConfigDigest: plan.ConfigDigest,
+		ConfigBackup: configBackup, DatabaseBackup: databaseBackup,
+	})
 	if err != nil {
 		return err
-	}
-	if !found {
-		// Backups with no marker are somebody else's: an earlier attempt
-		// with a different binary, or a copy the operator made. Refuse
-		// rather than guess which state they describe.
-		for _, path := range []string{configBackup, databaseBackup} {
-			if _, err := os.Stat(path); err == nil {
-				return fmt.Errorf("%s already exists but no migration is in progress; move it aside before running the cutover", path)
-			}
-		}
-		marker = sqlitestore.LocalLoginCutover{Phase: sqlitestore.CutoverPrepared, ConfigDigest: plan.ConfigDigest, ConfigBackup: configBackup, DatabaseBackup: databaseBackup}
-		if err := store.RecordLocalLoginCutover(ctx, marker); err != nil {
-			return err
-		}
 	}
 	if marker.ConfigBackup != "" {
 		configBackup = marker.ConfigBackup
@@ -106,60 +95,28 @@ func migrateLocalLogin(ctx context.Context, layout home.Layout, configPath, pass
 	if marker.DatabaseBackup != "" {
 		databaseBackup = marker.DatabaseBackup
 	}
+	c := cutover{store: store, marker: marker, plan: plan, hooks: hooks, configPath: configPath, configBackup: configBackup, databaseBackup: databaseBackup}
+	finishConfig := func() error {
+		return config.MigrateLocalAccounts(configPath, passwordAccount, getenv)
+	}
 
+	// Each phase resumes where an interrupted run stopped, and falls through
+	// to the next.
 	switch marker.Phase {
 	case sqlitestore.CutoverPrepared:
-		// Interrupted before or during the backups. The config on disk must
-		// still be the one the marker describes; a file edited since would
-		// be migrated from a version nobody backed up.
-		if plan.ConfigDigest != marker.ConfigDigest {
-			return fmt.Errorf("config.yaml changed since the migration was prepared; restore it or move %s aside and start over", configBackup)
-		}
-		if err := ensureConfigBackup(configPath, configBackup, marker.ConfigDigest); err != nil {
-			return err
-		}
-		if err := ensureDatabaseBackup(ctx, store, databaseBackup); err != nil {
-			return err
-		}
-		if err := hooks.run(hooks.afterBackup); err != nil {
-			return err
-		}
-		if err := store.MigrateLocalAuth(ctx); err != nil {
-			return fmt.Errorf("upgrade database: %w", err)
-		}
-		if err := seedAccountAuth(ctx, store, plan.Accounts); err != nil {
-			return err
-		}
-		marker.Phase = sqlitestore.CutoverDatabaseReady
-		if err := store.RecordLocalLoginCutover(ctx, marker); err != nil {
+		if err := c.prepareDatabase(ctx); err != nil {
 			return err
 		}
 		fallthrough
 	case sqlitestore.CutoverDatabaseReady:
-		if err := hooks.run(hooks.afterDatabase); err != nil {
-			return err
-		}
-		// A rerun after a crash here finds the database upgraded; the
-		// backups were verified when they were taken and are reused, rows
-		// are seeded only where missing, and MigrateLocalAuth is a no-op.
-		if err := seedAccountAuth(ctx, store, plan.Accounts); err != nil {
-			return err
-		}
-		if err := config.MigrateLocalAccounts(configPath, passwordAccount, getenv); err != nil {
-			return fmt.Errorf("rewrite config: %w", err)
-		}
-		if err := hooks.run(hooks.afterConfig); err != nil {
-			return err
-		}
-		marker.Phase = sqlitestore.CutoverComplete
-		if err := store.RecordLocalLoginCutover(ctx, marker); err != nil {
+		if err := c.rewriteConfig(ctx, finishConfig); err != nil {
 			return err
 		}
 	case sqlitestore.CutoverComplete:
 		// The config write is atomic and precedes the marker, so a complete
 		// marker with an unmigrated config means the operator restored the
 		// old file by hand. Finish it rather than fail.
-		if err := config.MigrateLocalAccounts(configPath, passwordAccount, getenv); err != nil {
+		if err := finishConfig(); err != nil {
 			return fmt.Errorf("rewrite config: %w", err)
 		}
 	default:
@@ -167,6 +124,80 @@ func migrateLocalLogin(ctx context.Context, layout home.Layout, configPath, pass
 	}
 	fmt.Fprintf(stdout, "local login migration complete\nconfig: %s\nconfig backup: %s\ndatabase backup: %s\n", configPath, configBackup, databaseBackup)
 	return nil
+}
+
+// startOrResumeCutover returns the cutover in progress, or records fresh as
+// a new one. Backups with no marker are somebody else's -- an earlier attempt
+// with a different binary, or a copy the operator made -- so a fresh start
+// refuses them rather than guess which state they describe.
+func startOrResumeCutover(ctx context.Context, store *sqlitestore.Store, fresh sqlitestore.LocalLoginCutover) (sqlitestore.LocalLoginCutover, error) {
+	marker, found, err := store.LocalLoginCutover(ctx)
+	if err != nil || found {
+		return marker, err
+	}
+	for _, path := range []string{fresh.ConfigBackup, fresh.DatabaseBackup} {
+		if _, err := os.Stat(path); err == nil {
+			return marker, fmt.Errorf("%s already exists but no migration is in progress; move it aside before running the cutover", path)
+		}
+	}
+	return fresh, store.RecordLocalLoginCutover(ctx, fresh)
+}
+
+// cutover is one home's migration between its phases.
+type cutover struct {
+	store                                    *sqlitestore.Store
+	marker                                   sqlitestore.LocalLoginCutover
+	plan                                     config.LocalAccountsPlan
+	hooks                                    migrationHooks
+	configPath, configBackup, databaseBackup string
+}
+
+// prepareDatabase takes both backups and upgrades the database, then marks
+// the database ready. Interrupted here, a rerun repeats it: the config on
+// disk must still be the one the marker describes, since a file edited since
+// would be migrated from a version nobody backed up.
+func (c *cutover) prepareDatabase(ctx context.Context) error {
+	if c.plan.ConfigDigest != c.marker.ConfigDigest {
+		return fmt.Errorf("config.yaml changed since the migration was prepared; restore it or move %s aside and start over", c.configBackup)
+	}
+	if err := ensureConfigBackup(c.configPath, c.configBackup, c.marker.ConfigDigest); err != nil {
+		return err
+	}
+	if err := ensureDatabaseBackup(ctx, c.store, c.databaseBackup); err != nil {
+		return err
+	}
+	if err := c.hooks.run(c.hooks.afterBackup); err != nil {
+		return err
+	}
+	if err := c.store.MigrateLocalAuth(ctx); err != nil {
+		return fmt.Errorf("upgrade database: %w", err)
+	}
+	if err := seedAccountAuth(ctx, c.store, c.plan.Accounts); err != nil {
+		return err
+	}
+	c.marker.Phase = sqlitestore.CutoverDatabaseReady
+	return c.store.RecordLocalLoginCutover(ctx, c.marker)
+}
+
+// rewriteConfig moves config.yaml to local accounts, then marks the cutover
+// complete. A rerun after a crash here finds the database upgraded: the
+// backups were verified when they were taken and are reused, rows are seeded
+// only where missing, and MigrateLocalAuth is a no-op.
+func (c *cutover) rewriteConfig(ctx context.Context, migrateConfig func() error) error {
+	if err := c.hooks.run(c.hooks.afterDatabase); err != nil {
+		return err
+	}
+	if err := seedAccountAuth(ctx, c.store, c.plan.Accounts); err != nil {
+		return err
+	}
+	if err := migrateConfig(); err != nil {
+		return fmt.Errorf("rewrite config: %w", err)
+	}
+	if err := c.hooks.run(c.hooks.afterConfig); err != nil {
+		return err
+	}
+	c.marker.Phase = sqlitestore.CutoverComplete
+	return c.store.RecordLocalLoginCutover(ctx, c.marker)
 }
 
 // ensureConfigBackup writes the backup exactly once and verifies whatever it

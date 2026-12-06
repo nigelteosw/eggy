@@ -175,18 +175,7 @@ func (l *Loop) Run(ctx context.Context, alias, effort string, input ports.Messag
 		input.Role = ports.RoleUser
 		messages = append(messages, input)
 	}
-	// Tool calls in a step finish concurrently, and the observer on the other
-	// end -- the progress indicator, the trace -- is written as a plain
-	// callback, so events are serialized here rather than at every consumer.
-	var emitMu sync.Mutex
-	emit := func(event Event) {
-		if options.OnEvent == nil {
-			return
-		}
-		emitMu.Lock()
-		defer emitMu.Unlock()
-		options.OnEvent(event)
-	}
+	emit := newEmitter(options.OnEvent)
 	// preserved is everything the caller handed in: instructions, durable
 	// context, recent conversation, and the request itself. Compaction only
 	// ever touches what the loop appended after it.
@@ -235,7 +224,7 @@ func (l *Loop) Run(ctx context.Context, alias, effort string, input ports.Messag
 			return result, ErrToolStepLimit
 		}
 		window.tail = append(window.tail, assistant)
-		emit(Event{Kind: EventAssistantMessage, Message: assistant})
+		emit.event(Event{Kind: EventAssistantMessage, Message: assistant})
 		// A response cut off at the output limit may have truncated arguments.
 		// Nothing in it runs; each call is answered with an error so the model
 		// issues it again, complete.
@@ -244,46 +233,85 @@ func (l *Loop) Run(ctx context.Context, alias, effort string, input ports.Messag
 			steps++
 			continue
 		}
-		// Every call in the step is resolved against the catalog before any
-		// of them runs: an unknown or disallowed name fails the step outright,
-		// and it should not have half the step's side effects behind it.
-		resolved := make([]ports.Tool, len(assistant.ToolCalls))
-		for i, call := range assistant.ToolCalls {
-			tool, ok := tools[call.Name]
-			if !ok || !allowsCall(options, call) {
-				return result, fmt.Errorf("%w: %s", ErrUnknownTool, call.Name)
-			}
-			resolved[i] = tool
+		resolved, err := resolveCalls(tools, options, assistant.ToolCalls)
+		if err != nil {
+			return result, err
 		}
-		// The calls in one step run concurrently. The model batched them
-		// because none depends on another's result -- a memory update and a
-		// web search, say -- so waiting on them one at a time only adds their
-		// latencies. Their results still join the history in the order the
-		// model issued them, which is the order providers expect them back.
-		toolMessages := make([]ports.Message, len(assistant.ToolCalls))
-		var wg sync.WaitGroup
-		for i, call := range assistant.ToolCalls {
-			emit(Event{Kind: EventToolStart, Call: call})
-			wg.Add(1)
-			go func(i int, call ports.ToolCall, tool ports.Tool) {
-				defer wg.Done()
-				output, toolErr := tool.Execute(ctx, call.Arguments)
-				kind := EventToolEnd
-				if toolErr != nil {
-					output, _ = json.Marshal(map[string]string{"error": toolErr.Error()})
-					kind = EventToolError
-				}
-				// Bounded here rather than at compaction time: the newest step is
-				// never folded away, so an unbounded result would otherwise be the
-				// one input that can evade the budget entirely.
-				toolMessages[i] = ports.Message{Role: ports.RoleTool, Name: call.Name, ToolCallID: call.ID, Content: l.policy.boundToolResult(string(output))}
-				emit(Event{Kind: kind, Call: call, Output: string(output), Err: toolErr, Message: toolMessages[i]})
-			}(i, call, resolved[i])
-		}
-		wg.Wait()
-		window.tail = append(window.tail, toolMessages...)
+		window.tail = append(window.tail, l.runCalls(ctx, assistant.ToolCalls, resolved, emit)...)
 		steps++
 	}
+}
+
+// emitter serializes events to the caller's observer. Tool calls in a step
+// finish concurrently, and the observer -- the progress indicator, the
+// trace -- is written as a plain callback, so events are serialized here
+// rather than at every consumer.
+type emitter struct {
+	mu      sync.Mutex
+	observe func(Event)
+}
+
+func newEmitter(observe func(Event)) *emitter { return &emitter{observe: observe} }
+
+func (e *emitter) event(event Event) {
+	if e.observe == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.observe(event)
+}
+
+// resolveCalls finds the tool for every call in a step before any of them
+// runs: an unknown or disallowed name fails the step outright, and it should
+// not have half the step's side effects behind it.
+func resolveCalls(tools map[string]ports.Tool, options RunOptions, calls []ports.ToolCall) ([]ports.Tool, error) {
+	resolved := make([]ports.Tool, len(calls))
+	for i, call := range calls {
+		tool, ok := tools[call.Name]
+		if !ok || !allowsCall(options, call) {
+			return nil, fmt.Errorf("%w: %s", ErrUnknownTool, call.Name)
+		}
+		resolved[i] = tool
+	}
+	return resolved, nil
+}
+
+// runCalls runs one step's calls concurrently. The model batched them because
+// none depends on another's result -- a memory update and a web search, say --
+// so waiting on them one at a time only adds their latencies. The results come
+// back in the order the model issued the calls, which is the order providers
+// expect them.
+func (l *Loop) runCalls(ctx context.Context, calls []ports.ToolCall, tools []ports.Tool, emit *emitter) []ports.Message {
+	results := make([]ports.Message, len(calls))
+	var wg sync.WaitGroup
+	for i, call := range calls {
+		emit.event(Event{Kind: EventToolStart, Call: call})
+		wg.Add(1)
+		go func(i int, call ports.ToolCall, tool ports.Tool) {
+			defer wg.Done()
+			results[i] = l.runCall(ctx, call, tool, emit)
+		}(i, call, tools[i])
+	}
+	wg.Wait()
+	return results
+}
+
+// runCall runs one tool call. A failure is the call's result, as a JSON
+// error the model reads, not the step's: the other calls still stand.
+func (l *Loop) runCall(ctx context.Context, call ports.ToolCall, tool ports.Tool, emit *emitter) ports.Message {
+	output, toolErr := tool.Execute(ctx, call.Arguments)
+	kind := EventToolEnd
+	if toolErr != nil {
+		output, _ = json.Marshal(map[string]string{"error": toolErr.Error()})
+		kind = EventToolError
+	}
+	// Bounded here rather than at compaction time: the newest step is never
+	// folded away, so an unbounded result would otherwise be the one input
+	// that can evade the budget entirely.
+	message := ports.Message{Role: ports.RoleTool, Name: call.Name, ToolCallID: call.ID, Content: l.policy.boundToolResult(string(output))}
+	emit.event(Event{Kind: kind, Call: call, Output: string(output), Err: toolErr, Message: message})
+	return message
 }
 
 // truncatedCallResults answers each call of a response the output limit cut

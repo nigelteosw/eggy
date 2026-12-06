@@ -15,6 +15,11 @@ import (
 
 // run is one turn, whatever kind. Everything above differs only in the tool
 // allowlist, the policy, and whether the context is marked unprompted.
+//
+// The phases, in order: a slash command answers without a turn; admission
+// decides whether this message starts a turn or joins the running one;
+// prepare gathers what the model is told; execute runs the loop under a
+// trace; and the result is recorded and delivered.
 func (s *Service) run(ctx context.Context, input ports.Message, options agent.RunOptions, policy Policy) (err error) {
 	// A steer that landed after the turn's last step boundary was accepted
 	// and never read. It becomes a turn of its own once this one has
@@ -35,65 +40,103 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 		followUp.InputAlreadyRecorded = true
 		err = s.run(ctx, mergeSteered(steered), options, followUp)
 	}()
-	text := input.Content
 	durableText := durableMessageText(input)
-	if s.Commands != nil && len(input.Parts) == 0 {
-		if output, handled, err := s.Commands.Execute(ctx, text); handled {
-			if err != nil {
-				return err
-			}
-			// A web thread is drawn from the conversation record, and the
-			// browser refetches it after every reply, so an unrecorded
-			// command and its answer would flash and vanish. Telegram keeps
-			// its own history, so only web threads record them.
-			if dest := destination.FromContext(ctx); dest.Kind == destination.Web && policy.RecordConversation && !policy.InputAlreadyRecorded {
-				conversationID := dest.ConversationID()
-				for _, message := range []ports.Message{{Role: ports.RoleUser, Content: durableText}, {Role: ports.RoleAssistant, Content: output}} {
-					if err := s.Conversation.Record(ctx, conversationID, message, policy.Source); err != nil {
-						return err
-					}
-				}
-			}
-			return s.Channel.Deliver(ctx, output)
-		}
+	if handled, err := s.runCommand(ctx, input, durableText, policy); handled || err != nil {
+		return err
 	}
-	// Admission owns the decision to join or execute. Registering the owner
-	// before the remaining preparation closes the old Steer/Begin race while
-	// leaving the durable preparation callback for Task 2.
+	// Admission owns the decision to join or execute.
 	admission, err := s.Registry.Admit(ctx, input, policy.RecordConversation, func(bool) error { return nil })
 	if err != nil {
 		return err
 	}
 	if !admission.Owner {
+		// The running turn reads this message at its next step boundary;
+		// here it only needs to be on the record.
 		if policy.InputAlreadyRecorded {
 			return nil
 		}
-		return s.Conversation.Record(ctx, destination.FromContext(ctx).ConversationID(), ports.Message{Role: ports.RoleUser, Content: durableText}, policy.Source)
+		return s.recordInput(ctx, durableText, policy)
 	}
 	ownerContext := admission.Context
 	defer func() { s.Registry.Release(ownerContext) }()
-	agentContext, err := s.Context.Load(ctx)
+	turn, err := s.prepare(ctx, input, options, policy)
 	if err != nil {
 		return err
+	}
+	if turn.refusal != "" {
+		return s.Channel.Deliver(ctx, turn.refusal)
+	}
+	// Reassigning ctx is deliberate: everything downstream -- the delivery
+	// and the records -- must be on the traced context, and a second variable
+	// would be a way to forget one of them.
+	ctx, outcome := s.execute(ctx, ownerContext, input, durableText, turn, policy)
+	steered = outcome.steered
+	if handled, err := s.reportFailure(ctx, turn.alias, input, outcome); handled || err != nil {
+		return err
+	}
+	images := append(outcome.drawn.Images(), generatedImages(outcome.result.Message.Parts)...)
+	imageIDs := s.keepImages(ctx, outcome.trace.ID(), images)
+	if policy.RecordConversation {
+		if err := s.recordTurn(ctx, input.Content, durableText, outcome.result.Message, imageIDs, policy); err != nil {
+			return err
+		}
+	}
+	return s.deliverReply(ctx, outcome.result, images, imageIDs, policy)
+}
+
+// runCommand answers a slash command without starting a turn, reporting
+// whether the input was one.
+func (s *Service) runCommand(ctx context.Context, input ports.Message, durableText string, policy Policy) (bool, error) {
+	if s.Commands == nil || len(input.Parts) > 0 {
+		return false, nil
+	}
+	output, handled, err := s.Commands.Execute(ctx, input.Content)
+	if !handled {
+		return false, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	// A web thread is drawn from the conversation record, and the browser
+	// refetches it after every reply, so an unrecorded command and its answer
+	// would flash and vanish. Telegram keeps its own history, so only web
+	// threads record them.
+	if dest := destination.FromContext(ctx); dest.Kind == destination.Web && policy.RecordConversation && !policy.InputAlreadyRecorded {
+		for _, message := range []ports.Message{{Role: ports.RoleUser, Content: durableText}, {Role: ports.RoleAssistant, Content: output}} {
+			if err := s.Conversation.Record(ctx, dest.ConversationID(), message, policy.Source); err != nil {
+				return true, err
+			}
+		}
+	}
+	return true, s.Channel.Deliver(ctx, output)
+}
+
+// preparedTurn is what an admitted turn runs with.
+type preparedTurn struct {
+	alias, effort string
+	history       []ports.Message
+	options       agent.RunOptions
+	// refusal, when set, is delivered instead of running the turn.
+	refusal string
+}
+
+// prepare gathers everything the model is told: the documents, the chosen
+// model and effort, the capability manifest, and the conversation so far.
+func (s *Service) prepare(ctx context.Context, input ports.Message, options agent.RunOptions, policy Policy) (preparedTurn, error) {
+	agentContext, err := s.Context.Load(ctx)
+	if err != nil {
+		return preparedTurn{}, err
 	}
 	state, err := s.Store.Load(ctx)
 	if err != nil {
-		return err
+		return preparedTurn{}, err
 	}
 	alias, err := s.Runtime.SelectedModel(ctx)
 	if err != nil {
-		return err
+		return preparedTurn{}, err
 	}
-	// An image or file handed to a model that has said it does not take that
-	// kind is dropped silently by some providers, which answer as if it had
-	// never been sent. Refusing here, before the model call, is the only
-	// point at which the owner can be told the difference.
-	if s.PartSupport != nil {
-		for _, kind := range partKinds(input.Parts) {
-			if supported, known := s.PartSupport(ctx, alias, kind); known && !supported {
-				return s.Channel.Deliver(ctx, unsupportedPartsMessage(alias, []ports.Modality{kind}))
-			}
-		}
+	if refusal := s.unsupportedInput(ctx, alias, input); refusal != "" {
+		return preparedTurn{alias: alias, refusal: refusal}, nil
 	}
 	// Only a turn the owner is present for may draw: an image is billed apart
 	// from text, and a scheduled turn would be paying for one nobody asked for.
@@ -102,11 +145,11 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 	}
 	effort, err := s.Runtime.ReasoningEffort(ctx)
 	if err != nil {
-		return err
+		return preparedTurn{}, err
 	}
 	enabledSkills, err := s.Skills.Enabled(ctx)
 	if err != nil {
-		return err
+		return preparedTurn{}, err
 	}
 	manifest := s.capabilityManifest(state, alias, enabledSkills)
 	manifest.Tools = s.Loop.ToolNames(options)
@@ -115,41 +158,61 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 	if policy.IncludeWatchDocument && strings.TrimSpace(agentContext.Watch) != "" {
 		history = append(history, agent.WatchDocumentMessage(agentContext.Watch))
 	}
-	dest := destination.FromContext(ctx)
 	if policy.IncludeRecentHistory {
-		recent, err := s.Conversation.RecentMessages(ctx, dest.ConversationID())
-		if err != nil {
-			s.Logger.Error("recent conversation window unavailable", "conversation_id", dest.ConversationID(), "error", err)
-		} else {
-			history = append(history, recent...)
+		history = append(history, s.recentHistory(ctx)...)
+	}
+	return preparedTurn{alias: alias, effort: effort, history: history, options: options}, nil
+}
+
+// unsupportedInput is the refusal for an attachment the model has said it
+// does not take, or "". Some providers drop such a part silently and answer
+// as if it had never been sent; refusing before the model call is the only
+// point at which the owner can be told the difference.
+func (s *Service) unsupportedInput(ctx context.Context, alias string, input ports.Message) string {
+	if s.PartSupport == nil {
+		return ""
+	}
+	for _, kind := range partKinds(input.Parts) {
+		if supported, known := s.PartSupport(ctx, alias, kind); known && !supported {
+			return unsupportedPartsMessage(alias, []ports.Modality{kind})
 		}
 	}
+	return ""
+}
+
+// recentHistory is the conversation's recent window. Unavailable, the turn
+// runs without it rather than failing.
+func (s *Service) recentHistory(ctx context.Context) []ports.Message {
+	conversationID := destination.FromContext(ctx).ConversationID()
+	recent, err := s.Conversation.RecentMessages(ctx, conversationID)
+	if err != nil {
+		s.Logger.Error("recent conversation window unavailable", "conversation_id", conversationID, "error", err)
+		return nil
+	}
+	return recent
+}
+
+// executed is what running the loop left behind.
+type executed struct {
+	result  agent.RunResult
+	err     error
+	trace   *services.TraceTurn
+	drawn   *services.GeneratedImages
+	steered []ports.Message
+}
+
+// execute runs the agent loop under a trace, with the surface showing it is
+// working, and returns the traced context everything after it must use.
+func (s *Service) execute(ctx, ownerContext context.Context, input ports.Message, durableText string, turn preparedTurn, policy Policy) (context.Context, executed) {
+	options := turn.options
 	finishToolProgress := func() {}
 	onToolCall := func(ports.ToolCall) {}
 	if policy.RecordConversation && s.Presenter != nil {
 		onToolCall, finishToolProgress = s.Presenter.ShowToolCalls(ctx)
 	}
-	// The trace opens here, before the loop's context is derived, so every
-	// model call and tool call the loop makes carries the trace ID. Reassigning
-	// ctx is deliberate: everything downstream -- the loop, its tools, and the
-	// delivery that follows -- must be on the traced context, and a second
-	// variable would be a way to forget one of them.
-	// A failed lookup costs the trace its grouping, not the turn: an
-	// ungrouped trace is still the whole record of what ran.
-	session, err := s.Conversation.SessionID(ctx, dest.ConversationID())
-	if err != nil {
-		s.Logger.Error("conversation session unavailable", "conversation_id", dest.ConversationID(), "error", err)
-	}
-	ctx, trace := s.Traces.Begin(ctx, ports.Trace{
-		ConversationID: dest.ConversationID(),
-		Session:        session,
-		Channel:        string(dest.Kind),
-		Source:         policy.Source,
-		Kind:           policy.Kind,
-		Model:          alias,
-		Effort:         effort,
-		Input:          durableText,
-	})
+	// The trace opens before the loop's context is derived, so every model
+	// call and tool call the loop makes carries the trace ID.
+	ctx, trace := s.beginTrace(ctx, durableText, turn, policy)
 	options.OnEvent = turnEvents(onToolCall, trace)
 	// Only a direct owner turn is steerable: a scheduled turn is deliberately
 	// self-contained, and folding an owner message into one would hand it the
@@ -160,82 +223,115 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 		stopOwnerCancellation()
 		cancelTurn()
 	}()
-	turnContext = services.WithSelectedModel(turnContext, alias)
+	turnContext = services.WithSelectedModel(turnContext, turn.alias)
 	// What generate_image draws lands here rather than in the calling model's
-	// reply, and joins the reply's own pictures below. The owner's photos go
-	// with it, so the image model can edit what it was shown.
+	// reply, and joins the reply's own pictures afterwards. The owner's photos
+	// go with it, so the image model can edit what it was shown.
 	turnContext, drawn := services.WithGeneratedImages(turnContext, input.Parts)
 	options.PendingInput = func() []ports.Message { return s.Registry.Pending(ownerContext) }
 	stopTyping := func() {}
 	if s.Presenter != nil {
 		stopTyping = s.Presenter.StartTyping(ctx)
 	}
-	result, runErr := s.Loop.Run(turnContext, alias, effort, input, history, options)
+	result, runErr := s.Loop.Run(turnContext, turn.alias, turn.effort, input, turn.history, options)
 	stopTyping()
 	finishToolProgress()
-	steered = s.Registry.Release(ownerContext)
-	// Completed here rather than in a defer, and before any of the branches
-	// below can return: a turn that hit the step limit or that the owner
-	// stopped is the one whose trace is most worth having.
+	steered := s.Registry.Release(ownerContext)
+	// Completed here, before anything can return early: a turn that hit the
+	// step limit or that the owner stopped is the one whose trace is most
+	// worth having.
 	trace.Complete(ctx, result.Message.Content, runErr, result.Usage)
-	if errors.Is(runErr, context.Canceled) && ctx.Err() == nil {
-		// The turn was stopped by the owner, not by the surface going away:
-		// the milestone is reported on ctx so it still reaches them.
-		if usageErr := s.Runtime.RecordUsage(ctx, alias, result.Usage); usageErr != nil {
-			return usageErr
-		}
-		return s.Channel.Deliver(ctx, "Stopped. The workspace is left as it was, so you can look at it or ask me to continue.")
+	return ctx, executed{result: result, err: runErr, trace: trace, drawn: drawn, steered: steered}
+}
+
+// beginTrace opens the turn's trace. A failed session lookup costs the trace
+// its grouping, not the turn: an ungrouped trace is still the whole record of
+// what ran.
+func (s *Service) beginTrace(ctx context.Context, durableText string, turn preparedTurn, policy Policy) (context.Context, *services.TraceTurn) {
+	dest := destination.FromContext(ctx)
+	session, err := s.Conversation.SessionID(ctx, dest.ConversationID())
+	if err != nil {
+		s.Logger.Error("conversation session unavailable", "conversation_id", dest.ConversationID(), "error", err)
 	}
-	usageErr := s.Runtime.RecordUsage(ctx, alias, result.Usage)
-	if errors.Is(runErr, agent.ErrToolStepLimit) {
-		if usageErr != nil {
-			return usageErr
-		}
-		return s.Channel.Deliver(ctx, "I ran out of tool-call steps working on that before I could finish. Try a narrower request, or ask me to continue.")
-	}
-	// A provider that never said what the model takes answers by refusing
-	// the attachment itself. That is the same fact the check above reports
-	// ahead of time, so the owner gets the same sentence rather than the
-	// provider's deserialization error.
-	if errors.Is(runErr, ports.ErrUnsupportedInput) && len(input.Parts) > 0 {
-		if usageErr != nil {
-			return usageErr
-		}
-		return s.Channel.Deliver(ctx, unsupportedPartsMessage(alias, partKinds(input.Parts)))
-	}
-	if runErr != nil {
-		return runErr
+	return s.Traces.Begin(ctx, ports.Trace{
+		ConversationID: dest.ConversationID(),
+		Session:        session,
+		Channel:        string(dest.Kind),
+		Source:         policy.Source,
+		Kind:           policy.Kind,
+		Model:          turn.alias,
+		Effort:         turn.effort,
+		Input:          durableText,
+	})
+}
+
+// reportFailure records the turn's usage and, when the loop ended without an
+// answer, tells the owner why. It reports whether the turn is over.
+func (s *Service) reportFailure(ctx context.Context, alias string, input ports.Message, outcome executed) (bool, error) {
+	runErr := outcome.err
+	usageErr := s.Runtime.RecordUsage(ctx, alias, outcome.result.Usage)
+	var notice string
+	switch {
+	case errors.Is(runErr, context.Canceled) && ctx.Err() == nil:
+		// Stopped by the owner, not by the surface going away: the notice
+		// goes out on ctx so it still reaches them.
+		notice = "Stopped. The workspace is left as it was, so you can look at it or ask me to continue."
+	case errors.Is(runErr, agent.ErrToolStepLimit):
+		notice = "I ran out of tool-call steps working on that before I could finish. Try a narrower request, or ask me to continue."
+	case errors.Is(runErr, ports.ErrUnsupportedInput) && len(input.Parts) > 0:
+		// A provider that never said what the model takes answers by
+		// refusing the attachment itself. That is the fact the check before
+		// the turn reports, so the owner gets the same sentence rather than
+		// the provider's deserialization error.
+		notice = unsupportedPartsMessage(alias, partKinds(input.Parts))
+	case runErr != nil:
+		return true, runErr
 	}
 	if usageErr != nil {
-		return usageErr
+		return true, usageErr
 	}
-	images := append(drawn.Images(), generatedImages(result.Message.Parts)...)
-	imageIDs := s.keepImages(ctx, trace.ID(), images)
-	if policy.RecordConversation {
-		conversationID := dest.ConversationID()
-		if !policy.InputAlreadyRecorded {
-			if err := s.Conversation.Record(ctx, conversationID, ports.Message{Role: ports.RoleUser, Content: durableText}, policy.Source); err != nil {
-				return err
-			}
-		}
-		if err := s.Conversation.Record(ctx, conversationID, recordedReply(result.Message, imageIDs), policy.Source); err != nil {
+	if notice == "" {
+		return false, nil
+	}
+	return true, s.Channel.Deliver(ctx, notice)
+}
+
+func (s *Service) recordInput(ctx context.Context, durableText string, policy Policy) error {
+	conversationID := destination.FromContext(ctx).ConversationID()
+	return s.Conversation.Record(ctx, conversationID, ports.Message{Role: ports.RoleUser, Content: durableText}, policy.Source)
+}
+
+// recordTurn puts the input and the reply on the conversation record, and
+// titles a web thread after what its owner asked.
+func (s *Service) recordTurn(ctx context.Context, text, durableText string, reply ports.Message, imageIDs []string, policy Policy) error {
+	dest := destination.FromContext(ctx)
+	if !policy.InputAlreadyRecorded {
+		if err := s.recordInput(ctx, durableText, policy); err != nil {
 			return err
 		}
-		if dest.Kind == destination.Web && s.Threads != nil {
-			if err := s.Threads.SetThreadTitle(ctx, dest.ThreadID, truncateThreadTitle(text)); err != nil {
-				s.Logger.Error("thread auto-titling failed", "thread_id", dest.ThreadID, "error", err)
-			}
+	}
+	if err := s.Conversation.Record(ctx, dest.ConversationID(), recordedReply(reply, imageIDs), policy.Source); err != nil {
+		return err
+	}
+	if dest.Kind == destination.Web && s.Threads != nil {
+		if err := s.Threads.SetThreadTitle(ctx, dest.ThreadID, truncateThreadTitle(text)); err != nil {
+			s.Logger.Error("thread auto-titling failed", "thread_id", dest.ThreadID, "error", err)
 		}
 	}
-	// A structured decision wins over the text reply: a model that called
-	// heartbeat_respond has already said what it wants delivered, and its
-	// prose is working notes. The sentinel stays as the fallback for a model
-	// that answered without calling the tool.
-	//
+	return nil
+}
+
+// deliverReply sends what the owner sees: nothing for a silent heartbeat,
+// then the thinking when they asked to see it, the text, and the images.
+func (s *Service) deliverReply(ctx context.Context, result agent.RunResult, images []ports.ContentPart, imageIDs []string, policy Policy) error {
 	// Checked before the thinking block, not just before the reply: a silent
 	// heartbeat that still pushed its reasoning would be the notification the
 	// silence protocol exists to prevent.
 	if policy.SuppressSilentReply {
+		// A structured decision wins over the text reply: a model that
+		// called heartbeat_respond has already said what it wants delivered,
+		// and its prose is working notes. The sentinel stays as the fallback
+		// for a model that answered without calling the tool.
 		if response := services.HeartbeatResponseFromContext(ctx); response != nil && response.Responded {
 			if !response.Notify {
 				return nil
@@ -246,16 +342,8 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 			return nil
 		}
 	}
-	if strings.TrimSpace(result.ReasoningContent) != "" {
-		showThinking, err := s.Runtime.ShowThinking(ctx)
-		if err != nil {
-			return err
-		}
-		if showThinking {
-			if err := s.Channel.Deliver(ctx, ports.ThinkingPrefix+result.ReasoningContent); err != nil {
-				return err
-			}
-		}
+	if err := s.deliverThinking(ctx, result.ReasoningContent); err != nil {
+		return err
 	}
 	// A reply that is only a picture has no text to send ahead of it, and an
 	// empty message would be a blank bubble on the web and an API error on
@@ -266,6 +354,19 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 		}
 	}
 	return s.deliverImages(ctx, imageIDs, images)
+}
+
+// deliverThinking shows the model's reasoning when the owner has asked to
+// see it.
+func (s *Service) deliverThinking(ctx context.Context, reasoning string) error {
+	if strings.TrimSpace(reasoning) == "" {
+		return nil
+	}
+	showThinking, err := s.Runtime.ShowThinking(ctx)
+	if err != nil || !showThinking {
+		return err
+	}
+	return s.Channel.Deliver(ctx, ports.ThinkingPrefix+reasoning)
 }
 
 // unkeptImage is what the conversation records for an image that was shown

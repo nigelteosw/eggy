@@ -19,9 +19,12 @@ type DiscordConfig struct {
 	ApplicationID string `yaml:"application_id,omitempty"`
 }
 
-// DiscordConnection is the identity-link connection ID Discord tokens are
-// created and redeemed under.
-const DiscordConnection = "discord"
+// DiscordConnection and TelegramConnection are the identity-link connection
+// IDs a chat's linking codes are created and redeemed under.
+const (
+	DiscordConnection  = "discord"
+	TelegramConnection = "telegram"
+)
 
 // discordSnowflake bounds a Discord user or application ID: an opaque
 // decimal snowflake, never a username, which is reassignable.

@@ -55,7 +55,7 @@ func TestTelegramPairingRouteReturnsCredentialURLAndStoresOnlyHash(t *testing.T)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "https://t.me/eggy_bot?start=") || strings.Contains(response.Body.String(), `"code"`) {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
-	if store.account != "nigel" || store.connection != TelegramConnection || store.hash != sha256.Sum256(raw[:]) || !store.expires.Equal(now.Add(10*time.Minute)) {
+	if store.account != "nigel" || store.connection != config.TelegramConnection || store.hash != sha256.Sum256(raw[:]) || !store.expires.Equal(now.Add(10*time.Minute)) {
 		t.Fatalf("stored account=%q connection=%q hash=%x expires=%s", store.account, store.connection, store.hash, store.expires)
 	}
 }
@@ -81,7 +81,7 @@ func TestDiscordLinkRouteReturnsTheCommandUnderTheDiscordConnection(t *testing.T
 	if !strings.HasPrefix(body.Command, "/link ") || body.DMURL != "https://discord.com/users/4242" {
 		t.Fatalf("body=%+v", body)
 	}
-	if store.connection != DiscordConnection || store.hash != sha256.Sum256(raw[:]) {
+	if store.connection != config.DiscordConnection || store.hash != sha256.Sum256(raw[:]) {
 		t.Fatalf("stored connection=%q hash=%x", store.connection, store.hash)
 	}
 	// Without a store the route says so instead of minting nothing.

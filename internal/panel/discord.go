@@ -46,7 +46,7 @@ func discordGetRoute(configPath string, webConfig WebUIConfig) http.HandlerFunc 
 		}
 		view := discordView{State: webSuccess, Enabled: cfg.DiscordEnabled(), ApplicationID: cfg.Discord.ApplicationID, Running: webConfig.DiscordRunning}
 		if webConfig.Connections != nil {
-			credentials, err := webConfig.Connections.Read(DiscordConnection)
+			credentials, err := webConfig.Connections.Read(config.DiscordConnection)
 			if err != nil {
 				writeWebError(w, http.StatusInternalServerError, err.Error())
 				return
@@ -83,7 +83,7 @@ func discordSetRoute(configPath string, webConfig WebUIConfig) http.HandlerFunc 
 				writeWebError(w, http.StatusServiceUnavailable, "bot credentials cannot be stored: set EGGY_ENCRYPTION_KEY and restart Eggy")
 				return
 			}
-			if err := webConfig.Connections.Write(DiscordConnection, connections.Credentials{discordBotTokenField: token}); err != nil {
+			if err := webConfig.Connections.Write(config.DiscordConnection, connections.Credentials{discordBotTokenField: token}); err != nil {
 				writeWebError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
@@ -110,7 +110,7 @@ func discordTokenClearRoute(webConfig WebUIConfig) http.HandlerFunc {
 			writeWebError(w, http.StatusNotFound, "no stored credentials")
 			return
 		}
-		if err := webConfig.Connections.Write(DiscordConnection, connections.Credentials{discordBotTokenField: ""}); err != nil {
+		if err := webConfig.Connections.Write(config.DiscordConnection, connections.Credentials{discordBotTokenField: ""}); err != nil {
 			writeWebError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -120,7 +120,7 @@ func discordTokenClearRoute(webConfig WebUIConfig) http.HandlerFunc {
 
 func discordTokenPresent(webConfig WebUIConfig) bool {
 	if webConfig.Connections != nil {
-		if credentials, err := webConfig.Connections.Read(DiscordConnection); err == nil && credentials[discordBotTokenField] != "" {
+		if credentials, err := webConfig.Connections.Read(config.DiscordConnection); err == nil && credentials[discordBotTokenField] != "" {
 			return true
 		}
 	}

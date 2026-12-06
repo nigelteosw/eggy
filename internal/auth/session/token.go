@@ -36,3 +36,25 @@ func HashToken(raw string) string {
 func Equal(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
+
+// NewLinkCode mints a single-use code that links a chat identity to an
+// account: 32 random bytes as URL-safe base64 for the wire, and the SHA-256
+// of the raw bytes for the store. It is minted in the panel and redeemed in a
+// chat, so its format lives here rather than at either end.
+func NewLinkCode(random func([]byte) error) (wire string, hash [32]byte, err error) {
+	code := make([]byte, 32)
+	if err := random(code); err != nil {
+		return "", [32]byte{}, err
+	}
+	return base64.RawURLEncoding.EncodeToString(code), sha256.Sum256(code), nil
+}
+
+// LinkCodeHash is the store key for a presented link code, or false when the
+// code is not one NewLinkCode could have produced.
+func LinkCodeHash(wire string) ([32]byte, bool) {
+	code, err := base64.RawURLEncoding.DecodeString(wire)
+	if err != nil || len(code) != 32 {
+		return [32]byte{}, false
+	}
+	return sha256.Sum256(code), true
+}

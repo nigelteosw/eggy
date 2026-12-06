@@ -2,21 +2,16 @@ package bootstrap
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"log/slog"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/nigelteosw/eggy/internal/auth/session"
 	"github.com/nigelteosw/eggy/internal/config"
 	sqlitestore "github.com/nigelteosw/eggy/internal/storage/sqlite"
 )
-
-// TelegramConnection is the identity-link connection ID Telegram pairing
-// tokens are created and redeemed under.
-const TelegramConnection = "telegram"
 
 // identityLinkCoordinator serialises token creation and redemption for every
 // chat connection over one store. Each connection contributes only the
@@ -59,11 +54,10 @@ var errInvalidLink = errors.New("linking token is invalid or expired")
 // refused so the owner can retry without a new token. A link that succeeded
 // stands even when finalisation fails afterward; YAML is the authority.
 func (c *identityLinkCoordinator) consume(ctx context.Context, connection, payload string, link func(accountID string) error) error {
-	decoded, err := base64.RawURLEncoding.DecodeString(payload)
-	if err != nil || len(decoded) != 32 {
+	hash, ok := session.LinkCodeHash(payload)
+	if !ok {
 		return errInvalidLink
 	}
-	hash := sha256.Sum256(decoded)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	accountID, claimID, ok, err := c.store.ClaimIdentityLink(ctx, connection, hash, c.now())
@@ -87,7 +81,7 @@ func (c *identityLinkCoordinator) consume(ctx context.Context, connection, paylo
 
 // consumeTelegram is the Telegram webhook's /start <token> redemption.
 func (c *identityLinkCoordinator) consumeTelegram(ctx context.Context, payload string, sender int64) error {
-	return c.consume(ctx, TelegramConnection, payload, func(accountID string) error {
+	return c.consume(ctx, config.TelegramConnection, payload, func(accountID string) error {
 		return config.LinkTelegramAccount(c.configPath, accountID, sender)
 	})
 }

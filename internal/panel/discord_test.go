@@ -66,7 +66,7 @@ func TestDiscordCardStoresTheBotTokenSealedAndGatesEnabling(t *testing.T) {
 	if v := view(); !v.Enabled || !v.BotTokenSet || v.BotTokenSource != "stored" || v.ApplicationID != "4242" {
 		t.Fatalf("view=%+v", v)
 	}
-	stored, err := credentials.Read(DiscordConnection)
+	stored, err := credentials.Read(config.DiscordConnection)
 	if err != nil || stored["bot_token"] != "bot-secret" {
 		t.Fatalf("stored=%v err=%v", stored, err)
 	}
@@ -81,7 +81,7 @@ func TestDiscordCardStoresTheBotTokenSealedAndGatesEnabling(t *testing.T) {
 	if response := do(http.MethodPost, "/api/config/discord", `{"enabled":true,"application_id":"4242","bot_token":""}`); response.Code != http.StatusOK {
 		t.Fatalf("resave status=%d body=%s", response.Code, response.Body.String())
 	}
-	if stored, _ := credentials.Read(DiscordConnection); stored["bot_token"] != "bot-secret" {
+	if stored, _ := credentials.Read(config.DiscordConnection); stored["bot_token"] != "bot-secret" {
 		t.Fatal("a blank resave erased the token")
 	}
 	loaded, err := config.LoadDocument(path)

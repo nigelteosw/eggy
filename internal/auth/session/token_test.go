@@ -27,3 +27,32 @@ func TestNewTokenIsRandomURLSafeAndHashesDeterministically(t *testing.T) {
 		t.Fatal("the hash contains the raw token")
 	}
 }
+
+// A link code is minted by the panel and redeemed by a chat connection; the
+// two ends agree on its format only through these two functions.
+func TestLinkCodeRoundTrips(t *testing.T) {
+	wire, hash, err := NewLinkCode(func(b []byte) error {
+		for i := range b {
+			b[i] = byte(i)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wire) != 43 || strings.ContainsAny(wire, "+/=") {
+		t.Fatalf("wire %q is not 32 bytes of URL-safe base64", wire)
+	}
+	parsed, ok := LinkCodeHash(wire)
+	if !ok || parsed != hash {
+		t.Fatalf("parsed=%x ok=%v, want %x", parsed, ok, hash)
+	}
+}
+
+func TestLinkCodeHashRefusesMalformedCodes(t *testing.T) {
+	for _, wire := range []string{"", "not base64!", "c2hvcnQ", strings.Repeat("A", 44)} {
+		if _, ok := LinkCodeHash(wire); ok {
+			t.Errorf("accepted %q", wire)
+		}
+	}
+}

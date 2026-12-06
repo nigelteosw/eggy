@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nigelteosw/eggy/internal/auth/session"
 	"github.com/nigelteosw/eggy/internal/config"
 	sqlitestore "github.com/nigelteosw/eggy/internal/storage/sqlite"
 )
@@ -76,20 +76,21 @@ func newTestLinkCoordinator(t *testing.T, now time.Time) (*identityLinkCoordinat
 	}, configPath
 }
 
-// pairingCode builds a code the same shape consume() expects: 32 raw bytes,
-// base64url-encoded for the Telegram deep link, hashed with SHA-256 for
-// storage. seed only varies the bytes between tests; it carries no meaning.
+// pairingCode mints a code the way the panel does. seed only varies the
+// bytes between tests; it carries no meaning.
 func pairingCode(seed byte) (string, [32]byte) {
-	var raw [32]byte
-	raw[0] = seed
-	return base64.RawURLEncoding.EncodeToString(raw[:]), sha256.Sum256(raw[:])
+	wire, hash, _ := session.NewLinkCode(func(code []byte) error {
+		code[0] = seed
+		return nil
+	})
+	return wire, hash
 }
 
 func TestIdentityLinkTelegramConsumeLinksAccountAndFinalizes(t *testing.T) {
 	now := time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)
 	coordinator, configPath := newTestLinkCoordinator(t, now)
 	code, hash := pairingCode(1)
-	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
+	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", config.TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if err := coordinator.consumeTelegram(context.Background(), code, 555); err != nil {
@@ -111,17 +112,17 @@ func TestIdentityLinkTelegramClaimedCodeStaysUnusableAcrossRestart(t *testing.T)
 	now := time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)
 	coordinator, _ := newTestLinkCoordinator(t, now)
 	_, hash := pairingCode(2)
-	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
+	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", config.TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok, err := coordinator.store.ClaimIdentityLink(context.Background(), TelegramConnection, hash, now); err != nil || !ok {
+	if _, _, ok, err := coordinator.store.ClaimIdentityLink(context.Background(), config.TelegramConnection, hash, now); err != nil || !ok {
 		t.Fatalf("first claim ok=%v err=%v", ok, err)
 	}
 	// Simulate the process restarting with a fresh coordinator over the same
 	// database: nothing in construction may release a claimed-but-unfinished
 	// pairing.
 	restarted := &identityLinkCoordinator{store: coordinator.store, configPath: coordinator.configPath, now: func() time.Time { return now }, logger: coordinator.logger}
-	if _, _, ok, err := restarted.store.ClaimIdentityLink(context.Background(), TelegramConnection, hash, now); err != nil || ok {
+	if _, _, ok, err := restarted.store.ClaimIdentityLink(context.Background(), config.TelegramConnection, hash, now); err != nil || ok {
 		t.Fatalf("claimed code became claimable again after restart: ok=%v err=%v", ok, err)
 	}
 }
@@ -133,7 +134,7 @@ func TestIdentityLinkTelegramConsumeReleasesClaimOnConfigWriteFailure(t *testing
 	now := time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)
 	coordinator, configPath := newTestLinkCoordinator(t, now)
 	code, hash := pairingCode(3)
-	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
+	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", config.TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	// nigel is bound to the environment login; move the binding first so
@@ -151,7 +152,7 @@ func TestIdentityLinkTelegramConsumeReleasesClaimOnConfigWriteFailure(t *testing
 	if err := coordinator.consumeTelegram(context.Background(), code, 555); err == nil {
 		t.Fatal("expected the config write to fail for a removed account")
 	}
-	if _, _, ok, err := coordinator.store.ClaimIdentityLink(context.Background(), TelegramConnection, hash, now); err != nil || !ok {
+	if _, _, ok, err := coordinator.store.ClaimIdentityLink(context.Background(), config.TelegramConnection, hash, now); err != nil || !ok {
 		t.Fatalf("failed link did not release its claim: ok=%v err=%v", ok, err)
 	}
 }
@@ -163,10 +164,10 @@ func TestIdentityLinkTelegramConsumeSurvivesFinalizationFailureAfterLinking(t *t
 	now := time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)
 	coordinator, configPath := newTestLinkCoordinator(t, now)
 	hash := sha256.Sum256([]byte("finalize-code"))
-	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
+	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", config.TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	accountID, claim, ok, err := coordinator.store.ClaimIdentityLink(context.Background(), TelegramConnection, hash, now)
+	accountID, claim, ok, err := coordinator.store.ClaimIdentityLink(context.Background(), config.TelegramConnection, hash, now)
 	if err != nil || !ok || accountID != "nigel" {
 		t.Fatalf("claim account=%q ok=%v err=%v", accountID, ok, err)
 	}
@@ -195,7 +196,7 @@ func TestIdentityLinkTelegramConsumeRejectsReplay(t *testing.T) {
 	now := time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)
 	coordinator, _ := newTestLinkCoordinator(t, now)
 	code, hash := pairingCode(4)
-	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
+	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", config.TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if err := coordinator.consumeTelegram(context.Background(), code, 555); err != nil {
@@ -216,7 +217,7 @@ func TestIdentityLinkTelegramConsumeRejectsDuplicateLink(t *testing.T) {
 	now := time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC)
 	coordinator, configPath := newTestLinkCoordinator(t, now)
 	code, hash := pairingCode(5)
-	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
+	if err := coordinator.store.CreateIdentityLink(context.Background(), "nigel", config.TelegramConnection, hash, now.Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if err := coordinator.consumeTelegram(context.Background(), code, 77); err == nil {
@@ -229,7 +230,7 @@ func TestIdentityLinkTelegramConsumeRejectsDuplicateLink(t *testing.T) {
 	if account, ok := cfg.AccountForTelegram(77); !ok || account.ID != "partner" {
 		t.Fatalf("partner's existing binding changed: %#v, %v", account, ok)
 	}
-	if _, _, ok, err := coordinator.store.ClaimIdentityLink(context.Background(), TelegramConnection, hash, now); err != nil || !ok {
+	if _, _, ok, err := coordinator.store.ClaimIdentityLink(context.Background(), config.TelegramConnection, hash, now); err != nil || !ok {
 		t.Fatalf("refused duplicate link did not release its claim: ok=%v err=%v", ok, err)
 	}
 }

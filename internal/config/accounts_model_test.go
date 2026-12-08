@@ -53,3 +53,13 @@ func storedModel(t *testing.T, path string) string {
 	a, _ := cfg.Account("partner")
 	return a.Model
 }
+
+func TestPromotingAPinnedUserClearsTheirPin(t *testing.T) {
+	path := writeRoles(t, "  - id: nigel\n  - id: partner\n    role: user\n    model: deepseek-pro\n")
+	if err := EditAccount(path, "partner", AccountInput{Role: RoleAdmin}); err != nil {
+		t.Fatal(err)
+	}
+	if got := storedModel(t, path); got != "" {
+		t.Fatalf("pin = %q, want cleared", got)
+	}
+}

@@ -73,6 +73,8 @@ func (r *AgentRuntime) pinFor(ctx context.Context) (string, bool) {
 	if !pinned {
 		return "", false
 	}
+	// A pin to an alias this runtime does not know is ignored: aliases change
+	// only with a restart, so config can briefly name one the runtime lacks.
 	if _, ok := r.aliases[alias]; !ok {
 		return "", false
 	}

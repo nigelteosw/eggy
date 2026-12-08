@@ -638,11 +638,17 @@ func EditAccount(path, id string, input AccountInput) error {
 		a.Name = strings.TrimSpace(input.Name)
 		a.TelegramUserID = input.TelegramUserID
 		a.Username, a.Email = username, email
+		promoted := role == RoleAdmin && a.Role != RoleAdmin
 		if role != "" {
 			a.Role = role
 		}
 		if input.Model != nil {
 			a.Model = strings.TrimSpace(*input.Model)
+		}
+		// An admin's model is never pinned, so promotion ends the pin. Asking
+		// to pin in the same request is still refused by validation.
+		if promoted && (input.Model == nil || *input.Model == "") {
+			a.Model = ""
 		}
 		return nil
 	})

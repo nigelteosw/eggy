@@ -19,7 +19,8 @@ test("home says what it is doing while it loads, and offers its three sections",
       onNewChat: () => {},
     }),
   );
-  expect(html).toContain("Loading…");
+  expect(html).toContain('aria-label="Loading"');
+  expect(html).not.toContain("Next up");
   expect(html).toContain('aria-labelledby="home-watching"');
   expect(html).toContain('aria-labelledby="home-coming-up"');
 });

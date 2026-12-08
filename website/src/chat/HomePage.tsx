@@ -157,22 +157,15 @@ export function HomePage({
   };
   const checklistDone = checklist.chatted && checklist.watching && checklist.checkins;
   const loaded = watch !== null && schedules !== null && threadCount !== null && agent !== null;
-
-  // The status line is the page in one sentence: it is what someone reads
-  // before they decide whether anything here needs them.
   const upcoming = schedules?.slice(0, 3) ?? [];
-  const status = loaded
-    ? upcoming.length > 0
-      ? `Next up: ${upcoming[0][INSTRUCTION]} ${upcoming[0][NEXT_RUN] ? `(${upcoming[0][NEXT_RUN]})` : ""}`.trim()
-      : "Nothing is scheduled. Ask Eggy in chat to set something up."
-    : "Loading…";
+
 
   return (
     <PageShell width="wide" className="gap-8 pt-3 md:pt-6">
       {/* Home's header is the weather card, so it starts a little lower than
           a title row would; on a wide screen the page widens and the sections
           below the sky sit side by side. */}
-        <WeatherCard onSessionExpired={onSessionExpired} heading={{ title: greeting(new Date().getHours(), name), description: status, onOpenSidebar }} />
+        <WeatherCard onSessionExpired={onSessionExpired} heading={{ title: greeting(new Date().getHours(), name), onOpenSidebar }} />
 
         {error && <p className="rounded-control bg-tomato-soft px-3 py-2 text-small text-tomato" role="alert">{error}</p>}
 

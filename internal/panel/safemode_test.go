@@ -236,6 +236,13 @@ func TestSafeModeWithoutIdentityHasNoFallbackAndWithItUsesTheNormalLogin(t *test
 		request := httptest.NewRequest(http.MethodGet, "/api/safemode", nil)
 		attachSession(request, cookie)
 		handler.ServeHTTP(authed, request)
+		if strings.Contains(credentials, "partner") {
+			// Anyone may sign in; only the owner repairs.
+			if authed.Code != http.StatusForbidden {
+				t.Fatalf("non-owner safemode: status=%d", authed.Code)
+			}
+			continue
+		}
 		if authed.Code == http.StatusUnauthorized || !strings.Contains(authed.Body.String(), "boom") {
 			t.Fatalf("safemode with session: status=%d body=%s", authed.Code, authed.Body.String())
 		}
@@ -251,5 +258,34 @@ func TestSafeModeWithoutIdentityHasNoFallbackAndWithItUsesTheNormalLogin(t *test
 	handler.ServeHTTP(wrong, httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"username":"partner","password":"hunter2"}`)))
 	if wrong.Code != http.StatusUnauthorized {
 		t.Fatalf("someone else's password: status=%d", wrong.Code)
+	}
+}
+
+// Roles may not load from a broken config, so repair belongs to the owner,
+// who always exists.
+func TestSafeModeRepairIsOwnerOnly(t *testing.T) {
+	now := time.Now().UTC()
+	web, database, _ := accountWebConfig(t, now)
+	repaired := false
+	handler := NewSafeModeHandler(SafeMode{
+		ConfigPath: safeModeConfigPath(t), Failure: errors.New("broken"),
+		Repaired: func() { repaired = true }, Web: web,
+	})
+	partner, partnerCSRF := signIn(t, handler, database, "partner", now)
+	for _, path := range []string{"/api/safemode", "/api/config/raw"} {
+		response := authenticatedJSON(handler, partner, partnerCSRF, http.MethodGet, path, "")
+		if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "Only the owner can repair Eggy in safe mode.") {
+			t.Fatalf("%s: status=%d body=%s", path, response.Code, response.Body.String())
+		}
+	}
+	if response := authenticatedJSON(handler, partner, partnerCSRF, http.MethodPost, "/api/config/raw", `{"body":"x"}`); response.Code != http.StatusForbidden {
+		t.Fatalf("raw write status=%d", response.Code)
+	}
+	owner, ownerCSRF := signIn(t, handler, database, "nigel", now)
+	if response := authenticatedJSON(handler, owner, ownerCSRF, http.MethodGet, "/api/config/raw", ""); response.Code != http.StatusOK {
+		t.Fatalf("owner status=%d body=%s", response.Code, response.Body.String())
+	}
+	if repaired {
+		t.Fatal("nothing was repaired")
 	}
 }

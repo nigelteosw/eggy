@@ -26,11 +26,15 @@ import (
 type accountView struct {
 	ID               string `json:"id"`
 	Name             string `json:"name,omitempty"`
+	Username         string `json:"username"`
+	Email            string `json:"email,omitempty"`
+	Role             string `json:"role"`
+	Owner            bool   `json:"owner"`
 	TelegramUserID   int64  `json:"telegram_user_id,omitempty"`
 	DiscordUserID    string `json:"discord_user_id,omitempty"`
 	PasswordState    string `json:"password_state"`
 	WebLinkAvailable bool   `json:"web_link_available"`
-	SignedIn         bool   `json:"signed_in"`
+	ActiveSessions   int    `json:"active_sessions"`
 	Self             bool   `json:"self"`
 }
 
@@ -81,7 +85,7 @@ func accountsGetRoute(configPath string, webConfig WebUIConfig, now func() time.
 			DiscordEnabled: cfg.DiscordEnabled(), DiscordLinking: webConfig.DiscordLinking && webConfig.IdentityLinks != nil,
 		}
 		for _, account := range cfg.Principals() {
-			row := accountView{ID: account.ID, Name: account.Name, TelegramUserID: account.TelegramUserID, DiscordUserID: account.DiscordUserID, Self: account.ID == self, PasswordState: passwordStatePending}
+			row := accountView{ID: account.ID, Name: account.Name, Username: account.Username, Email: account.Email, Role: account.Role, Owner: account.ID == cfg.PasswordAccountID(), TelegramUserID: account.TelegramUserID, DiscordUserID: account.DiscordUserID, Self: account.ID == self, PasswordState: passwordStatePending}
 			live := false
 			if webConfig.Auth != nil {
 				record, err := webConfig.Auth.AccountAuth(r.Context(), account.ID)
@@ -107,7 +111,7 @@ func accountsGetRoute(configPath string, webConfig WebUIConfig, now func() time.
 					writeWebError(w, http.StatusServiceUnavailable, "session store is unavailable")
 					return
 				}
-				row.SignedIn = count > 0
+				row.ActiveSessions = count
 			}
 			view.Accounts = append(view.Accounts, row)
 		}
@@ -115,11 +119,75 @@ func accountsGetRoute(configPath string, webConfig WebUIConfig, now func() time.
 	}
 }
 
+// accountInput is the conversion form's row: an id and a Telegram sender.
 type accountInput struct {
 	ID             string `json:"id"`
 	Name           string `json:"name"`
 	TelegramUserID int64  `json:"telegram_user_id"`
 	Password       string `json:"password,omitempty"`
+}
+
+// personInput is the People card's form: a profile, a role and, when
+// adding, a first password.
+type personInput struct {
+	Name           string `json:"name"`
+	Username       string `json:"username"`
+	Email          string `json:"email"`
+	Role           string `json:"role"`
+	TelegramUserID int64  `json:"telegram_user_id"`
+	Password       string `json:"password,omitempty"`
+}
+
+// ownerProtectedMessage is what another admin is told about the owner's row.
+const ownerProtectedMessage = "The owner's sign-in is set in the deployment environment."
+
+// ownerID is the account bound to the environment credentials, as the live
+// directory has it.
+func ownerID(webConfig WebUIConfig) string {
+	if webConfig.Accounts != nil {
+		if id := webConfig.Accounts.PasswordAccountID(); id != "" {
+			return id
+		}
+	}
+	return webConfig.PasswordAccountID
+}
+
+// refuseOwnerTarget answers 403 when someone other than the owner acts on
+// the owner's account. It reports whether it refused.
+func refuseOwnerTarget(w http.ResponseWriter, r *http.Request, webConfig WebUIConfig, target string) bool {
+	owner := ownerID(webConfig)
+	if owner == "" || target != owner {
+		return false
+	}
+	if current, ok := sessionFromContext(r.Context()); ok && current.account.ID == owner {
+		return false
+	}
+	writeWebError(w, http.StatusForbidden, ownerProtectedMessage)
+	return true
+}
+
+// writeFieldError is a 400 naming the form field it belongs to, so the form
+// can say it in place.
+func writeFieldError(w http.ResponseWriter, field, message string) {
+	body, _ := json.Marshal(map[string]string{"state": string(webError), "title": message, "error": message, "field": field})
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	_, _ = w.Write(body)
+}
+
+// writeTaken answers a username or email clash. An admin is told whose it
+// is; anyone else only that it is taken. It reports whether err was one.
+func writeTaken(w http.ResponseWriter, err error, admin bool) bool {
+	var taken config.TakenError
+	if !errors.As(err, &taken) {
+		return false
+	}
+	message := "That " + taken.Field + " is taken"
+	if admin && taken.HolderName != "" {
+		message += " by " + taken.HolderName
+	}
+	writeFieldError(w, taken.Field, message)
+	return true
 }
 
 // accountAddRoute creates a person: membership in YAML, then the credential
@@ -132,9 +200,25 @@ type accountInput struct {
 // retry.
 func accountAddRoute(configPath string, webConfig WebUIConfig, limiter verifyLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var input accountInput
+		var input personInput
 		if err := decodeAuthBody(r, &input); err != nil {
 			writeWebError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+		for _, required := range []struct{ field, value, message string }{
+			{"name", input.Name, "A name is required"},
+			{"username", input.Username, "A username is required"},
+			{"email", input.Email, "An email is required"},
+			{"role", input.Role, "Choose a role"},
+		} {
+			if strings.TrimSpace(required.value) == "" {
+				writeFieldError(w, required.field, required.message)
+				return
+			}
+		}
+		// The new id is the username, and an id cannot hold @.
+		if strings.Contains(input.Username, "@") {
+			writeFieldError(w, "username", "Usernames for new people can't contain @")
 			return
 		}
 		if webConfig.Auth == nil {
@@ -142,7 +226,7 @@ func accountAddRoute(configPath string, webConfig WebUIConfig, limiter verifyLim
 			return
 		}
 		if err := session.ValidatePassword(input.Password); err != nil {
-			writeWebError(w, http.StatusBadRequest, err.Error())
+			writeFieldError(w, "password", err.Error())
 			return
 		}
 		if !limiter.acquire() {
@@ -156,8 +240,10 @@ func accountAddRoute(configPath string, webConfig WebUIConfig, limiter verifyLim
 			writeWebError(w, http.StatusInternalServerError, "could not store the password")
 			return
 		}
-		id := strings.TrimSpace(input.ID)
-		err = config.AddAccount(configPath, config.AccountInput{ID: id, TelegramUserID: input.TelegramUserID}, func(id string) error {
+		id := strings.ToLower(strings.TrimSpace(input.Username))
+		err = config.AddAccount(configPath, config.AccountInput{
+			Name: input.Name, Username: id, Email: input.Email, Role: input.Role, TelegramUserID: input.TelegramUserID,
+		}, func(id string) error {
 			_, err := webConfig.Auth.AccountAuth(r.Context(), id)
 			switch {
 			case errors.Is(err, ports.ErrAuthDenied):
@@ -170,10 +256,12 @@ func accountAddRoute(configPath string, webConfig WebUIConfig, limiter verifyLim
 		switch {
 		case err == nil:
 		case errors.Is(err, ports.ErrAccountIDUsed):
-			writeWebError(w, http.StatusBadRequest, "that username was used before and cannot be reissued; choose another")
+			writeFieldError(w, "username", "That username belonged to someone who was removed, so it can't be reused.")
+			return
+		case writeTaken(w, err, true):
 			return
 		default:
-			writeWebError(w, http.StatusBadRequest, err.Error())
+			writeConfigWriteError(w, err)
 			return
 		}
 		if webConfig.InitializeAccount != nil {
@@ -222,20 +310,74 @@ func writePendingAccount(w http.ResponseWriter, detail string) {
 	_, _ = w.Write(body)
 }
 
-func accountEditRoute(configPath string) http.HandlerFunc {
+// accountEditRoute is PATCH /api/config/accounts/{id}. The owner's row is
+// the owner's alone. A role change ends the person's sessions and streams,
+// so they sign in again under the new role.
+func accountEditRoute(configPath string, webConfig WebUIConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		var input accountInput
+		var input personInput
 		if err := decodeAuthBody(r, &input); err != nil || input.Password != "" {
 			writeWebError(w, http.StatusBadRequest, "invalid request body")
 			return
 		}
-		if err := config.EditAccount(configPath, id, config.AccountInput{Name: input.Name, TelegramUserID: input.TelegramUserID}); err != nil {
+		if refuseOwnerTarget(w, r, webConfig, id) {
+			return
+		}
+		before := storedRole(configPath, id)
+		err := config.EditAccount(configPath, id, config.AccountInput{
+			Name: input.Name, Username: input.Username, Email: input.Email, Role: input.Role, TelegramUserID: input.TelegramUserID,
+		})
+		switch {
+		case err == nil:
+		case errors.Is(err, config.ErrOwnerProtected):
+			writeWebError(w, http.StatusForbidden, ownerProtectedMessage)
+			return
+		case writeTaken(w, err, true):
+			return
+		default:
 			writeConfigWriteError(w, err)
+			return
+		}
+		if after := storedRole(configPath, id); after != before {
+			if err := signOutEverywhere(r.Context(), webConfig, id); err != nil {
+				writeWebError(w, http.StatusServiceUnavailable, "the role changed, but their sessions could not be ended; use Sign out everywhere")
+				return
+			}
+			if current, ok := sessionFromContext(r.Context()); ok && current.account.ID == id {
+				clearSessionCookie(w)
+			}
+			writeWebResult(w, webResult{State: webSuccess, Title: "Account updated.", Detail: "They'll be signed out and sign in again with the new role."})
 			return
 		}
 		writeWebResult(w, webResult{State: webSuccess, Title: "Account updated.", Detail: "Access changed now."})
 	}
+}
+
+// storedRole is the account's role in config.yaml now, or "" when it cannot
+// be read.
+func storedRole(configPath, id string) string {
+	cfg, err := config.LoadDocument(configPath)
+	if err != nil {
+		return ""
+	}
+	account, ok := cfg.Account(id)
+	if !ok {
+		return ""
+	}
+	return account.Role
+}
+
+// signOutEverywhere is the one revoke-all path: the generation advances, so
+// every session and unused link ends, and open streams close.
+func signOutEverywhere(ctx context.Context, webConfig WebUIConfig, id string) error {
+	if webConfig.Auth != nil {
+		if err := webConfig.Auth.RevokeAccountAuth(ctx, id); err != nil {
+			return err
+		}
+	}
+	closeAccountStreams(webConfig, id)
+	return nil
 }
 
 // accountRemoveRoute takes the account out of config and ends its access
@@ -251,6 +393,9 @@ func accountRemoveRoute(configPath string, webConfig WebUIConfig) http.HandlerFu
 		id := r.PathValue("id")
 		if current, ok := sessionFromContext(r.Context()); ok && current.account.ID == id {
 			writeWebError(w, http.StatusBadRequest, "you cannot remove your own account; ask another Eggy user to")
+			return
+		}
+		if refuseOwnerTarget(w, r, webConfig, id) {
 			return
 		}
 		if err := config.RemoveAccount(configPath, id); err != nil {
@@ -289,15 +434,11 @@ func retireAccount(ctx context.Context, webConfig WebUIConfig, id string) error 
 	return nil
 }
 
-// accountPasswordRoute is POST /api/config/accounts/{id}/password. The
-// acting person is whoever the session guard established; the path names
-// the target, never the principal. Changing your own password requires the
-// current one; resetting another trusted person's does not. The
-// environment-bound account has no local password to set: its credential
-// is operator configuration. The change advances the generation, so every
-// session and link of the target ends, the caller's own included when the
-// target is themselves.
-func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter verifyLimiter, now func() time.Time) http.HandlerFunc {
+// accountPasswordRoute is POST /api/config/accounts/{id}/password: an admin
+// resets someone else's password. Your own is changed in My account, with
+// the current one; the owner's is operator configuration. The change
+// advances the generation, so every session and link of the target ends.
+func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter verifyLimiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		current, ok := sessionFromContext(r.Context())
 		if !ok {
@@ -305,15 +446,15 @@ func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter veri
 			return
 		}
 		target := r.PathValue("id")
-		// Your own password is yours to change until /api/me/password takes
-		// that over; anyone else's needs an admin.
-		if target != current.account.ID && !current.account.Admin {
-			writeAdminOnly(w, webConfig.Accounts)
+		if target == current.account.ID {
+			writeWebError(w, http.StatusBadRequest, "Change your own password in My account")
+			return
+		}
+		if refuseOwnerTarget(w, r, webConfig, target) {
 			return
 		}
 		var input struct {
-			Password        string `json:"password"`
-			CurrentPassword string `json:"current_password,omitempty"`
+			Password string `json:"password"`
 		}
 		if err := decodeAuthBody(r, &input); err != nil {
 			writeWebError(w, http.StatusBadRequest, "invalid request body")
@@ -324,16 +465,7 @@ func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter veri
 			return
 		}
 		if err := session.ValidatePassword(input.Password); err != nil {
-			writeWebError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		self := current.account.ID == target
-		if self && (input.CurrentPassword == "" || len(input.CurrentPassword) > session.MaxPasswordBytes) {
-			writeWebError(w, http.StatusBadRequest, "current password is required to change your own")
-			return
-		}
-		if environmentBound(webConfig, target) {
-			writeWebError(w, http.StatusBadRequest, "this account signs in with the deployment environment's credentials; change EGGY_UI_PASSWORD there and restart")
+			writeFieldError(w, "password", err.Error())
 			return
 		}
 		record, err := webConfig.Auth.AccountAuth(r.Context(), target)
@@ -353,38 +485,15 @@ func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter veri
 			writeWebError(w, http.StatusTooManyRequests, "too many password operations in progress, try again shortly")
 			return
 		}
-		verified := !self || (record.PasswordHash != "" && session.VerifyPassword(record.PasswordHash, input.CurrentPassword))
-		var encoded string
-		if verified {
-			encoded, err = session.HashPassword(input.Password)
-		}
+		encoded, err := session.HashPassword(input.Password)
 		limiter.release()
-		if !verified {
-			writeWebError(w, http.StatusUnauthorized, "current password is incorrect")
-			return
-		}
 		if err != nil {
 			writeWebError(w, http.StatusInternalServerError, "could not store the password")
 			return
 		}
-		// Changing your own password keeps the device you changed it from:
-		// it gets a fresh session at the new generation in the same
-		// transaction that signs every other session out.
-		var raw, sessionHash string
-		var expiresAt time.Time
-		if self {
-			if raw, sessionHash, err = session.NewToken(); err != nil {
-				writeWebError(w, http.StatusInternalServerError, "could not create a session")
-				return
-			}
-			expiresAt = now().Add(webSessionIdle)
-		}
 		err = withMembership(configPath, webConfig, target, func(m membership) error {
 			if m.passwordAccountID == target {
 				return errors.New("this account signs in with the deployment environment's credentials")
-			}
-			if self {
-				return webConfig.Auth.SetOwnPassword(r.Context(), target, encoded, record.Generation, sessionHash, expiresAt, sessionOrigin(r, ports.SessionMethodPassword))
 			}
 			return webConfig.Auth.SetAccountPassword(r.Context(), target, encoded, record.Generation)
 		})
@@ -397,14 +506,7 @@ func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter veri
 			writeWebError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if webConfig.ChatHub != nil {
-			webConfig.ChatHub.CloseAccount(target)
-		}
-		if self {
-			setAccountSessionCookie(w, raw, expiresAt)
-			writeWebResult(w, webResult{State: webSuccess, Title: "Password changed.", Detail: "Your other devices have been signed out; this one stays signed in."})
-			return
-		}
+		closeAccountStreams(webConfig, target)
 		writeWebResult(w, webResult{State: webSuccess, Title: "Password reset.", Detail: "They have been signed out everywhere and any unused sign-in link is void."})
 	}
 }
@@ -421,6 +523,9 @@ func accountRevokeSessionsRoute(configPath string, webConfig WebUIConfig) http.H
 			return
 		}
 		target := r.PathValue("id")
+		if refuseOwnerTarget(w, r, webConfig, target) {
+			return
+		}
 		var input struct{}
 		if err := decodeAuthBody(r, &input); err != nil {
 			writeWebError(w, http.StatusBadRequest, "invalid request body")
@@ -442,9 +547,7 @@ func accountRevokeSessionsRoute(configPath string, webConfig WebUIConfig) http.H
 			writeWebError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if webConfig.ChatHub != nil {
-			webConfig.ChatHub.CloseAccount(target)
-		}
+		closeAccountStreams(webConfig, target)
 		if current.account.ID == target {
 			clearSessionCookie(w)
 		}

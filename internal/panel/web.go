@@ -416,12 +416,11 @@ func (r webRoutes) mountAccounts() {
 	r.mount("GET /api/config/accounts", admin, accountsGetRoute(path, web, r.now))
 	r.mount("POST /api/config/accounts", admin, accountAddRoute(path, web, r.limiter))
 	r.mount("POST /api/config/accounts/convert", admin, accountsConvertRoute(path, web))
-	r.mount("PATCH /api/config/accounts/{id}", admin, accountEditRoute(path))
+	r.mount("PATCH /api/config/accounts/{id}", admin, accountEditRoute(path, web))
 	r.mount("DELETE /api/config/accounts/{id}", admin, accountRemoveRoute(path, web))
-	// Personal until Task 4's /api/me/password: the handler lets anyone
-	// change their own and needs an admin for anyone else's.
-	r.mount("POST /api/config/accounts/{id}/password", personal, accountPasswordRoute(path, web, r.limiter, r.now))
+	r.mount("POST /api/config/accounts/{id}/password", admin, accountPasswordRoute(path, web, r.limiter))
 	r.mount("POST /api/config/accounts/{id}/revoke-sessions", admin, accountRevokeSessionsRoute(path, web))
+	r.mountMe()
 	r.mount("POST /api/config/telegram/enabled", admin, telegramEnabledRoute(path, web))
 	if web.IdentityLinks != nil && web.TelegramBotUsername != "" {
 		r.mount("POST /api/accounts/{id}/telegram/pairing", personal, telegramPairingCreateRoute(web.Accounts, web.IdentityLinks, web.TelegramBotUsername, cryptoRead, r.now))

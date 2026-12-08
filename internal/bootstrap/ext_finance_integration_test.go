@@ -146,7 +146,7 @@ func TestFinanceToolAndPanelShareOneStoreAndStayPrivatePerAccount(t *testing.T) 
 
 	// A second account: its tool and its panel both see an empty ledger, and
 	// it cannot reach nigel's entry by id.
-	if response := apiCall(t, app, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"id":"third","password":"third-password-long"}`); response.Code != http.StatusOK {
+	if response := apiCall(t, app, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"name":"Third","username":"third","email":"third@example.com","role":"user","password":"third-password-long"}`); response.Code != http.StatusOK {
 		t.Fatalf("create third: status=%d body=%s", response.Code, response.Body.String())
 	}
 	thirdCookie := loginThrough(t, app, "third", "third-password-long")

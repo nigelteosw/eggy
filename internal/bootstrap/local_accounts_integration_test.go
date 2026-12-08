@@ -31,7 +31,7 @@ func TestLocalAccountsPasswordAndTelegramWebRemainIsolated(t *testing.T) {
 	if aID != "nigel" {
 		t.Fatalf("nigel's session resolved to %q", aID)
 	}
-	if response := apiCall(t, app, aCookie, aCSRF, http.MethodPost, "/api/config/accounts", `{"id":"third","telegram_user_id":99,"password":"third-password-long"}`); response.Code != http.StatusOK {
+	if response := apiCall(t, app, aCookie, aCSRF, http.MethodPost, "/api/config/accounts", `{"name":"Third","username":"third","email":"third@example.com","role":"user","telegram_user_id":99,"password":"third-password-long"}`); response.Code != http.StatusOK {
 		t.Fatalf("create third: status=%d body=%s", response.Code, response.Body.String())
 	}
 
@@ -230,7 +230,7 @@ func TestLocalAccountsPasswordAndTelegramWebRemainIsolated(t *testing.T) {
 		t.Fatalf("unused link after removal: status=%d cookies=%d", response.Code, len(response.Result().Cookies()))
 	}
 	// Recreating the ID inherits nothing: the retired row refuses.
-	if response := apiCall(t, app, aCookie, aCSRF, http.MethodPost, "/api/config/accounts", `{"id":"THIRD","password":"another-password-long"}`); response.Code == http.StatusOK {
+	if response := apiCall(t, app, aCookie, aCSRF, http.MethodPost, "/api/config/accounts", `{"name":"Third","username":"THIRD","email":"third9@example.com","role":"user","password":"another-password-long"}`); response.Code == http.StatusOK {
 		t.Fatal("the removed username was reissued")
 	}
 	// A session is untouched, and no secret reached the log.

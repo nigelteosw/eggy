@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/nigelteosw/eggy/internal/auth/session"
+	"github.com/nigelteosw/eggy/internal/channel/webchat"
 	"github.com/nigelteosw/eggy/internal/config"
 	"github.com/nigelteosw/eggy/internal/ports"
+	sqlitestore "github.com/nigelteosw/eggy/internal/storage/sqlite"
 )
 
 // accountConfigYAML is validConfig converted to two accounts, nigel bound
@@ -92,18 +94,18 @@ func TestAccountLifecycleCreateResetRemoveAndNeverReuse(t *testing.T) {
 	if view.Accounts[0].PasswordState != passwordStateEnvironment || !view.Accounts[0].WebLinkAvailable || view.Accounts[0].Self {
 		t.Fatalf("nigel row=%+v", view.Accounts[0])
 	}
-	if view.Accounts[1].PasswordState != passwordStatePending || view.Accounts[1].WebLinkAvailable || !view.Accounts[1].Self || !view.Accounts[1].SignedIn {
+	if view.Accounts[1].PasswordState != passwordStatePending || view.Accounts[1].WebLinkAvailable || !view.Accounts[1].Self || view.Accounts[1].ActiveSessions == 0 {
 		t.Fatalf("partner row=%+v", view.Accounts[1])
 	}
 
 	// Create third with a password and a Telegram ID.
-	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"id":"third","telegram_user_id":7,"password":"third-password-long"}`); response.Code != http.StatusOK {
+	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"name":"Third","username":"third","email":"third@example.com","role":"user","telegram_user_id":7,"password":"third-password-long"}`); response.Code != http.StatusOK {
 		t.Fatalf("add status=%d body=%s", response.Code, response.Body.String())
 	}
-	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"id":"fourth","telegram_user_id":8,"password":"short"}`); response.Code != http.StatusBadRequest {
+	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"name":"Fourth","username":"fourth","email":"fourth@example.com","role":"user","telegram_user_id":8,"password":"short"}`); response.Code != http.StatusBadRequest {
 		t.Fatalf("short password status=%d", response.Code)
 	}
-	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"id":"fourth","telegram_user_id":7,"password":"fourth-password-long"}`); response.Code != http.StatusBadRequest {
+	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"name":"Fourth","username":"fourth","email":"fourth@example.com","role":"user","telegram_user_id":7,"password":"fourth-password-long"}`); response.Code != http.StatusBadRequest {
 		t.Fatalf("duplicate sender status=%d", response.Code)
 	}
 	view = accountsList(t, handler, cookie, csrf)
@@ -140,10 +142,10 @@ func TestAccountLifecycleCreateResetRemoveAndNeverReuse(t *testing.T) {
 
 	// A self change needs the current password; a bypass attempt is refused.
 	thirdCSRF := csrfToken(session.HashToken(thirdCookie.Value))
-	if response := authenticatedJSON(handler, thirdCookie, thirdCSRF, http.MethodPost, "/api/config/accounts/third/password", `{"password":"third-password-newer"}`); response.Code != http.StatusBadRequest {
+	if response := authenticatedJSON(handler, thirdCookie, thirdCSRF, http.MethodPost, "/api/me/password", `{"password":"third-password-newer"}`); response.Code != http.StatusBadRequest {
 		t.Fatalf("self change without current status=%d body=%s", response.Code, response.Body.String())
 	}
-	if response := authenticatedJSON(handler, thirdCookie, thirdCSRF, http.MethodPost, "/api/config/accounts/third/password", `{"password":"third-password-newer","current_password":"wrong-current-password"}`); response.Code != http.StatusUnauthorized {
+	if response := authenticatedJSON(handler, thirdCookie, thirdCSRF, http.MethodPost, "/api/me/password", `{"password":"third-password-newer","current_password":"wrong-current-password"}`); response.Code != http.StatusUnauthorized {
 		t.Fatalf("self change wrong current status=%d body=%s", response.Code, response.Body.String())
 	}
 	if probe(thirdCookie) != http.StatusOK {
@@ -171,13 +173,13 @@ func TestAccountLifecycleCreateResetRemoveAndNeverReuse(t *testing.T) {
 		t.Fatal("new password does not work")
 	}
 
-	// The environment account has no local password; its sessions can
-	// still be revoked.
-	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts/nigel/password", `{"password":"nigel-password-long"}`); response.Code != http.StatusBadRequest {
+	// The owner's sign-in is theirs alone: another admin can neither reset
+	// it nor end its sessions; the owner can still revoke their own.
+	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts/nigel/password", `{"password":"nigel-password-long"}`); response.Code != http.StatusForbidden {
 		t.Fatalf("environment reset status=%d body=%s", response.Code, response.Body.String())
 	}
-	nigelCookie, _ := signIn(t, handler, database, "nigel", now)
-	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts/nigel/revoke-sessions", `{}`); response.Code != http.StatusOK {
+	nigelCookie, nigelCSRF := signIn(t, handler, database, "nigel", now)
+	if response := authenticatedJSON(handler, nigelCookie, nigelCSRF, http.MethodPost, "/api/config/accounts/nigel/revoke-sessions", `{}`); response.Code != http.StatusOK {
 		t.Fatalf("revoke status=%d body=%s", response.Code, response.Body.String())
 	}
 	if probe(nigelCookie) != http.StatusUnauthorized {
@@ -190,7 +192,7 @@ func TestAccountLifecycleCreateResetRemoveAndNeverReuse(t *testing.T) {
 	thirdLogin = passwordLogin(handler, "third", "third-password-reset")
 	thirdCookie = thirdLogin.Result().Cookies()[0]
 	thirdCSRF = csrfToken(session.HashToken(thirdCookie.Value))
-	response := authenticatedJSON(handler, thirdCookie, thirdCSRF, http.MethodPost, "/api/config/accounts/third/password", `{"password":"third-password-final","current_password":"third-password-reset"}`)
+	response := authenticatedJSON(handler, thirdCookie, thirdCSRF, http.MethodPost, "/api/me/password", `{"password":"third-password-final","current_password":"third-password-reset"}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("own change status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -210,7 +212,7 @@ func TestAccountLifecycleCreateResetRemoveAndNeverReuse(t *testing.T) {
 	if response := authenticatedJSON(handler, cookie, csrf, http.MethodDelete, "/api/config/accounts/partner", ""); response.Code != http.StatusBadRequest {
 		t.Fatalf("remove self status=%d", response.Code)
 	}
-	if response := authenticatedJSON(handler, cookie, csrf, http.MethodDelete, "/api/config/accounts/nigel", ""); response.Code != http.StatusBadRequest {
+	if response := authenticatedJSON(handler, cookie, csrf, http.MethodDelete, "/api/config/accounts/nigel", ""); response.Code != http.StatusForbidden {
 		t.Fatalf("remove bound status=%d", response.Code)
 	}
 	if err := database.StartTrace(ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "third"}), ports.Trace{ID: "third-trace", ConversationID: "web", StartedAt: now}); err != nil {
@@ -222,7 +224,7 @@ func TestAccountLifecycleCreateResetRemoveAndNeverReuse(t *testing.T) {
 	if passwordLogin(handler, "third", "third-password-final").Code != http.StatusUnauthorized {
 		t.Fatal("removed account can still log in")
 	}
-	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"id":"THIRD","telegram_user_id":9,"password":"another-password-long"}`); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "cannot be reissued") {
+	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"name":"Third","username":"THIRD","email":"third2@example.com","role":"user","telegram_user_id":9,"password":"another-password-long"}`); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "can't be reused") {
 		t.Fatalf("recreate retired id status=%d body=%s", response.Code, response.Body.String())
 	}
 	if view := accountsList(t, handler, cookie, csrf); len(view.Accounts) != 2 {
@@ -341,7 +343,7 @@ func TestAccountCreationReportsAPendingCredentialWhenTheStoreFails(t *testing.T)
 	handler := NewWebHandler(path, cfg)
 	cookie, csrf := signIn(t, handler, database, "nigel", now)
 	failing.failRegister = true
-	response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"id":"third","password":"third-password-long"}`)
+	response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", `{"name":"Third","username":"third","email":"third@example.com","role":"user","password":"third-password-long"}`)
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -469,7 +471,7 @@ func TestAccountsCardConvertsALegacyDeployment(t *testing.T) {
 	if view.AccountMode || view.LegacyOwner != "42" || view.LegacyTelegramID != 42 {
 		t.Fatalf("legacy view=%+v", view)
 	}
-	if response := do(http.MethodPost, "/api/config/accounts", `{"id":"x","password":"x-password-long-enough"}`); response.Code != http.StatusBadRequest {
+	if response := do(http.MethodPost, "/api/config/accounts", `{"name":"X","username":"xavier","email":"x@example.com","role":"user","password":"x-password-long-enough"}`); response.Code != http.StatusBadRequest {
 		t.Fatalf("add in legacy mode status=%d", response.Code)
 	}
 	body := `{"accounts":[{"id":"nigel","telegram_user_id":42},{"id":"partner"}],"migration_owner_id":"nigel","password_account_id":"nigel"}`
@@ -488,5 +490,185 @@ func TestAccountsCardConvertsALegacyDeployment(t *testing.T) {
 		if record, err := cfg.Auth.AccountAuth(context.Background(), id); err != nil || record.Retired {
 			t.Fatalf("row %s=%+v err=%v", id, record, err)
 		}
+	}
+}
+
+// rolesConfigYAML is a deployment with roles: nigel the owner, Paul an
+// admin, Lauren a user.
+func rolesConfigYAML() string {
+	return strings.Replace(validConfig(), "telegram:\n  owner_id: 42\n", `accounts:
+  - id: nigel
+    telegram_user_id: 42
+    role: admin
+  - id: partner
+    name: Paul
+    email: paul@example.com
+    role: admin
+  - id: lauren
+    name: Lauren
+    role: user
+web:
+  password_account_id: nigel
+`, 1)
+}
+
+// closedStreams records which accounts had their streams closed.
+type closedStreams struct{ closed []string }
+
+func (c *closedStreams) Register(string, string) (string, <-chan webchat.Event, func()) {
+	return "", make(chan webchat.Event), func() {}
+}
+func (c *closedStreams) CloseAccount(id string) { c.closed = append(c.closed, id) }
+
+// rolesHandler serves rolesConfigYAML with the directory following the file.
+func rolesHandler(t *testing.T) (http.Handler, *sqlitestore.Store, string, *closedStreams, time.Time) {
+	t.Helper()
+	now := time.Now().UTC()
+	cfg, database, _ := accountWebConfig(t, now)
+	if err := database.RegisterAccountAuth(context.Background(), "lauren"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(rolesConfigYAML()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Accounts = fileDirectory{path: path}
+	streams := &closedStreams{}
+	cfg.ChatHub = streams
+	return NewWebHandler(path, cfg), database, path, streams, now
+}
+
+func sessionStatus(h http.Handler, cookie *http.Cookie) int {
+	r := httptest.NewRequest(http.MethodGet, "/api/session", nil)
+	r.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Code
+}
+
+func TestAddRequiresProfileAndSavesTheName(t *testing.T) {
+	handler, database, path, _, now := rolesHandler(t)
+	cookie, csrf := signIn(t, handler, database, "partner", now)
+	full := map[string]any{"name": "Mei Lin", "username": "Mei", "email": "Mei@Example.com", "role": "user", "password": "mei-password-long"}
+	for _, missing := range []string{"name", "username", "email", "role"} {
+		body := map[string]any{}
+		for k, v := range full {
+			if k != missing {
+				body[k] = v
+			}
+		}
+		raw, _ := json.Marshal(body)
+		response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", string(raw))
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `"field":"`+missing+`"`) {
+			t.Fatalf("without %s: status=%d body=%s", missing, response.Code, response.Body.String())
+		}
+	}
+	at := `{"name":"Mei","username":"mei@home","email":"mei@example.com","role":"user","password":"mei-password-long"}`
+	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", at); response.Code != http.StatusBadRequest ||
+		!strings.Contains(response.Body.String(), "Usernames for new people can't contain @") || !strings.Contains(response.Body.String(), `"field":"username"`) {
+		t.Fatalf("@ username: status=%d body=%s", response.Code, response.Body.String())
+	}
+	raw, _ := json.Marshal(full)
+	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts", string(raw)); response.Code != http.StatusOK {
+		t.Fatalf("add status=%d body=%s", response.Code, response.Body.String())
+	}
+	doc, err := config.LoadDocument(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, ok := doc.Account("mei")
+	if !ok || account.Name != "Mei Lin" || account.Username != "mei" || account.Email != "mei@example.com" || account.Role != config.RoleUser {
+		t.Fatalf("stored account=%+v ok=%v", account, ok)
+	}
+	if passwordLogin(handler, "mei@example.com", "mei-password-long").Code != http.StatusOK {
+		t.Fatal("the new person cannot sign in")
+	}
+}
+
+func TestRoleChangeSignsThePersonOut(t *testing.T) {
+	handler, database, path, streams, now := rolesHandler(t)
+	nigelCookie, nigelCSRF := signIn(t, handler, database, "nigel", now)
+	partnerCookie, _ := signIn(t, handler, database, "partner", now)
+	// A profile edit that keeps the role leaves them signed in.
+	if response := authenticatedJSON(handler, nigelCookie, nigelCSRF, http.MethodPatch, "/api/config/accounts/partner", `{"name":"Paul T"}`); response.Code != http.StatusOK {
+		t.Fatalf("edit status=%d body=%s", response.Code, response.Body.String())
+	}
+	if sessionStatus(handler, partnerCookie) != http.StatusOK || len(streams.closed) != 0 {
+		t.Fatalf("an edit without a role change signed them out: %v", streams.closed)
+	}
+	if response := authenticatedJSON(handler, nigelCookie, nigelCSRF, http.MethodPatch, "/api/config/accounts/partner", `{"name":"Paul T","role":"user"}`); response.Code != http.StatusOK {
+		t.Fatalf("demote status=%d body=%s", response.Code, response.Body.String())
+	}
+	if sessionStatus(handler, partnerCookie) != http.StatusUnauthorized {
+		t.Fatal("the demoted person's old session survived")
+	}
+	if len(streams.closed) != 1 || streams.closed[0] != "partner" {
+		t.Fatalf("streams closed=%v", streams.closed)
+	}
+	doc, _ := config.LoadDocument(path)
+	if account, _ := doc.Account("partner"); account.Role != config.RoleUser || account.Name != "Paul T" || account.Email != "paul@example.com" {
+		t.Fatalf("stored=%+v", account)
+	}
+}
+
+func TestOwnerCannotBeEditedByAnotherAdmin(t *testing.T) {
+	handler, database, _, _, now := rolesHandler(t)
+	cookie, csrf := signIn(t, handler, database, "partner", now)
+	for _, call := range []struct{ method, path, body string }{
+		{http.MethodPatch, "/api/config/accounts/nigel", `{"name":"Not Nigel"}`},
+		{http.MethodPost, "/api/config/accounts/nigel/password", `{"password":"nigel-password-long"}`},
+		{http.MethodPost, "/api/config/accounts/nigel/revoke-sessions", `{}`},
+		{http.MethodDelete, "/api/config/accounts/nigel", ""},
+	} {
+		response := authenticatedJSON(handler, cookie, csrf, call.method, call.path, call.body)
+		if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "The owner's sign-in is set in the deployment environment.") {
+			t.Fatalf("%s %s: status=%d body=%s", call.method, call.path, response.Code, response.Body.String())
+		}
+	}
+	// An admin resetting their own password is sent to My account.
+	if response := authenticatedJSON(handler, cookie, csrf, http.MethodPost, "/api/config/accounts/partner/password", `{"password":"partner-password-long"}`); response.Code != http.StatusBadRequest ||
+		!strings.Contains(response.Body.String(), "Change your own password in My account") {
+		t.Fatalf("own reset: status=%d body=%s", response.Code, response.Body.String())
+	}
+	// The owner may edit their own row.
+	nigelCookie, nigelCSRF := signIn(t, handler, database, "nigel", now)
+	if response := authenticatedJSON(handler, nigelCookie, nigelCSRF, http.MethodPatch, "/api/config/accounts/nigel", `{"name":"Nigel","telegram_user_id":42}`); response.Code != http.StatusOK {
+		t.Fatalf("owner self edit status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestClashMessages(t *testing.T) {
+	handler, database, _, _, now := rolesHandler(t)
+	adminCookie, adminCSRF := signIn(t, handler, database, "nigel", now)
+	response := authenticatedJSON(handler, adminCookie, adminCSRF, http.MethodPatch, "/api/config/accounts/lauren", `{"name":"Lauren","email":"paul@example.com"}`)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "That email is taken by Paul") || !strings.Contains(response.Body.String(), `"field":"email"`) {
+		t.Fatalf("admin clash: status=%d body=%s", response.Code, response.Body.String())
+	}
+	userCookie, userCSRF := signIn(t, handler, database, "lauren", now)
+	response = authenticatedJSON(handler, userCookie, userCSRF, http.MethodPatch, "/api/me/profile", `{"name":"Lauren","username":"partner"}`)
+	body := response.Body.String()
+	if response.Code != http.StatusBadRequest || !strings.Contains(body, `"That username is taken"`) || strings.Contains(body, "Paul") || !strings.Contains(body, `"field":"username"`) || !strings.Contains(body, `"title"`) {
+		t.Fatalf("user clash: status=%d body=%s", response.Code, body)
+	}
+}
+
+func TestActiveSessionsCount(t *testing.T) {
+	handler, database, _, _, now := rolesHandler(t)
+	cookie, csrf := signIn(t, handler, database, "nigel", now)
+	signIn(t, handler, database, "lauren", now)
+	signIn(t, handler, database, "lauren", now)
+	view := accountsList(t, handler, cookie, csrf)
+	got := map[string]accountView{}
+	for _, row := range view.Accounts {
+		got[row.ID] = row
+	}
+	if got["lauren"].ActiveSessions != 2 || got["partner"].ActiveSessions != 0 || got["nigel"].ActiveSessions != 1 {
+		t.Fatalf("rows=%+v", view.Accounts)
+	}
+	if !got["nigel"].Owner || got["partner"].Owner || got["partner"].Role != config.RoleAdmin || got["lauren"].Role != config.RoleUser || got["partner"].Email != "paul@example.com" || got["lauren"].Username != "lauren" {
+		t.Fatalf("rows=%+v", view.Accounts)
+	}
+	if raw := authenticatedJSON(handler, cookie, csrf, http.MethodGet, "/api/config/accounts", "").Body.String(); strings.Contains(raw, `"signed_in"`) {
+		t.Fatal("rows still carry signed_in")
 	}
 }

@@ -78,9 +78,23 @@ func NewSafeModeHandler(mode SafeMode) http.Handler {
 	var guard func(http.HandlerFunc) http.Handler
 	if loginAvailable(mode.Web) {
 		guard = func(next http.HandlerFunc) http.Handler { return requireAccountSession(mode.Web, now, next) }
+		// Repair is the owner's: roles live in the config that failed to
+		// load, but the account bound to the environment credentials always
+		// exists.
+		signedIn := guard
+		guard = func(next http.HandlerFunc) http.Handler {
+			return signedIn(func(w http.ResponseWriter, r *http.Request) {
+				current, ok := sessionFromContext(r.Context())
+				if !ok || ownerID(mode.Web) == "" || current.account.ID != ownerID(mode.Web) {
+					writeWebError(w, http.StatusForbidden, "Only the owner can repair Eggy in safe mode.")
+					return
+				}
+				next(w, r)
+			})
+		}
 		mux.HandleFunc("POST /api/login", handlePasswordLogin("", mode.Web, throttle, newVerifyLimiter(), dummyPasswordHash(), now))
-		mux.Handle("POST /api/logout", guard(handleAccountLogout(mode.Web)))
-		mux.Handle("GET /api/session", guard(handleAccountSession(mode.Web.Accounts, nil, nil)))
+		mux.Handle("POST /api/logout", signedIn(handleAccountLogout(mode.Web)))
+		mux.Handle("GET /api/session", signedIn(handleAccountSession(mode.Web.Accounts, nil, nil)))
 	} else {
 		unrecoverable := func(w http.ResponseWriter, _ *http.Request) {
 			writeWebError(w, http.StatusUnauthorized, "Eggy is in safe mode and cannot identify anyone: repair config.yaml on the host")

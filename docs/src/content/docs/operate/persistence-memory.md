@@ -71,6 +71,16 @@ So you can see what was kept and correct it on the spot. `SOUL.md` and the
 watch list never get a line. Switch it off under **Settings → Model & when Eggy
 asks → Say what Eggy noted**, or just ask Eggy to stop.
 
+## A first conversation
+
+While a person's `USER.md` is still empty, each of their turns carries a short
+note telling Eggy it doesn't know them yet: do what they asked first, then get
+to know them one question at a time — what to call them, what they'd like a
+hand with, anything worth keeping in mind — saving the answers to `USER.md`.
+The first thing written there ends it, so it costs nothing once Eggy knows
+someone, and a person who would rather skip it says so once and Eggy records
+that. Emptying `USER.md` starts it again. Schedules and check-ins never run it.
+
 ## Conversation memory
 
 Successful direct turns persist user and assistant messages in embedded SQLite. Failed model calls and non-conversation paths do not become successful history.

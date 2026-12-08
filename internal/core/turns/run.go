@@ -184,6 +184,9 @@ func (s *Service) prepare(ctx context.Context, input ports.Message, options agen
 	manifest.Tools = s.Loop.ToolNames(options)
 	history := agent.BuildInstructions(agentContext, manifest, agent.TemporalContext{Now: s.Now().In(s.Location), Timezone: s.Timezone})
 	history = append(history, policy.Extra...)
+	if policy.Kind == ports.TraceKindOwner && slices.Contains(manifest.Tools, "memory") && agent.UserDocumentEmpty(agentContext.User) {
+		history = append(history, agent.FirstConversationMessage())
+	}
 	if policy.IncludeWatchDocument && strings.TrimSpace(agentContext.Watch) != "" {
 		history = append(history, agent.WatchDocumentMessage(agentContext.Watch))
 	}

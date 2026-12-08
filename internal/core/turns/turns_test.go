@@ -39,6 +39,9 @@ type fakeLoop struct {
 	// events are replayed through the turn's OnEvent, as a real loop's tool
 	// calls would be.
 	events []agent.Event
+	// tools, when set, is the catalog ToolNames reports, as a real loop's
+	// would be for a turn without an allowlist.
+	tools []string
 }
 
 type blockingPreparationContext struct {
@@ -145,6 +148,9 @@ func (l *fakeLoop) Run(ctx context.Context, _, _ string, input ports.Message, hi
 }
 
 func (l *fakeLoop) ToolNames(options agent.RunOptions) []string {
+	if l.tools != nil {
+		return l.tools
+	}
 	names := make([]string, 0, len(options.AllowedTools))
 	for name := range options.AllowedTools {
 		names = append(names, name)
@@ -185,10 +191,10 @@ func (c *fakeConversation) RecentMessages(context.Context, string) ([]ports.Mess
 }
 func (c *fakeConversation) SessionID(context.Context, string) (string, error) { return "", nil }
 
-type fakeContextStore struct{ watch string }
+type fakeContextStore struct{ watch, user string }
 
 func (s fakeContextStore) Load(context.Context) (ports.AgentContext, error) {
-	return ports.AgentContext{Watch: s.watch}, nil
+	return ports.AgentContext{Watch: s.watch, User: s.user}, nil
 }
 func (fakeContextStore) AddEntry(context.Context, ports.ContextDocument, string) error { return nil }
 func (fakeContextStore) ReplaceEntry(context.Context, ports.ContextDocument, string, string) error {
@@ -998,5 +1004,54 @@ func TestANoteLineIsBoundedAndATurnWithoutWritesHasNone(t *testing.T) {
 	}
 	if channel.delivered[0] != "ok" {
 		t.Fatalf("delivered=%q", channel.delivered)
+	}
+}
+
+// Someone Eggy knows nothing about gets a first conversation: their request
+// first, then getting to know them. It is keyed to USER.md being empty rather
+// than to a stored flag, so it ends the moment Eggy writes anything down, costs
+// nothing for anyone it already knows, and comes back after a reset. It needs
+// the memory tool, because getting to know someone it cannot write down is
+// only an interrogation; and an unprompted turn never runs it.
+func TestFirstConversationIsOfferedOnlyToSomeoneEggyDoesNotKnowYet(t *testing.T) {
+	const marker = "First conversation"
+	for name, tt := range map[string]struct {
+		user      string
+		tools     []string
+		scheduled bool
+		want      bool
+	}{
+		"new person":                    {user: "# Eggy User\n", tools: []string{"memory"}, want: true},
+		"blank file":                    {user: "  \n", tools: []string{"memory"}, want: true},
+		"known person":                  {user: "# Eggy User\n- Prefers SGD\n", tools: []string{"memory"}},
+		"no memory tool":                {user: "", tools: []string{"status"}},
+		"scheduled turn for a newcomer": {user: "", tools: []string{"memory"}, scheduled: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			loop := &fakeLoop{reply: "hi", tools: tt.tools}
+			service := New(Options{
+				Registry: &fakeRegistry{}, Conversation: &fakeConversation{}, Context: fakeContextStore{user: tt.user},
+				Store: fakeStore{}, Runtime: fakeRuntime{}, Skills: fakeSkills{}, Loop: loop,
+				Channel: &fakeChannel{}, Now: func() time.Time { return time.Unix(0, 0).UTC() },
+			})
+			var err error
+			if tt.scheduled {
+				err = service.ScheduledTurn(context.Background(), "lesson")
+			} else {
+				err = service.OwnerMessage(context.Background(), ports.Message{Content: "hello"}, "telegram")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			for _, message := range loop.history {
+				if strings.Contains(message.Content, marker) {
+					got = true
+				}
+			}
+			if got != tt.want {
+				t.Fatalf("first conversation offered=%v, want %v", got, tt.want)
+			}
+		})
 	}
 }

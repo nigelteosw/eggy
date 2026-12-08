@@ -291,6 +291,32 @@ func HeartbeatTurnMessage() ports.Message {
 		"If heartbeat_respond is unavailable, reply with exactly " + HeartbeatSentinel + " and nothing else when there is nothing worth saying."}
 }
 
+// UserDocumentEmpty reports whether USER.md says nothing about the person yet:
+// blank, or headings only, which is what the built-in default is.
+func UserDocumentEmpty(user string) bool {
+	for line := range strings.SplitSeq(user, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "#") {
+			return false
+		}
+	}
+	return true
+}
+
+// FirstConversationMessage is what a turn is told when it is talking to someone
+// it knows nothing about yet, after OpenClaw's first-run ritual: the person's
+// own request first, then getting to know them as a conversation rather than
+// a form. It is a per-turn Extra, keyed to USER.md being empty, so it stops by
+// itself once Eggy writes the first thing down and nobody else ever pays for it.
+func FirstConversationMessage() ports.Message {
+	return ports.Message{Role: ports.RoleSystem, Content: "First conversation: you know nothing about this person yet -- USER.md is empty. " +
+		"Their request always comes first: if they asked for something real, do it completely before anything else. " +
+		"Then, where it fits naturally, get to know them -- as a conversation, not a questionnaire. Ask one thing at a time, and only what will help you help them: what to call them, what they would like a hand with day to day, and anything you should keep in mind about their work, routines or preferences. " +
+		"Once you know what they care about, mention one or two things you can do that fit it, from the capability manifest; not a tour. " +
+		"Save what you learn to USER.md with the memory tool as it comes. Do not announce that this is onboarding or that setup is finished. " +
+		"If they would rather not be asked, drop it and save that to USER.md instead (\"Prefers to skip introductions\"), so you never ask again."}
+}
+
 // WatchDocumentMessage carries the watch list into a heartbeat turn. It is a
 // per-turn Extra rather than a slot in BuildInstructions so an ordinary owner
 // turn neither pays for it nor has its prompt prefix churned by it.

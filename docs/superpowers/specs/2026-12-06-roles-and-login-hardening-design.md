@@ -278,9 +278,10 @@ Admins cannot read, set, or see anyone else's TOTP secret or recovery codes.
 
 ### Sessions
 
-- Absolute lifetime stays 12 hours (`webSessionTTL`). A new **idle timeout of
-  2 hours**: the session row records `last_seen_at` (written at most once a
-  minute), and the guard refuses a session idle longer than that.
+- Lifetime is the rolling 30 days of
+  `2026-12-08-staying-signed-in-design.md`, which replaced the 12-hour
+  absolute lifetime and the 2-hour idle timeout this spec first proposed.
+  Friction belongs in re-authentication (below), not in signing people out.
 - A new session token is issued at login and at every privilege change of the
   account (role change, password change, 2FA change); old tokens die through
   the existing generation bump.
@@ -393,7 +394,7 @@ Account card.
 - Throttle: failures survive a restart (new throttle over the same database);
   lockout after 10; a `/web` link still works while locked; TOTP failures
   count.
-- Sessions: idle timeout; generation bump on role change ends open sessions
+- Sessions: generation bump on role change ends open sessions
   and streams; cookie attributes.
 - `make fmt vet race build`, and `make smoke` with Docker.
 

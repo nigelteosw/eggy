@@ -260,7 +260,7 @@ export function ConfigPage({
           )}
           {section.id === "permissions" && <ApprovalsCard />}
           {section.id === "account" && <MyAccountCard />}
-          {section.id === "accounts" && <AccountsCard />}
+          {section.id === "accounts" && <AccountsCard onOpenMyAccount={() => setActive("account")} />}
           {section.id === "advanced" && (
             <>
               <TracingCard />

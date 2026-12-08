@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { clearSession, getMode, login, redeemWebLoginLink, setAccountPassword, revokeAccountSessions, addAccount, PendingAccountError } from "../src/lib/api";
+import { clearSession, getMode, login, redeemWebLoginLink, setAccountPassword,
+  changeMyPassword, revokeAccountSessions, addAccount, PendingAccountError } from "../src/lib/api";
 import { LoginPage } from "../src/auth/LoginPage";
 import { SetupPage } from "../src/auth/SetupPage";
 
@@ -60,12 +61,12 @@ test("link redemption and credential routes call the server as specified", async
   const calls = fakeFetch(() => ({ state: "success" }));
   await redeemWebLoginLink("t".repeat(43));
   await setAccountPassword("third", "new-password-long");
-  await setAccountPassword("me", "new-password-long", "old-password-long");
+  await changeMyPassword("old-password-long", "new-password-long");
   await revokeAccountSessions("third");
   expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
     "POST /api/login/link",
     "POST /api/config/accounts/third/password",
-    "POST /api/config/accounts/me/password",
+    "POST /api/me/password",
     "POST /api/config/accounts/third/revoke-sessions",
   ]);
   expect(calls[0].headers["x-eggy-login"]).toBe("1");

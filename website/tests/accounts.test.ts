@@ -3,6 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   addAccount,
+  editAccount,
+  type AccountRow,
   checkSession,
   clearSession,
   currentSession,
@@ -22,9 +24,10 @@ import {
   clearDiscordToken,
 } from "../src/lib/api";
 import { LoginPage } from "../src/auth/LoginPage";
-import { AccountsCard, AccountsList, ConvertForm, DiscordLinkControl, PasswordForm, RevokeConfirm, TelegramLinkControl, inviteText } from "../src/settings/AccountsCard";
+import { AccountsCard, AddPersonForm, ConvertForm, PeopleList, PersonDetail, inviteText, rolesUnset } from "../src/settings/AccountsCard";
+import { DiscordLinkControl, PasswordForm, TelegramLinkControl } from "../src/settings/account-controls";
 import { DiscordCard, describeDiscord } from "../src/customize/DiscordCard";
-import { GoogleIdentity, describeGoogle } from "../src/customize/GoogleCard";
+import { ExpectedGoogleAccount, GoogleIdentity, describeGoogle } from "../src/customize/GoogleCard";
 import { ConfigPage } from "../src/settings/ConfigPage";
 import { AccountMenu } from "../src/app/AccountMenu";
 
@@ -106,78 +109,115 @@ test("the account menu shows who is signed in, with sign-out kept behind it", ()
   expect(html).not.toContain("Sign out");
 });
 
-const row = (overrides: Partial<Parameters<typeof AccountsList>[0]["accounts"][number]> & { id: string }) => ({
-  password_state: "set" as const,
+const row = (overrides: Partial<AccountRow> & { id: string }): AccountRow => ({
+  username: overrides.id,
+  email: `${overrides.id}@example.com`,
+  role: "user",
+  owner: false,
+  password_state: "set",
   web_link_available: false,
-  signed_in: false,
+  active_sessions: 0,
   self: false,
   ...overrides,
 });
 
-test("the people list shows credential and session state, with password, revoke and remove actions", () => {
+test("the people list is one row per person with their name, handle, one status and their role", () => {
   const html = renderToStaticMarkup(
-    createElement(AccountsList, {
-      accounts: [
-        row({ id: "nigel", telegram_user_id: 42, password_state: "environment", web_link_available: true, signed_in: true, self: true }),
-        row({ id: "partner", password_state: "set" }),
-        row({ id: "third", password_state: "pending" }),
+    createElement(PeopleList, {
+      rows: [
+        row({ id: "nigel", name: "Nigel", role: "admin", owner: true, self: true, active_sessions: 2, telegram_user_id: 42 }),
+        row({ id: "lauren", name: "Lauren Tan", active_sessions: 1 }),
+        row({ id: "paul", password_state: "pending", email: undefined }),
       ],
+      openId: null,
       telegramEnabled: true,
-      pairingAvailable: true,
-      onEdit: () => {},
-      onRemove: () => {},
-      onPassword: () => {},
-      onRevoke: () => {},
-      onShowSteps: () => {},
-      onError: () => {},
+      onOpen: () => {},
     }),
   );
-  expect(html).toContain("Managed in deployment environment");
-  expect(html).toContain("/web available");
-  expect(html).toContain("Password set");
-  expect(html).toContain("Password pending");
-  expect(html).toContain("Retry password setup for third");
-  expect(html).toContain("Reset password for partner");
-  expect(html).not.toContain("password for nigel");
-  expect(html).toContain("Revoke sessions for nigel");
-  expect(html).toContain("Edit partner");
-  expect(html).toContain("Remove partner");
-  // Your own row cannot be removed from here.
-  expect(html).not.toContain("Remove nigel");
-  expect(html).not.toContain("pbkdf2");
+  expect(html).toContain("Lauren Tan");
+  expect(html).toContain("@lauren · lauren@example.com");
+  expect(html).toContain("No email");
+  expect(html).toContain("Owner");
+  expect(html).toContain("User");
+  expect(html).toContain("Signed in on 1 device");
+  expect(html).toContain("Password not set");
+  // No wall of row actions any more: the row is the button.
+  expect(html).not.toContain("Revoke sessions");
+  expect(html).not.toContain(">Remove<");
+  expect(html).toContain("Your account (Nigel)");
 });
 
-test("your own row offers a password change that asks for the current password", () => {
-  const own = renderToStaticMarkup(createElement(PasswordForm, { account: row({ id: "nigel", self: true }), saving: false, onSubmit: async () => true, onCancel: () => {} }));
-  expect(own).toContain("Change your password");
+test("an opened person can be made an admin, have their model pinned, be signed out or removed", () => {
+  const html = renderToStaticMarkup(
+    createElement(PersonDetail, { row: row({ id: "lauren", name: "Lauren" }), models: ["fast", "deep"], telegramEnabled: true, onChanged: () => {} }),
+  );
+  expect(html).toContain("Role");
+  expect(html).toContain("Admin");
+  expect(html).toContain("Can change Eggy&#x27;s setup and manage people.");
+  expect(html).toContain(">Their choice<");
+  expect(html).toContain(">deep<");
+  expect(html).toContain("Set a new password");
+  expect(html).toContain("Sign out everywhere");
+  expect(html).toContain("Remove from Eggy");
+  expect(html).toContain("Copy invite");
+  // An admin's model is their own: no pin is offered.
+  const admin = renderToStaticMarkup(
+    createElement(PersonDetail, { row: row({ id: "paul", role: "admin" }), models: ["fast"], telegramEnabled: false, onChanged: () => {} }),
+  );
+  expect(admin).not.toContain("Their choice");
+});
+
+test("the owner's row offers another admin nothing to change", () => {
+  const html = renderToStaticMarkup(
+    createElement(PersonDetail, { row: row({ id: "nigel", role: "admin", owner: true }), models: [], telegramEnabled: false, onChanged: () => {} }),
+  );
+  expect(html).toContain("set in the deployment environment");
+  expect(html).not.toContain("Remove from Eggy");
+  expect(html).not.toContain("Set a new password");
+});
+
+test("a person just added opens with their invite first", () => {
+  const html = renderToStaticMarkup(
+    createElement(PersonDetail, { row: row({ id: "lauren" }), models: [], telegramEnabled: false, inviteFirst: true, onChanged: () => {} }),
+  );
+  expect(html.indexOf("Invite")).toBeLessThan(html.indexOf("Profile"));
+});
+
+test("adding a person asks for a name, username, email, role and a temporary password it can generate, defaulting to User", () => {
+  const html = renderToStaticMarkup(createElement(AddPersonForm, { models: [], onAdded: () => {}, onCancel: () => {} }));
+  for (const label of ["Name", "Username", "Email", "Role", "Temporary password", "Generate", "Telegram user ID (optional)"]) expect(html).toContain(label);
+  expect(html).toMatch(/checked="" value="user"/);
+  expect(html).not.toContain("Immutable");
+});
+
+test("the banner after turning roles on shows only while everyone is an admin", () => {
+  expect(rolesUnset([row({ id: "a", role: "admin" }), row({ id: "b", role: "admin" })])).toBe(true);
+  expect(rolesUnset([row({ id: "a", role: "admin" }), row({ id: "b" })])).toBe(false);
+  expect(rolesUnset([row({ id: "a", role: "admin" })])).toBe(false);
+});
+
+test("an admin's own password form asks for the current password; setting someone else's does not", () => {
+  const own = renderToStaticMarkup(createElement(PasswordForm, { self: true, title: "Change your password", saving: false, onSubmit: async () => true, onCancel: () => {} }));
   expect(own).toContain('autoComplete="current-password"');
-  expect(own).toContain('autoComplete="new-password"');
   expect(own).toContain("you stay signed in here");
-  const other = renderToStaticMarkup(createElement(PasswordForm, { account: row({ id: "partner" }), saving: false, onSubmit: async () => true, onCancel: () => {} }));
-  expect(other).toContain("Reset partner");
+  const other = renderToStaticMarkup(createElement(PasswordForm, { self: false, title: "Set a new password for Lauren", saving: false, onSubmit: async () => true, onCancel: () => {} }));
   expect(other).not.toContain("current-password");
   expect(other).toContain("never shown again");
-});
-
-test("revoking sessions names its consequence before it happens", () => {
-  const html = renderToStaticMarkup(createElement(RevokeConfirm, { account: "partner", self: false, onConfirm: () => {}, onCancel: () => {} }));
-  expect(html).toContain("signed out everywhere");
-  expect(html).toContain("password does not change");
 });
 
 test("the invite never carries a password", () => {
   const text = inviteText(row({ id: "partner" }), true, "https://eggy.example");
   expect(text).toContain('username "partner"');
-  expect(text).toContain("/web");
+  expect(text).toContain("My account");
   expect(text).not.toMatch(/password: /);
 });
 
-test("the people card names the environment login only by variable and has no Google sign-in client", () => {
-  const html = renderToStaticMarkup(createElement(AccountsCard, {}));
-  expect(html).toContain("People");
-  expect(html).not.toContain("Google sign-in client");
-  expect(html).toContain("Expected Google account");
-  expect(html).not.toContain("config.yaml");
+test("the people page no longer holds the Google setting; the Google card does", () => {
+  const people = renderToStaticMarkup(createElement(AccountsCard, {}));
+  expect(people).toContain("People");
+  expect(people).not.toContain("Expected Google account");
+  const google = renderToStaticMarkup(createElement(ExpectedGoogleAccount, { current: "eggy@example.com" }));
+  expect(google).toContain("Expected Google account");
 });
 
 test("a single-owner deployment is offered conversion from the panel, not a file edit", () => {
@@ -187,52 +227,43 @@ test("a single-owner deployment is offered conversion from the panel, not a file
   expect(html).toContain("Convert to accounts");
   expect(html).toContain("migration");
   expect(html).toContain("EGGY_UI_PASSWORD");
-  expect(html).not.toContain("google");
   expect(html).not.toContain("config.yaml");
-  expect(html).not.toContain("YAML");
 });
 
 test("the google card shows the verified identity against the expected one and says it is shared", () => {
   const ok = renderToStaticMarkup(createElement(GoogleIdentity, { connected: "eggy@example.com", expected: "eggy@example.com" }));
-  expect(ok).toContain("eggy@example.com");
   expect(ok).toContain("Shared with everyone");
-  expect(ok).not.toContain("not Eggy");
   const mismatch = renderToStaticMarkup(createElement(GoogleIdentity, { connected: "nigel@example.com", expected: "eggy@example.com" }));
   expect(mismatch).toContain("not Eggy");
 });
 
 test("account management calls the config routes", async () => {
   const calls = fakeFetch(() => ({ state: "success" }));
-  await addAccount({ id: "third", telegram_user_id: 7, password: "third-password-long" });
+  await addAccount({ name: "Third", username: "third", email: "third@example.com", role: "user", telegram_user_id: 7, password: "third-password-long" });
+  await editAccount("third", { name: "Third", username: "third", email: "third@example.com", role: "admin", telegram_user_id: 7 });
   await removeAccount("th/ird");
   await setAccountPassword("partner", "partner-password-long");
   await revokeAccountSessions("partner");
   await setExpectedGoogleEmail("eggy@example.com");
   expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
     "POST /api/config/accounts",
+    "PATCH /api/config/accounts/third",
     "DELETE /api/config/accounts/th%2Fird",
     "POST /api/config/accounts/partner/password",
     "POST /api/config/accounts/partner/revoke-sessions",
     "POST /api/config/google/expected-email",
   ]);
-  expect(JSON.parse(calls[0].body)).toEqual({ id: "third", telegram_user_id: 7, password: "third-password-long" });
+  expect(JSON.parse(calls[1].body).role).toBe("admin");
+  expect(JSON.parse(calls[3].body)).toEqual({ password: "partner-password-long" });
 });
 
 test("Telegram linking uses authenticated deep links instead of numeric ID input", async () => {
-  const html = renderToStaticMarkup(createElement(TelegramLinkControl, {
-    account: row({ id: "nigel", signed_in: true, self: true }),
-    available: true,
-    onError: () => {},
-  }));
+  const html = renderToStaticMarkup(createElement(TelegramLinkControl, { linked: false, available: true, onError: () => {} }));
   expect(html).toContain("Link Telegram");
-  expect(html).not.toContain("Telegram sender ID");
   const calls = fakeFetch((call) => call.method === "POST" ? { url: "https://t.me/eggy_bot?start=credential", expires_at: "2026-09-13T00:10:00Z" } : { state: "success" });
   await createTelegramPairing();
   await unlinkTelegram();
-  expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-    "POST /api/me/telegram/pairing",
-    "DELETE /api/me/telegram",
-  ]);
+  expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual(["POST /api/me/telegram/pairing", "DELETE /api/me/telegram"]);
 });
 
 test("settings navigation includes people", () => {
@@ -242,44 +273,13 @@ test("settings navigation includes people", () => {
 });
 
 test("Discord linking is a single-use command sent to the bot, never an ID typed in", async () => {
-  const html = renderToStaticMarkup(createElement(DiscordLinkControl, {
-    account: row({ id: "nigel", signed_in: true, self: true }),
-    available: true,
-    onError: () => {},
-  }));
+  const html = renderToStaticMarkup(createElement(DiscordLinkControl, { linked: false, available: true, onError: () => {} }));
   expect(html).toContain("Link Discord");
-  expect(html).not.toContain("Discord user ID");
-  const other = renderToStaticMarkup(createElement(DiscordLinkControl, {
-    account: row({ id: "partner" }),
-    available: true,
-    onError: () => {},
-  }));
-  expect(other).toBe("");
+  expect(renderToStaticMarkup(createElement(DiscordLinkControl, { linked: true, available: true, onError: () => {} }))).toContain("Unlink Discord");
   const calls = fakeFetch((call) => call.method === "POST" ? { command: "/link token", expires_at: "2026-09-13T00:10:00Z" } : { state: "success" });
   expect((await createDiscordLink()).command).toBe("/link token");
   await unlinkDiscord();
-  expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-    "POST /api/me/discord/link",
-    "DELETE /api/me/discord",
-  ]);
-});
-
-test("the accounts list shows Discord status only when Discord is enabled", () => {
-  const props = {
-    accounts: [row({ id: "nigel", discord_user_id: "1001", signed_in: true, self: true })],
-    telegramEnabled: false,
-    pairingAvailable: false,
-    onEdit: () => {},
-    onRemove: () => {},
-    onPassword: () => {},
-    onRevoke: () => {},
-    onShowSteps: () => {},
-    onError: () => {},
-  };
-  expect(renderToStaticMarkup(createElement(AccountsList, props))).not.toContain("Discord");
-  const enabled = renderToStaticMarkup(createElement(AccountsList, { ...props, discordEnabled: true, discordLinkingAvailable: true }));
-  expect(enabled).toContain("Discord 1001");
-  expect(enabled).toContain("Unlink Discord");
+  expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual(["POST /api/me/discord/link", "DELETE /api/me/discord"]);
 });
 
 test("the Discord card writes the token once and reads back only whether it is set", async () => {

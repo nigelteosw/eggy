@@ -71,7 +71,7 @@ export function DiscordCard() {
       <CardHeader
         title="Discord"
         className="mb-3"
-        description="Talk to Eggy in a private Discord DM. Add the bot here; each person links their own Discord from Settings → People."
+        description="Talk to Eggy in a private Discord DM. Add the bot here; each person links their own Discord from Settings → My account."
       />
 
       <Group>

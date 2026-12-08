@@ -1,81 +1,60 @@
-import { StatusLine } from "../components/ui/status-line";
 import { Select } from "../components/ui/select";
 import { SaveBar } from "../components/ui/save-bar";
 import { useCallback, useEffect, useState } from "react";
-import { AccountInput, AccountRow, AccountsView, PendingAccountError, addAccount, convertToAccounts, editAccount, getAccounts, removeAccount, revokeAccountSessions, setAccountPassword, setExpectedGoogleEmail, createTelegramPairing, unlinkTelegram, setTelegramEnabled, createDiscordLink, unlinkDiscord, type TelegramPairing, type DiscordLink, checkSession, expireSession } from "../lib/api";
+import {
+  AccountInput,
+  AccountRow,
+  AccountsView,
+  PendingAccountError,
+  RequestError,
+  addAccount,
+  convertToAccounts,
+  editAccount,
+  getAccounts,
+  getAgent,
+  removeAccount,
+  revokeAccountSessions,
+  setAccountPassword,
+  type PersonInput,
+  type Role,
+} from "../lib/api";
+import { displayName, generatePassword, rowStatus, suggestUsername } from "../lib/people";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { cn, errorMessage } from "../lib/utils";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { FIELD_COMPACT, FIELD_LABEL } from "../components/ui/form";
-import { buttonVariants } from "../components/ui/button";
+import { Button, buttonVariants } from "../components/ui/button";
+import { ChevronRightIcon } from "../components/ui/icons";
+import { CopyButton, PasswordForm, ghostButtonClass, panelClass, textActionClass } from "./account-controls";
 
-// The People card is the whole of who-may-use-Eggy, operated from here and
-// nowhere else: the list, each person's password and chat links, and the
-// address Eggy's own Google connection must belong to. Membership writes are
-// config mutations on the server; passwords go to the credential store and
-// never come back. Every trusted person can do everything here: there are
-// no roles.
+// The People page is an admin's view of everyone on this Eggy: who is here and
+// whether they're set up, adding someone and getting them in, fixing their
+// access, and deciding who else may run Eggy. Writes are config mutations on
+// the server; passwords go to the credential store and never come back. Your
+// own details are changed in My account, so your row goes there.
 
-const ghostButtonClass =
-  "min-h-10 whitespace-nowrap rounded-control px-4 text-small font-medium text-neutral-700 transition-colors hover:bg-neutral-200 disabled:pointer-events-none disabled:opacity-50";
 const destructiveButtonClass =
   "min-h-10 whitespace-nowrap rounded-control bg-tomato-soft px-4 text-small font-semibold text-tomato transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50";
-const textActionClass =
-  "min-h-8 whitespace-nowrap rounded-control px-2.5 text-small text-foreground transition-colors hover:bg-neutral-100 disabled:pointer-events-none disabled:opacity-50";
-const destructiveTextActionClass =
-  "min-h-8 whitespace-nowrap rounded-control px-2.5 text-small text-tomato transition-colors hover:bg-tomato-soft disabled:pointer-events-none disabled:opacity-50";
-const panelClass = "rounded-control bg-neutral-100 p-4";
 
-export function TelegramEnableControl({
-  enabled,
-  detail,
-  onChanged,
-  onError,
-}: {
-  enabled: boolean;
-  detail?: string;
-  onChanged: (message: string) => void;
-  onError: (message: string) => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  async function toggle() {
-    setBusy(true);
-    try {
-      await setTelegramEnabled(!enabled);
-      onChanged(enabled ? "Telegram disabled. Restart Eggy to apply." : "Telegram enabled. Restart Eggy to apply, then each person links their own Telegram from Settings → People.");
-    } catch (err) {
-      onError(errorMessage(err, "Could not change Telegram enablement"));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <StatusLine
-      tone={enabled ? "on" : "off"}
-      label={enabled ? "On" : "Off"}
-      detail={detail}
-      action={
-        <button type="button" disabled={busy} onClick={toggle} className={ghostButtonClass}>
-          {busy ? "Saving…" : enabled ? "Turn off" : "Turn on"}
-        </button>
-      }
-    />
-  );
-}
+const ROLES: { value: Role; label: string; hint: string }[] = [
+  { value: "user", label: "User", hint: "Uses Eggy. Can't change Eggy's setup or manage people." },
+  { value: "admin", label: "Admin", hint: "Can change Eggy's setup and manage people." },
+];
 
-// inviteText is what the person who added an account sends to the person it
-// belongs to. It names every step between "added" and "chatting on
-// Telegram", so nobody has to reconstruct the flow from the docs. The
-// password is deliberately not here: it is handed over some other way.
-export function inviteText(account: AccountRow, telegramEnabled: boolean, origin: string): string {
+const BANNER_KEY = "eggy.people.roles-banner-dismissed";
+
+// inviteText is what an admin sends the person they added. It names every
+// step between "added" and "chatting", so nobody reconstructs the flow from
+// the docs. The password is never in it: it goes over some other way.
+export function inviteText(row: Pick<AccountRow, "username">, telegramEnabled: boolean, origin: string): string {
   const lines = [
-    `You've been added to Eggy as "${account.id}".`,
-    `1. Open ${origin} and sign in with the username "${account.id}" and the password you were given.`,
+    `You've been added to Eggy as "${row.username}".`,
+    `1. Open ${origin} and sign in with the username "${row.username}" and the password you were given.`,
   ];
   if (telegramEnabled) {
-    lines.push('2. In Settings → People, click "Link Telegram", open the link, and tap Start in Telegram.');
+    lines.push('2. In Settings → My account, click "Link Telegram", open the link, and tap Start in Telegram.');
     lines.push("After that you can message Eggy on Telegram or in the web panel, and send /web there for a one-tap sign-in link.");
   } else {
     lines.push("After that you can message Eggy in the web panel.");
@@ -83,478 +62,446 @@ export function inviteText(account: AccountRow, telegramEnabled: boolean, origin
   return lines.join("\n");
 }
 
-function CopyButton({ text, label = "Copy invite" }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      window.prompt("Copy this invite", text);
-    }
-  }
-  return (
-    <button type="button" onClick={copy} className={textActionClass}>
-      {copied ? "Copied" : label}
-    </button>
-  );
+function origin(): string {
+  return typeof window === "undefined" ? "" : window.location.origin;
 }
 
-// OnboardingSteps is the per-person checklist: where they are between being
-// added and being reachable on Telegram, and what (and who) moves them to
-// the next step. The person themself is the only one who can sign in or
-// link Telegram, so for everyone else the panel can only say what to send
-// them.
-export function OnboardingSteps({ account, telegramEnabled, onDismiss }: { account: AccountRow; telegramEnabled: boolean; onDismiss?: () => void }) {
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const ready = account.password_state !== "pending";
-  const steps: { label: string; done: boolean; hint: string }[] = [
-    { label: "Added to Eggy", done: true, hint: "" },
-    {
-      label: account.password_state === "environment" ? "Signs in with the deployment's credentials" : "Has a password",
-      done: ready,
-      hint: ready ? "" : "Their password was not stored. Set it from their row.",
-    },
-    {
-      label: "Signs in",
-      done: account.signed_in,
-      hint: account.signed_in ? "" : ready ? `Send them ${origin} and their password.` : "",
-    },
-  ];
-  if (telegramEnabled) {
-    steps.push({
-      label: "Links their Telegram",
-      done: !!account.telegram_user_id,
-      hint: account.telegram_user_id ? "" : account.self ? "Click Link Telegram in your row above." : "Once signed in, they click Link Telegram in their row and tap Start in Telegram.",
-    });
-  }
-  const complete = steps.every((step) => step.done);
-  return (
-    <div className={cn(panelClass, "flex flex-col gap-3")} role="status" aria-label={`Getting ${account.id} started`}>
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-small font-medium">{complete ? `${account.id} is all set` : `Getting ${account.id} started`}</p>
-        {onDismiss && (
-          <button type="button" onClick={onDismiss} className={textActionClass}>
-            Dismiss
-          </button>
-        )}
-      </div>
-      <ol className="flex flex-col gap-2 text-small">
-        {steps.map((step, index) => (
-          <li key={index} className="flex gap-3">
-            <span
-              aria-hidden
-              className={cn(
-                "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-caption",
-                step.done ? "bg-primary text-primary-foreground" : "text-neutral-700 shadow-[inset_0_0_0_1px_var(--hairline-strong)]",
-              )}
-            >
-              {step.done ? "✓" : index + 1}
-            </span>
-            <div className="min-w-0">
-              <p className={step.done ? "text-neutral-700 line-through" : ""}>{step.label}</p>
-              {step.hint && <p className="text-caption text-neutral-700">{step.hint}</p>}
-            </div>
-          </li>
-        ))}
-      </ol>
-      {!complete && !account.self && <CopyButton text={inviteText(account, telegramEnabled, origin)} />}
-    </div>
-  );
-}
-
-// TelegramLinkControl is the person's own Telegram, inline in their row.
-// Only the signed-in person can pair or unpair, so the control renders for
-// the self row and nowhere else.
-export function TelegramLinkControl({ account, available, onError }: { account: AccountRow; available: boolean; onError: (message: string) => void }) {
-  const [pairing, setPairing] = useState<TelegramPairing | null>(null);
-  const [busy, setBusy] = useState(false);
-  if (!account.self) return null;
-  async function link() {
-    setBusy(true);
-    try { setPairing(await createTelegramPairing()); }
-    catch (err) { onError(errorMessage(err, "Could not start Telegram pairing")); }
-    finally { setBusy(false); }
-  }
-  async function unlink() {
-    setBusy(true);
-    try { await unlinkTelegram(); setPairing(null); window.location.reload(); }
-    catch (err) { onError(errorMessage(err, "Could not unlink Telegram")); }
-    finally { setBusy(false); }
-  }
-  if (account.telegram_user_id) {
-    return (
-      <button type="button" disabled={busy} onClick={unlink} className={textActionClass}>
-        Unlink Telegram
-      </button>
-    );
-  }
-  if (pairing) {
-    return (
-      <div className="flex w-full flex-col gap-2 rounded-card bg-accent-100 p-3 text-small text-accent-900">
-        <p className="font-medium">Finish in Telegram</p>
-        <ol className="list-decimal pl-5">
-          <li>Open the link below on the device where you use Telegram.</li>
-          <li>Tap <strong>Start</strong> in the chat that opens.</li>
-          <li>Come back here — your row updates when it&apos;s done.</li>
-        </ol>
-        <div className="flex flex-wrap items-center gap-2">
-          <a href={pairing.url} target="_blank" rel="noreferrer" className={cn(buttonVariants(), "inline-flex items-center")}>
-            Open Telegram
-          </a>
-          <CopyButton text={pairing.url} label="Copy link" />
-          <button type="button" onClick={() => window.location.reload()} className={textActionClass}>
-            I&apos;ve done this
-          </button>
-        </div>
-        <p className="text-caption">
-          Single-use, expires at {new Date(pairing.expires_at).toLocaleTimeString()}. Don&apos;t forward it: whoever opens it first claims your account&apos;s Telegram.
-        </p>
-      </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      disabled={!available || busy}
-      onClick={link}
-      title={available ? undefined : "Pairing is unavailable until Eggy can discover the bot username. Check Telegram credentials and restart."}
-      className={textActionClass}
-    >
-      {busy ? "Creating link…" : "Link Telegram"}
-    </button>
-  );
-}
-
-// DiscordLinkControl is the person's own Discord, inline in their row. There
-// is no deep link into a DM, so the person copies a single-use command and
-// sends it to the bot; the token is the whole proof.
-export function DiscordLinkControl({ account, available, onError }: { account: AccountRow; available: boolean; onError: (message: string) => void }) {
-  const [link, setLink] = useState<DiscordLink | null>(null);
-  const [busy, setBusy] = useState(false);
-  if (!account.self) return null;
-  async function start() {
-    setBusy(true);
-    try { setLink(await createDiscordLink()); }
-    catch (err) { onError(errorMessage(err, "Could not start Discord linking")); }
-    finally { setBusy(false); }
-  }
-  async function unlink() {
-    setBusy(true);
-    try { await unlinkDiscord(); setLink(null); window.location.reload(); }
-    catch (err) { onError(errorMessage(err, "Could not unlink Discord")); }
-    finally { setBusy(false); }
-  }
-  if (account.discord_user_id) {
-    return (
-      <button type="button" disabled={busy} onClick={unlink} className={textActionClass}>
-        Unlink Discord
-      </button>
-    );
-  }
-  if (link) {
-    return (
-      <div className="flex w-full flex-col gap-2 rounded-card bg-accent-100 p-3 text-small text-accent-900">
-        <p className="font-medium">Finish in Discord</p>
-        <ol className="list-decimal pl-5">
-          <li>Open a direct message with the Eggy bot.</li>
-          <li>Send it the command below, exactly as shown.</li>
-          <li>Come back here — your row updates when it&apos;s done.</li>
-        </ol>
-        <code className="break-all rounded-control bg-background px-2 py-1 text-caption">{link.command}</code>
-        <div className="flex flex-wrap items-center gap-2">
-          <CopyButton text={link.command} label="Copy command" />
-          {link.dm_url && (
-            <a href={link.dm_url} target="_blank" rel="noreferrer" className={cn(buttonVariants(), "inline-flex items-center")}>
-              Open Discord
-            </a>
-          )}
-          <button type="button" onClick={() => window.location.reload()} className={textActionClass}>
-            I&apos;ve done this
-          </button>
-        </div>
-        <p className="text-caption">
-          Single-use, expires at {new Date(link.expires_at).toLocaleTimeString()}. Don&apos;t share it: whoever sends it first claims your account&apos;s Discord.
-        </p>
-      </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      disabled={!available || busy}
-      onClick={start}
-      title={available ? undefined : "Linking is unavailable until Discord is enabled and Eggy restarted."}
-      className={textActionClass}
-    >
-      {busy ? "Creating token…" : "Link Discord"}
-    </button>
-  );
-}
-
-function Avatar({ id, self }: { id: string; self: boolean }) {
+function Avatar({ row }: { row: AccountRow }) {
   return (
     <span
       aria-hidden
       className={cn(
         "flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-small font-semibold",
-        self ? "bg-accent-100 text-accent-900" : "bg-neutral-100 text-neutral-700",
+        row.self ? "bg-accent-100 text-accent-900" : "bg-neutral-200 text-neutral-700",
       )}
     >
-      {(id[0] ?? "?").toUpperCase()}
+      {(displayName(row)[0] ?? "?").toUpperCase()}
     </span>
   );
 }
 
-// passwordLabel is the one-line credential state a row shows.
-export function passwordLabel(account: AccountRow): string {
-  switch (account.password_state) {
-    case "environment":
-      return "Managed in deployment environment";
-    case "set":
-      return "Password set";
-    default:
-      return "Password pending";
-  }
+function roleTag(row: AccountRow): string {
+  if (row.owner) return "Owner";
+  return row.role === "admin" ? "Admin" : "User";
 }
 
-export function AccountsList({
-  accounts,
+// PeopleList is one row per person; the row is the button. Opening your own
+// row goes to My account, so there is one way to edit yourself.
+export function PeopleList({
+  rows,
+  openId,
   telegramEnabled,
-  pairingAvailable,
-  discordEnabled = false,
-  discordLinkingAvailable = false,
-  onEdit,
-  onRemove,
-  onPassword,
-  onRevoke,
-  onShowSteps,
-  onError,
+  onOpen,
+  onOpenSelf,
 }: {
-  accounts: AccountRow[];
+  rows: AccountRow[];
+  openId: string | null;
   telegramEnabled: boolean;
-  pairingAvailable: boolean;
-  discordEnabled?: boolean;
-  discordLinkingAvailable?: boolean;
-  onEdit: (account: AccountRow) => void;
-  onRemove: (account: AccountRow) => void;
-  onPassword: (account: AccountRow) => void;
-  onRevoke: (account: AccountRow) => void;
-  onShowSteps: (account: AccountRow) => void;
-  onError: (message: string) => void;
+  onOpen: (row: AccountRow) => void;
+  onOpenSelf?: () => void;
 }) {
-  if (accounts.length === 0) {
-    return <p className="text-small text-neutral-700">No accounts yet. Add the first one below.</p>;
-  }
   return (
-    <ul className="flex flex-col">
-      {accounts.map((account) => {
-        const status = [passwordLabel(account), account.signed_in ? "Signed in" : "Not signed in"];
-        if (telegramEnabled) status.push(account.telegram_user_id ? `Telegram ${account.telegram_user_id}` : "Telegram not linked");
-        if (telegramEnabled && account.web_link_available) status.push("/web available");
-        if (discordEnabled) status.push(account.discord_user_id ? `Discord ${account.discord_user_id}` : "Discord not linked");
-        const pending = account.password_state === "pending" || !account.signed_in || (telegramEnabled && !account.telegram_user_id);
-        const passwordAction =
-          account.password_state === "environment" ? null : account.password_state === "pending" ? "Retry password setup" : account.self ? "Change password" : "Reset password";
-        return (
-          <li key={account.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-1 py-3.5 shadow-[inset_0_1px_0_var(--hairline)]">
-            <Avatar id={account.id} self={account.self} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-small font-medium">
-                {account.id}
-                {account.self && <span className="ml-1 text-neutral-700">(you)</span>}
-              </p>
-              <p className="mt-0.5 text-caption tabular-nums text-neutral-700">{status.join(" · ")}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1">
-              {pending && !account.self && (
-                <button type="button" onClick={() => onShowSteps(account)} aria-label={`Getting started for ${account.id}`} className={textActionClass}>
-                  Getting started
-                </button>
-              )}
-              {telegramEnabled && <TelegramLinkControl account={account} available={pairingAvailable} onError={onError} />}
-              {discordEnabled && <DiscordLinkControl account={account} available={discordLinkingAvailable} onError={onError} />}
-              <button type="button" onClick={() => onEdit(account)} aria-label={`Edit ${account.id}`} className={textActionClass}>
-                Edit
-              </button>
-              {passwordAction && (
-                <button type="button" onClick={() => onPassword(account)} aria-label={`${passwordAction} for ${account.id}`} className={textActionClass}>
-                  {passwordAction}
-                </button>
-              )}
-              <button type="button" onClick={() => onRevoke(account)} aria-label={`Revoke sessions for ${account.id}`} className={textActionClass}>
-                Revoke sessions
-              </button>
-              {!account.self && (
-                <button type="button" onClick={() => onRemove(account)} aria-label={`Remove ${account.id}`} className={destructiveTextActionClass}>
-                  Remove
-                </button>
-              )}
-            </div>
-          </li>
-        );
-      })}
+    <ul className="flex flex-col overflow-hidden rounded-control bg-neutral-100" aria-label="People">
+      {rows.map((row) => (
+        <li key={row.id} className="shadow-[inset_0_1px_0_var(--hairline)] first:shadow-none">
+          <button
+            type="button"
+            onClick={() => (row.self ? onOpenSelf?.() : onOpen(row))}
+            aria-expanded={row.self ? undefined : openId === row.id}
+            aria-label={row.self ? `Your account (${displayName(row)})` : `Open ${displayName(row)}`}
+            className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-neutral-200/60"
+          >
+            <Avatar row={row} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-small font-medium">
+                {displayName(row)}
+                {row.self && <span className="ml-1 font-normal text-neutral-700">(you)</span>}
+              </span>
+              <span className="block truncate text-caption text-neutral-700">
+                @{row.username} · {row.email || "No email"}
+              </span>
+            </span>
+            <span className="hidden text-caption text-neutral-700 sm:block">{rowStatus(row)}</span>
+            {telegramEnabled && row.telegram_user_id ? (
+              <span className="text-caption text-neutral-700" title="Telegram linked">TG</span>
+            ) : null}
+            <span className="rounded-full bg-neutral-200/80 px-2 py-0.5 text-caption text-neutral-700">{roleTag(row)}</span>
+            <ChevronRightIcon aria-hidden className={cn("h-4 w-4 shrink-0 text-neutral-700 transition-transform", openId === row.id && "rotate-90")} />
+          </button>
+        </li>
+      ))}
     </ul>
   );
 }
 
-// PasswordForm sets or changes one person's password. Your own change asks
-// for the current password and ends every session you have, this one
-// included; another person's reset needs no current password and ends
-// theirs. Fields are cleared on submit either way: a password never lingers
-// in a form after it has been sent, and never appears in an invite.
-export function PasswordForm({ account, saving, onSubmit, onCancel }: { account: AccountRow; saving: boolean; onSubmit: (password: string, current?: string) => Promise<boolean>; onCancel: () => void }) {
-  const [password, setPassword] = useState("");
-  const [current, setCurrent] = useState("");
-  const title = account.password_state === "pending" ? `Set a password for ${account.id}` : account.self ? "Change your password" : `Reset ${account.id}'s password`;
-  return (
-    <form
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const next = password;
-        const previous = current;
-        setPassword("");
-        setCurrent("");
-        await onSubmit(next, account.self ? previous : undefined);
-      }}
-      className={cn(panelClass, "flex flex-col gap-3")}
-      aria-label={title}
-    >
-      <p className="text-small font-medium">{title}</p>
-      {account.self ? (
-        <p className="text-caption text-neutral-700">Your other devices are signed out; you stay signed in here.</p>
-      ) : (
-        <p className="text-caption text-neutral-700">They are signed out everywhere and any unused Telegram sign-in link stops working. Hand the new password over yourself; it is never shown again.</p>
-      )}
-      {account.self && (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="current-password" className={FIELD_LABEL}>Current password</Label>
-          <Input id="current-password" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required className={FIELD_COMPACT} />
-        </div>
-      )}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="new-password" className={FIELD_LABEL}>New password (at least 12 characters)</Label>
-        <Input id="new-password" type="password" autoComplete="new-password" minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} required className={FIELD_COMPACT} />
-      </div>
-      <div className="flex gap-2">
-        <button type="submit" disabled={saving} className={buttonVariants()}>
-          {saving ? "Saving..." : account.self ? "Change password" : "Set password"}
-        </button>
-        <button type="button" onClick={onCancel} className={ghostButtonClass}>
-          Cancel
-        </button>
-      </div>
-      <SaveBar label="Save" />
-    </form>
-  );
+// fieldError reads which field a refusal names, so a form can say it in place.
+function fieldError(err: unknown): string | null {
+  return err instanceof RequestError && typeof err.body.field === "string" ? err.body.field : null;
 }
 
-// RevokeConfirm says what revocation does before it does it: every session
-// and unused sign-in link of the account ends; the password stays. It is
-// the one credential control the environment-managed account has here.
-export function RevokeConfirm({ account, self, onConfirm, onCancel }: { account: string; self: boolean; onConfirm: () => void; onCancel: () => void }) {
-  return (
-    <div className="flex flex-col gap-3 rounded-card bg-tomato-soft p-3.5" role="alertdialog" aria-label={`Revoke sessions for ${account}`}>
-      <p className="text-small text-tomato">
-        Revoke every session of <strong>{account}</strong>? {self ? "You" : "They"} will be signed out everywhere and any unused
-        Telegram sign-in link stops working. The password does not change.
-      </p>
-      <div className="flex gap-2">
-        <button type="button" onClick={onConfirm} className={destructiveButtonClass}>
-          Revoke sessions
-        </button>
-        <button type="button" onClick={onCancel} className={ghostButtonClass}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function RemoveConfirm({ account, onConfirm, onCancel }: { account: string; onConfirm: () => void; onCancel: () => void }) {
-  return (
-    <div className="flex flex-col gap-3 rounded-card bg-tomato-soft p-3.5" role="alertdialog" aria-label={`Remove ${account}`}>
-      <p className="text-small text-tomato">
-        Remove <strong>{account}</strong>? They are signed out immediately and can no longer sign in. Their private
-        conversations and memory stay in the database, and this username is never reissued.
-      </p>
-      <div className="flex gap-2">
-        <button type="button" onClick={onConfirm} className={destructiveButtonClass}>
-          Remove
-        </button>
-        <button type="button" onClick={onCancel} className={ghostButtonClass}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function AccountForm({
-  initial,
-  onSubmit,
-  onCancel,
-  saving,
+// ProfileFields is the profile an admin sets, for someone new or someone
+// already here. The pinned model is offered for users only: an admin's model is
+// their own.
+function ProfileFields({
+  value,
+  onChange,
+  models,
+  errorField,
+  error,
+  idPrefix,
+  usernameEdited,
 }: {
-  initial?: AccountRow;
-  onSubmit: (input: AccountInput & { password: string }) => void;
-  onCancel?: () => void;
-  saving: boolean;
+  value: PersonInput;
+  onChange: (next: PersonInput) => void;
+  models: string[];
+  errorField: string | null;
+  error: string | null;
+  idPrefix: string;
+  usernameEdited?: (edited: boolean) => void;
 }) {
-  const [id, setId] = useState(initial?.id ?? "");
-  const [name, setName] = useState(initial?.name ?? "");
-  const [password, setPassword] = useState("");
-  const [telegram, setTelegram] = useState(initial?.telegram_user_id ? String(initial.telegram_user_id) : "");
+  const set = (patch: Partial<PersonInput>) => onChange({ ...value, ...patch });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        const next = password;
-        setPassword("");
-        onSubmit({ id, name: name.trim(), password: next, telegram_user_id: telegram.trim() === "" ? 0 : Number(telegram) });
-      }}
-      className="flex flex-col gap-3"
-    >
-      <div className={"grid gap-3 " + (initial ? "" : "sm:grid-cols-2")}>
-        {!initial && (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="account-id" className={FIELD_LABEL}>Username</Label>
-            <Input id="account-id" value={id} onChange={(e) => setId(e.target.value)} placeholder="short name, e.g. nigel" autoCapitalize="none" required className={FIELD_COMPACT} />
-            <p className="text-caption text-neutral-700">Immutable: it cannot be renamed later, and a removed username is never reissued.</p>
-          </div>
-        )}
-        {initial && (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="account-name" className={FIELD_LABEL}>Name (optional)</Label>
-            <Input id="account-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={initial.id} maxLength={60} className={FIELD_COMPACT} />
-            <p className="text-caption text-neutral-700">How the panel names this person. Leave blank to show their username.</p>
-          </div>
-        )}
-        {!initial && (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="account-password" className={FIELD_LABEL}>Password (at least 12 characters)</Label>
-            <Input id="account-password" type="password" autoComplete="new-password" minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} required className={FIELD_COMPACT} />
-          </div>
-        )}
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${idPrefix}-name`} className={FIELD_LABEL}>Name</Label>
+        <Input id={`${idPrefix}-name`} value={value.name} onChange={(e) => set({ name: e.target.value })} maxLength={60} required className={FIELD_COMPACT} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${idPrefix}-username`} className={FIELD_LABEL}>Username</Label>
+        <Input
+          id={`${idPrefix}-username`}
+          value={value.username}
+          onChange={(e) => {
+            usernameEdited?.(true);
+            set({ username: e.target.value });
+          }}
+          autoCapitalize="none"
+          required
+          className={FIELD_COMPACT}
+        />
+        {errorField === "username" && error && <p className="text-caption text-tomato">{error}</p>}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${idPrefix}-email`} className={FIELD_LABEL}>Email</Label>
+        <Input id={`${idPrefix}-email`} type="email" value={value.email} onChange={(e) => set({ email: e.target.value })} required className={FIELD_COMPACT} />
+        {errorField === "email" && error && <p className="text-caption text-tomato">{error}</p>}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${idPrefix}-telegram`} className={FIELD_LABEL}>Telegram user ID (optional)</Label>
+        <Input
+          id={`${idPrefix}-telegram`}
+          inputMode="numeric"
+          value={value.telegram_user_id ? String(value.telegram_user_id) : ""}
+          onChange={(e) => set({ telegram_user_id: e.target.value.trim() === "" ? 0 : Number(e.target.value) })}
+          placeholder="numeric, never a username"
+          className={FIELD_COMPACT}
+        />
+        <p className="text-caption text-neutral-700">Or they can link Telegram themselves after signing in.</p>
+      </div>
+      <fieldset className="flex flex-col gap-1.5 sm:col-span-2">
+        <legend className={cn(FIELD_LABEL, "pb-1.5")}>Role</legend>
+        {ROLES.map((role) => (
+          <label key={role.value} className="flex min-h-10 items-start gap-2 text-small">
+            <input
+              type="radio"
+              name={`${idPrefix}-role`}
+              value={role.value}
+              checked={value.role === role.value}
+              onChange={() => set({ role: role.value, ...(role.value === "admin" ? { model: "" } : {}) })}
+              className="mt-1 h-4 w-4 accent-primary"
+            />
+            <span>
+              <span className="font-medium">{role.label}</span>
+              <span className="block text-caption text-neutral-700">{role.hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {value.role === "user" && models.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="account-telegram" className={FIELD_LABEL}>Telegram user ID (optional)</Label>
-          <Input id="account-telegram" inputMode="numeric" value={telegram} onChange={(e) => setTelegram(e.target.value)} placeholder="numeric, never a username" className={FIELD_COMPACT} />
+          <Label htmlFor={`${idPrefix}-model`} className={FIELD_LABEL}>Model</Label>
+          <Select id={`${idPrefix}-model`} value={value.model ?? ""} onChange={(e) => set({ model: e.target.value })}>
+            <option value="">Their choice</option>
+            {models.map((alias) => (
+              <option key={alias} value={alias}>{alias}</option>
+            ))}
+          </Select>
         </div>
+      )}
+    </div>
+  );
+}
+
+function inputFrom(row: AccountRow): PersonInput {
+  return {
+    name: row.name ?? "",
+    username: row.username,
+    email: row.email ?? "",
+    role: row.role,
+    telegram_user_id: row.telegram_user_id ?? 0,
+    model: row.model ?? "",
+  };
+}
+
+// PersonDetail is one person, opened under their row: profile, signing in,
+// the invite, and removal, in the order an admin reaches for them.
+export function PersonDetail({
+  row,
+  models,
+  telegramEnabled,
+  inviteFirst,
+  onChanged,
+}: {
+  row: AccountRow;
+  models: string[];
+  telegramEnabled: boolean;
+  inviteFirst?: boolean;
+  onChanged: (notice: string | null, closed?: boolean) => void;
+}) {
+  const [value, setValue] = useState<PersonInput>(() => inputFrom(row));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<string | null>(null);
+  const [settingPassword, setSettingPassword] = useState(false);
+  const [confirming, setConfirming] = useState<"signout" | "remove" | null>(null);
+  const name = displayName(row);
+
+  async function act(action: () => Promise<{ title?: string; detail?: string }>, closed = false): Promise<boolean> {
+    setSaving(true);
+    setError(null);
+    setErrorField(null);
+    try {
+      const result = await action();
+      onChanged([result.title, result.detail].filter(Boolean).join(" ") || null, closed);
+      return true;
+    } catch (err) {
+      setError(errorMessage(err, "Request failed"));
+      setErrorField(fieldError(err));
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (row.owner) {
+    return (
+      <div className={cn(panelClass, "flex flex-col gap-3")} aria-label={name}>
+        <p className="text-small">The owner&apos;s sign-in is set in the deployment environment.</p>
+      </div>
+    );
+  }
+
+  const invite = (
+    <section className="flex flex-col gap-2" aria-label="Invite">
+      <p className="text-small font-medium">Invite</p>
+      <pre className="whitespace-pre-wrap rounded-control bg-background p-3 text-caption">{inviteText(row, telegramEnabled, origin())}</pre>
+      <p className="text-caption text-neutral-700">Send their password separately; it is never in the invite.</p>
+      <div>
+        <CopyButton text={inviteText(row, telegramEnabled, origin())} />
+      </div>
+    </section>
+  );
+
+  const roleChanged = value.role !== row.role;
+  return (
+    <div className={cn(panelClass, "flex flex-col gap-6")} aria-label={name}>
+      {inviteFirst && invite}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const patch: PersonInput = { ...value };
+          if ((value.model ?? "") === (row.model ?? "")) delete patch.model;
+          act(() => editAccount(row.id, patch));
+        }}
+        className="flex flex-col gap-3"
+        aria-label={`${name}'s profile`}
+      >
+        <p className="text-small font-medium">Profile</p>
+        {error && errorField === null && <ErrorBanner>{error}</ErrorBanner>}
+        <ProfileFields value={value} onChange={setValue} models={models} errorField={errorField} error={error} idPrefix={`person-${row.id}`} />
+        {roleChanged && <p className="text-caption text-neutral-700">They&apos;ll be signed out and sign in again with the new role.</p>}
+        <div>
+          <button type="submit" disabled={saving} className={buttonVariants()}>
+            {saving ? "Saving..." : "Save"}
+          </button>
+        </div>
+      </form>
+
+      <section className="flex flex-col gap-2" aria-label="Signing in">
+        <p className="text-small font-medium">Signing in</p>
+        {settingPassword ? (
+          <PasswordForm
+            self={false}
+            title={row.password_state === "pending" ? `Set a password for ${name}` : `Set a new password for ${name}`}
+            saving={saving}
+            onCancel={() => setSettingPassword(false)}
+            onSubmit={async (password) => {
+              const ok = await act(() => setAccountPassword(row.id, password));
+              if (ok) setSettingPassword(false);
+              return ok;
+            }}
+          />
+        ) : confirming === "signout" ? (
+          <Confirm
+            label={`Sign ${name} out everywhere`}
+            message={<>Sign <strong>{name}</strong> out everywhere? Any unused Telegram sign-in link stops working too. Their password does not change.</>}
+            action="Sign out everywhere"
+            onConfirm={async () => {
+              if (await act(() => revokeAccountSessions(row.id))) setConfirming(null);
+            }}
+            onCancel={() => setConfirming(null)}
+          />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setSettingPassword(true)} className={buttonVariants({ variant: "outline" })}>
+              {row.password_state === "pending" ? "Set a password" : "Set a new password"}
+            </button>
+            <button type="button" onClick={() => setConfirming("signout")} className={buttonVariants({ variant: "outline" })}>
+              Sign out everywhere
+            </button>
+          </div>
+        )}
+        <p className="text-caption text-neutral-700">Set a new password when they forgot theirs. Sign out everywhere for a lost or shared device.</p>
+      </section>
+
+      {!inviteFirst && invite}
+
+      <section className="flex flex-col gap-2 pt-4 shadow-[inset_0_1px_0_var(--hairline)]" aria-label="Remove">
+        {confirming === "remove" ? (
+          <Confirm
+            label={`Remove ${name}`}
+            message={
+              <>
+                {name} can no longer sign in. Their conversations and memory are kept but nobody can see them, and their username
+                can&apos;t be given to anyone else.
+              </>
+            }
+            action="Remove from Eggy"
+            onConfirm={async () => {
+              if (await act(() => removeAccount(row.id), true)) setConfirming(null);
+            }}
+            onCancel={() => setConfirming(null)}
+          />
+        ) : (
+          <div>
+            <button type="button" onClick={() => setConfirming("remove")} className={destructiveButtonClass}>
+              Remove from Eggy
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Confirm({ label, message, action, onConfirm, onCancel }: { label: string; message: React.ReactNode; action: string; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-card bg-tomato-soft p-3.5" role="alertdialog" aria-label={label}>
+      <p className="text-small text-tomato">{message}</p>
+      <div className="flex gap-2">
+        <button type="button" onClick={onConfirm} className={destructiveButtonClass}>
+          {action}
+        </button>
+        <button type="button" onClick={onCancel} className={ghostButtonClass}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const EMPTY: PersonInput = { name: "", username: "", email: "", role: "user", telegram_user_id: 0, model: "" };
+
+// AddPersonForm opens at the top of the list. The username follows the name
+// until someone types one, and the temporary password can be generated and
+// copied, because pasting it into a message is the usual next step.
+export function AddPersonForm({
+  models,
+  onAdded,
+  onCancel,
+}: {
+  models: string[];
+  onAdded: (username: string, notice: string | null, error?: string) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState<PersonInput>(EMPTY);
+  const [edited, setEdited] = useState(false);
+  const [password, setPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<string | null>(null);
+
+  function change(next: PersonInput) {
+    setValue(!edited && next.name !== value.name ? { ...next, username: suggestUsername(next.name) } : next);
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    setErrorField(null);
+    const input: PersonInput & { password: string } = { ...value, password };
+    if (!input.model) delete input.model;
+    try {
+      const result = await addAccount(input);
+      onAdded(value.username.trim().toLowerCase(), [result.title, result.detail].filter(Boolean).join(" ") || null);
+    } catch (err) {
+      if (err instanceof PendingAccountError) {
+        // Membership exists, the password does not: they are listed as
+        // "Password not set", and setting it is the retry.
+        onAdded(value.username.trim().toLowerCase(), null, err.message);
+      } else {
+        setError(errorMessage(err, "Could not add them"));
+        setErrorField(fieldError(err));
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className={cn(panelClass, "flex flex-col gap-4")} aria-label="Add a person">
+      <p className="text-small font-medium">Add a person</p>
+      {error && errorField === null && <ErrorBanner>{error}</ErrorBanner>}
+      <ProfileFields value={value} onChange={change} models={models} errorField={errorField} error={error} idPrefix="add" usernameEdited={setEdited} />
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="add-password" className={FIELD_LABEL}>Temporary password (at least 12 characters)</Label>
+        <div className="flex flex-wrap gap-2">
+          <Input
+            id="add-password"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            minLength={12}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            className={cn(FIELD_COMPACT, "min-w-0 flex-1 font-mono")}
+          />
+          <button type="button" onClick={() => setPassword(generatePassword())} className={textActionClass}>
+            Generate
+          </button>
+          {password && <CopyButton text={password} label="Copy" />}
+        </div>
+        <p className="text-caption text-neutral-700">They can change it in My account after signing in.</p>
       </div>
       <div className="flex gap-2">
         <button type="submit" disabled={saving} className={buttonVariants()}>
-          {saving ? "Saving..." : initial ? "Save account" : "Add account"}
+          {saving ? "Adding..." : "Add person"}
         </button>
-        {onCancel && (
-          <button type="button" onClick={onCancel} className={ghostButtonClass}>
-            Cancel
-          </button>
-        )}
+        <button type="button" onClick={onCancel} className={ghostButtonClass}>
+          Cancel
+        </button>
       </div>
-      <SaveBar label="Save" />
+      <SaveBar label="Add person" />
     </form>
   );
+}
+
+// rolesUnset is a deployment that has just turned roles on: everyone is an
+// admin because nobody was anything before.
+export function rolesUnset(rows: AccountRow[]): boolean {
+  return rows.length > 1 && rows.every((row) => row.role === "admin");
 }
 
 // ConvertForm is how a single-owner deployment becomes an accounts deployment
@@ -669,88 +616,49 @@ export function ConvertForm({
   );
 }
 
-export function AccountsCard() {
+export function AccountsCard({ onOpenMyAccount }: { onOpenMyAccount?: () => void }) {
   const [view, setView] = useState<AccountsView | null>(null);
+  const [models, setModels] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [editing, setEditing] = useState<AccountRow | null>(null);
-  const [removing, setRemoving] = useState<AccountRow | null>(null);
-  const [changingPassword, setChangingPassword] = useState<AccountRow | null>(null);
-  const [revoking, setRevoking] = useState<AccountRow | null>(null);
-  // steps is whose onboarding checklist is open: set when an account is
-  // added, or when someone clicks "Getting started" on a row. It is keyed by
-  // id so a reload keeps showing the same person's current progress.
-  const [steps, setSteps] = useState<string | null>(null);
-  const [expected, setExpected] = useState("");
-  const [seeded, setSeeded] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  // invite is who was just added: their detail opens with the invite first.
+  const [invite, setInvite] = useState<string | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(() => typeof localStorage !== "undefined" && localStorage.getItem(BANNER_KEY) === "1");
 
   const load = useCallback(() => {
     getAccounts()
-      .then((loaded) => {
-        setView(loaded);
-        if (!seeded) {
-          setExpected(loaded.expected_email);
-          setSeeded(true);
-        }
-      })
-      .catch((err) => {
-        setError(errorMessage(err, "Failed to load accounts"));
-      });
-  }, [seeded]);
+      .then(setView)
+      .catch((err) => setError(errorMessage(err, "Could not load people")));
+  }, []);
 
   useEffect(() => {
     load();
+    getAgent()
+      .then((agent) => setModels(agent.models))
+      .catch(() => setModels([]));
   }, [load]);
 
-  async function run(action: () => Promise<{ title?: string; detail?: string }>) {
-    setSaving(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await action();
-      setNotice([result.title, result.detail].filter(Boolean).join(" "));
-      load();
-      return true;
-    } catch (err) {
-      setError(errorMessage(err, "Request failed"));
-      return false;
-    } finally {
-      setSaving(false);
-    }
+  function dismissBanner() {
+    localStorage.setItem(BANNER_KEY, "1");
+    setBannerDismissed(true);
   }
 
-  function show(which: "edit" | "remove" | "password" | "revoke" | "steps", account: AccountRow) {
-    setEditing(which === "edit" ? account : null);
-    setRemoving(which === "remove" ? account : null);
-    setChangingPassword(which === "password" ? account : null);
-    setRevoking(which === "revoke" ? account : null);
-    setSteps(which === "steps" ? account.id : null);
-  }
-
-  const self = view?.accounts.find((account) => account.self);
-  const stepsAccount = steps ? view?.accounts.find((account) => account.id === steps) : undefined;
-  // A signed-in person whose Telegram is not linked yet is mid-onboarding,
-  // and the checklist for their own account is the thing to show first.
-  const selfNeedsTelegram = !!view?.telegram_enabled && !!self && !self.telegram_user_id;
-
+  const rows = view?.accounts ?? [];
+  const open = rows.find((row) => row.id === openId);
   return (
     <div className="flex flex-col gap-5">
-      <CardHeader
-        title="People — trusted users who can administer this deployment"
-        description={
-          <>
-            Each person signs in with their own username and password and has private conversations, memory,
-            schedules and settings. There are no roles: everyone here can change everything, including each other&apos;s
-            passwords.
-          </>
-        }
-      />
-      {error && (
-        <ErrorBanner>
-          {error}
-        </ErrorBanner>
-      )}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <CardHeader
+          title="People"
+          description="Everyone who can use this Eggy. Admins can change Eggy's setup and manage people; users can't."
+        />
+        {view?.account_mode && !adding && (
+          <Button onClick={() => { setAdding(true); setOpenId(null); setNotice(null); }}>Add person</Button>
+        )}
+      </div>
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       {notice && <p className="rounded-control bg-neutral-100 px-3 py-2 text-small">{notice}</p>}
 
       {view && !view.account_mode ? (
@@ -764,149 +672,60 @@ export function AccountsCard() {
         />
       ) : (
         <>
-          {selfNeedsTelegram && !stepsAccount && self && (
-            <OnboardingSteps account={self} telegramEnabled={view!.telegram_enabled} />
-          )}
-          <AccountsList
-            accounts={view?.accounts ?? []}
-            telegramEnabled={view?.telegram_enabled ?? false}
-            pairingAvailable={view?.telegram_pairing_available ?? false}
-            discordEnabled={view?.discord_enabled ?? false}
-            discordLinkingAvailable={view?.discord_linking_available ?? false}
-            onEdit={(account) => show("edit", account)}
-            onRemove={(account) => show("remove", account)}
-            onPassword={(account) => show("password", account)}
-            onRevoke={(account) => show("revoke", account)}
-            onShowSteps={(account) => show("steps", account)}
-            onError={setError}
-          />
-          {view?.environment_alias && (
-            <p className="text-caption text-neutral-700">
-              <strong>{view.password_account_id}</strong> signs in as <code>{view.environment_alias}</code> with the password set
-              in the deployment environment (EGGY_UI_PASSWORD). Changing it means changing the variable and restarting.
-            </p>
-          )}
-          {stepsAccount && view && (
-            <OnboardingSteps account={stepsAccount} telegramEnabled={view.telegram_enabled} onDismiss={() => setSteps(null)} />
-          )}
-          {removing && (
-            <RemoveConfirm
-              account={removing.id}
-              onConfirm={async () => {
-                if (await run(() => removeAccount(removing.id))) setRemoving(null);
-              }}
-              onCancel={() => setRemoving(null)}
-            />
-          )}
-          {changingPassword && (
-            <PasswordForm
-              key={changingPassword.id}
-              account={changingPassword}
-              saving={saving}
-              onCancel={() => setChangingPassword(null)}
-              onSubmit={async (password, current) => {
-                const ok = await run(() => setAccountPassword(changingPassword.id, password, current));
-                if (ok) {
-                  setChangingPassword(null);
-                  // Your own change signed out your other devices and gave
-                  // this one a fresh session, whose CSRF token is new.
-                  if (changingPassword.self) await checkSession();
-                }
-                return ok;
-              }}
-            />
-          )}
-          {revoking && (
-            <RevokeConfirm
-              account={revoking.id}
-              self={revoking.self}
-              onConfirm={async () => {
-                if (await run(() => revokeAccountSessions(revoking.id))) {
-                  setRevoking(null);
-                  if (revoking.self) expireSession();
-                }
-              }}
-              onCancel={() => setRevoking(null)}
-            />
-          )}
-          <div className={cn(panelClass, "flex flex-col gap-3")}>
-            <p className="text-small font-medium">{editing ? `Edit ${editing.id}` : "Add an account"}</p>
-            {!editing && (
-              <p className="text-caption text-neutral-700">
-                Choose their username and a password, and hand the password over yourself. You&apos;ll get an invite to
-                send them; the password is never in it.
+          {rolesUnset(rows) && !bannerDismissed && (
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-control bg-accent-100 p-3.5 text-small text-accent-900" role="status">
+              <p className="min-w-0 flex-1">
+                Everyone here is an admin, because Eggy didn&apos;t have roles before. Make people users if they shouldn&apos;t change
+                Eggy&apos;s setup.
               </p>
-            )}
-            {editing ? (
-              <AccountForm
-                key={editing.id}
-                initial={editing}
-                saving={saving}
-                onCancel={() => setEditing(null)}
-                onSubmit={async (input) => {
-                  if (await run(() => editAccount(editing.id, { name: input.name ?? "", telegram_user_id: input.telegram_user_id }))) setEditing(null);
-                }}
-              />
-            ) : (
-              <AccountForm
-                key={view?.accounts.length ?? 0}
-                saving={saving}
-                onSubmit={async (input) => {
-                  setSaving(true);
-                  setError(null);
-                  setNotice(null);
-                  try {
-                    const result = await addAccount(input);
-                    setNotice([result.title, result.detail].filter(Boolean).join(" "));
-                    setSteps(input.id);
-                  } catch (err) {
-                    if (err instanceof PendingAccountError) {
-                      // Membership exists, the password does not: the row
-                      // is listed as pending with "Retry password setup".
-                      setError(err.message);
-                      setSteps(input.id);
-                    } else {
-                      setError(errorMessage(err, "Request failed"));
-                    }
-                  } finally {
-                    setSaving(false);
-                    load();
-                  }
-                }}
-              />
-            )}
-          </div>
+              <button type="button" onClick={dismissBanner} className={textActionClass}>
+                Dismiss
+              </button>
+            </div>
+          )}
+          {adding && (
+            <AddPersonForm
+              models={models}
+              onCancel={() => setAdding(false)}
+              onAdded={(username, added, failure) => {
+                setAdding(false);
+                setNotice(added);
+                setError(failure ?? null);
+                setOpenId(username);
+                setInvite(username);
+                load();
+              }}
+            />
+          )}
+          {view && (
+            <PeopleList
+              rows={rows}
+              openId={openId}
+              telegramEnabled={view.telegram_enabled}
+              onOpenSelf={onOpenMyAccount}
+              onOpen={(row) => {
+                setAdding(false);
+                setInvite(null);
+                setOpenId(openId === row.id ? null : row.id);
+              }}
+            />
+          )}
+          {open && view && (
+            <PersonDetail
+              key={`${open.id}|${open.username}|${open.email}|${open.role}|${open.model ?? ""}`}
+              row={open}
+              models={models}
+              telegramEnabled={view.telegram_enabled}
+              inviteFirst={invite === open.id}
+              onChanged={(message, closed) => {
+                setNotice(message);
+                if (closed) setOpenId(null);
+                load();
+              }}
+            />
+          )}
         </>
       )}
-
-      <p className="text-caption text-neutral-700">
-        Telegram and Discord are switched on under Customize → Channels; each person then links their own from their row
-        above.
-      </p>
-
-      <details className="rounded-control bg-neutral-100 px-4 open:pb-4">
-        <summary className="cursor-pointer text-small font-medium">Expected Google account</summary>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            run(() => setExpectedGoogleEmail(expected));
-          }}
-          className="mt-3 flex flex-col gap-3"
-        >
-          <p className="text-caption text-neutral-700">
-            Eggy&apos;s own Google Workspace user. Only this account can be connected under Customize → Connectors; anyone
-            accidentally authorizing their personal account is refused.
-          </p>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="expected-email" className={FIELD_LABEL}>Email</Label>
-            <Input id="expected-email" type="email" value={expected} onChange={(e) => setExpected(e.target.value)} placeholder="eggy@yourdomain" className={FIELD_COMPACT} />
-          </div>
-          <button type="submit" disabled={saving} className={cn(buttonVariants(), "self-start")}>
-            {saving ? "Saving..." : "Save expected account"}
-          </button>
-          <SaveBar label="Save expected account" />
-        </form>
-      </details>
     </div>
   );
 }

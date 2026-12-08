@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { changeMyPassword, checkSession, getMyProfile, RequestError, setMyProfile, type AccountRow, type MyProfile } from "../lib/api";
+import { changeMyPassword, checkSession, getMyProfile, RequestError, setMyProfile, type MyProfile } from "../lib/api";
 import { errorMessage } from "../lib/utils";
 import { buttonVariants } from "../components/ui/button";
 import { CardHeader } from "../components/ui/card-header";
@@ -10,7 +10,7 @@ import { Label } from "../components/ui/label";
 import { SaveBar } from "../components/ui/save-bar";
 import { SkeletonRows } from "../components/ui/skeleton";
 import { DevicesCard } from "./DevicesCard";
-import { DiscordLinkControl, PasswordForm, TelegramLinkControl } from "./AccountsCard";
+import { DiscordLinkControl, PasswordForm, TelegramLinkControl } from "./account-controls";
 
 // MyAccountCard is everything a person changes about themselves, whoever they
 // are: profile, password, the chats linked to them, and where they are signed
@@ -103,21 +103,6 @@ function ProfileForm({ profile, onSaved }: { profile: MyProfile; onSaved: () => 
   );
 }
 
-// The password forms were written for a row of the People list; a person's own
-// row is all they need, and it carries nothing a password form reads but self.
-function selfRow(profile: MyProfile): AccountRow {
-  return {
-    id: profile.username,
-    name: profile.name,
-    telegram_user_id: profile.telegram_user_id,
-    discord_user_id: profile.discord_user_id,
-    password_state: profile.owner ? "environment" : "set",
-    web_link_available: false,
-    signed_in: true,
-    self: true,
-  };
-}
-
 function PasswordBlock({ profile }: { profile: MyProfile }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -138,7 +123,8 @@ function PasswordBlock({ profile }: { profile: MyProfile }) {
       {done && <p className="text-small text-neutral-700">Password changed.</p>}
       {open ? (
         <PasswordForm
-          account={selfRow(profile)}
+          self
+          title="Change your password"
           saving={saving}
           onCancel={() => setOpen(false)}
           onSubmit={async (password, current) => {
@@ -172,7 +158,6 @@ function PasswordBlock({ profile }: { profile: MyProfile }) {
 
 function ChatLinks({ profile }: { profile: MyProfile }) {
   const [error, setError] = useState<string | null>(null);
-  const row = selfRow(profile);
   if (!profile.telegram_enabled && !profile.discord_enabled) return null;
   return (
     <div className="flex flex-col gap-3">
@@ -181,13 +166,13 @@ function ChatLinks({ profile }: { profile: MyProfile }) {
       {profile.telegram_enabled && (
         <div className="flex flex-col items-start gap-1">
           <p className="text-small">{profile.telegram_user_id ? `Telegram is linked (${profile.telegram_user_id}).` : "Telegram is not linked."}</p>
-          <TelegramLinkControl account={row} available={profile.telegram_pairing_available === true} onError={setError} />
+          <TelegramLinkControl linked={!!profile.telegram_user_id} available={profile.telegram_pairing_available === true} onError={setError} />
         </div>
       )}
       {profile.discord_enabled && (
         <div className="flex flex-col items-start gap-1">
           <p className="text-small">{profile.discord_user_id ? "Discord is linked." : "Discord is not linked."}</p>
-          <DiscordLinkControl account={row} available={profile.discord_linking_available === true} onError={setError} />
+          <DiscordLinkControl linked={!!profile.discord_user_id} available={profile.discord_linking_available === true} onError={setError} />
         </div>
       )}
     </div>

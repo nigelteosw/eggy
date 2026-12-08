@@ -260,14 +260,24 @@ export function logout(): Promise<CommandResult> {
 // was never stored. Nothing here is a password or a hash.
 export type PasswordState = "environment" | "set" | "pending";
 
+export type Role = "admin" | "user";
+
+// AccountRow is one person as an admin sees them. id is the permanent key the
+// routes take; username is what they sign in with and can change.
 export type AccountRow = {
   name?: string;
   id: string;
+  username: string;
+  email?: string;
+  role: Role;
+  owner: boolean;
   telegram_user_id?: number;
   discord_user_id?: string;
+  // The model an admin pinned for them; absent means their own choice.
+  model?: string;
   password_state: PasswordState;
   web_link_available: boolean;
-  signed_in: boolean;
+  active_sessions: number;
   self: boolean;
 };
 
@@ -286,7 +296,19 @@ export type AccountsView = {
   discord_linking_available: boolean;
 };
 
+// AccountInput is the legacy conversion's shape: an id and a Telegram user.
 export type AccountInput = { id: string; name?: string; telegram_user_id: number };
+
+// PersonInput is what an admin sets when adding or editing someone. model is
+// "" for "their choice"; left out on an edit, the pin is kept.
+export type PersonInput = {
+  name: string;
+  username: string;
+  email: string;
+  role: Role;
+  telegram_user_id: number;
+  model?: string;
+};
 
 export function getAccounts(): Promise<AccountsView> {
   return request<AccountsView>("/api/config/accounts");
@@ -297,7 +319,7 @@ export function getAccounts(): Promise<AccountsView> {
 // listed pending account, not creating the ID again.
 export class PendingAccountError extends Error {}
 
-export async function addAccount(input: AccountInput & { password: string }): Promise<CommandResult> {
+export async function addAccount(input: PersonInput & { password: string }): Promise<CommandResult> {
   const response = await fetch("/api/config/accounts", {
     method: "POST",
     credentials: "same-origin",
@@ -308,12 +330,12 @@ export async function addAccount(input: AccountInput & { password: string }): Pr
   if (response.status === 401) throw sessionExpired(body.title ?? "Not authenticated");
   if (!response.ok) {
     if (body.account_created) throw new PendingAccountError([body.title, body.detail].filter(Boolean).join(" "));
-    throw new Error(body.title ?? "Request failed");
+    throw new RequestError(body.title ?? "Request failed", response.status, body as Record<string, unknown>);
   }
   return body;
 }
 
-export function editAccount(id: string, input: { name: string; telegram_user_id: number }): Promise<CommandResult> {
+export function editAccount(id: string, input: PersonInput): Promise<CommandResult> {
   return request(`/api/config/accounts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
@@ -321,14 +343,11 @@ export function removeAccount(id: string): Promise<CommandResult> {
   return request(`/api/config/accounts/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-// setAccountPassword changes a password. Your own change requires the
-// current password and signs out every other device, and this one is issued
-// a fresh session (so re-read the session for its new CSRF token); another
-// person's reset does not need theirs and signs them out everywhere.
-export function setAccountPassword(id: string, password: string, currentPassword?: string): Promise<CommandResult> {
-  const body: Record<string, string> = { password };
-  if (currentPassword) body.current_password = currentPassword;
-  return request(`/api/config/accounts/${encodeURIComponent(id)}/password`, { method: "POST", body: JSON.stringify(body) });
+// setAccountPassword is an admin setting someone else's password, for when
+// they forgot it: no current password, and they are signed out everywhere.
+// Your own password changes in My account (changeMyPassword).
+export function setAccountPassword(id: string, password: string): Promise<CommandResult> {
+  return request(`/api/config/accounts/${encodeURIComponent(id)}/password`, { method: "POST", body: JSON.stringify({ password }) });
 }
 
 // MySession is one place the signed-in person is signed in. id names it to

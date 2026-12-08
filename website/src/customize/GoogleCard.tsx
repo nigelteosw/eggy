@@ -3,7 +3,8 @@ import { Field } from "../components/ui/field";
 import { SaveBar } from "../components/ui/save-bar";
 import { useEffect, useState } from "react";
 import { useConfigSection } from "../settings/useConfigSection";
-import type { CommandResult } from "../lib/api";
+import { setExpectedGoogleEmail, type CommandResult } from "../lib/api";
+import { errorMessage } from "../lib/utils";
 import { cn } from "../lib/utils";
 import { Button } from "../components/ui/button";
 import { GROUP_DISCLOSURE, GROUP_ROW, Group } from "../components/ui/group";
@@ -194,6 +195,7 @@ export function GoogleCard() {
             />
           </div>
         )}
+        <ExpectedGoogleAccount current={result?.table_rows?.[0]?.[EXPECTED_EMAIL] ?? ""} />
         <details className={GROUP_DISCLOSURE}>
           <summary className="cursor-pointer text-small font-medium">Configure Google Workspace</summary>
           <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-3">
@@ -315,5 +317,49 @@ export function GoogleCard() {
           </ErrorBanner>
         )}
     </section>
+  );
+}
+
+// ExpectedGoogleAccount is the one address the shared grant may belong to. It
+// sits beside the connection it constrains: anyone authorizing a different
+// account, their own included, is refused.
+export function ExpectedGoogleAccount({ current }: { current: string }) {
+  const [email, setEmail] = useState(current);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setEmail(current), [current]);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    try {
+      const result = await setExpectedGoogleEmail(email);
+      setFailed(false);
+      setMessage([result.title, result.detail].filter(Boolean).join(" ") || "Saved.");
+    } catch (err) {
+      setFailed(true);
+      setMessage(errorMessage(err, "Could not save the expected account"));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <details className={GROUP_DISCLOSURE}>
+      <summary className="cursor-pointer text-small font-medium">Expected Google account</summary>
+      <form onSubmit={submit} className="mt-3 flex flex-col gap-3">
+        <p className="text-caption text-neutral-700">
+          Eggy&apos;s own Google Workspace user. Only this account can be connected here; anyone accidentally authorizing
+          their personal account is refused.
+        </p>
+        <Field label="Email" configKey="google.expected_email">
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="eggy@yourdomain" className={FIELD} />
+        </Field>
+        {message && (failed ? <ErrorBanner>{message}</ErrorBanner> : <p className="text-small text-neutral-700">{message}</p>)}
+        <Button type="submit" disabled={saving} className="self-start">
+          {saving ? "Saving..." : "Save expected account"}
+        </Button>
+      </form>
+    </details>
   );
 }

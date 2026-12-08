@@ -73,6 +73,11 @@ Because the sysadmin always exists and is always admin, there is no
 
 ### YAML (`internal/config`)
 
+> **Amended 2026-12-08:** the profile part of this section (`username`,
+> `email`, sign-in by either) ships on its own, without roles, in
+> `2026-12-08-people-and-profiles-design.md`. Roles, `/api/me/profile` and
+> re-authentication before username or email changes stay here.
+
 `AccountConfig` gains:
 
 ```go

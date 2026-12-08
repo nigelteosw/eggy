@@ -55,7 +55,7 @@ export function clearSession(): void {
 
 const CSRF_HEADER = "X-Eggy-CSRF";
 
-export // readBody parses an Eggy response. The server answers JSON, but the router
+// readBody parses an Eggy response. The server answers JSON, but the router
 // answers an unknown path with Go's plain "404 page not found", and a proxy can
 // answer with HTML. Those must reach the caller as a status with a readable
 // title, never as the parser's complaint about the text.
@@ -649,10 +649,6 @@ export function listApprovals(): Promise<CommandResult> {
 // rather than advancing to the next one, the same gesture /mode is in chat: a
 // panel and a phone starting from different states cannot then disagree about
 // where they ended up.
-export function getApprovalMode(): Promise<CommandResult> {
-  return request("/api/approvals/mode");
-}
-
 export function setApprovalMode(mode: string): Promise<CommandResult> {
   return request("/api/approvals/mode", {
     method: "POST",

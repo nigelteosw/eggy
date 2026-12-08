@@ -115,15 +115,6 @@ export const TerminalIcon = (p: IconProps) => (
   </Icon>
 );
 
-export const PaletteIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M10 2.8a7.2 7.2 0 0 0 0 14.4c.9 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5h1.3a3.7 3.7 0 0 0 3.7-3.7c0-3.1-3.2-5.7-7.2-5.7Z" />
-    <circle cx="6.6" cy="9.2" r="0.9" fill="currentColor" stroke="none" />
-    <circle cx="9.6" cy="6.4" r="0.9" fill="currentColor" stroke="none" />
-    <circle cx="13.2" cy="7.6" r="0.9" fill="currentColor" stroke="none" />
-  </Icon>
-);
-
 export const ChevronDownIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m6 8 4 4 4-4" />

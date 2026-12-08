@@ -201,30 +201,3 @@ export function isModelStep(kind: string): boolean {
 export function briefTitle(brief: string | undefined): string {
   return (brief ?? "").split("\n")[0].trim();
 }
-
-// Seconds as a short duration: "45s", "3m 12s", "2h 5m".
-export function formatDuration(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds));
-  if (total < 60) return `${total}s`;
-  const minutes = Math.floor(total / 60);
-  if (minutes < 60) return `${minutes}m ${total % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-// Tokens in a compact form the owner can compare at a glance: "950", "42K", "1.2M".
-export function formatTokens(tokens: number): string {
-  return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(tokens);
-}
-
-// How long ago an ISO time was, relative to now. Older than a week it is a date.
-export function timeAgo(iso: string, now: number = Date.now()): string {
-  const seconds = Math.round((now - new Date(iso).getTime()) / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days} day${days === 1 ? "" : "s"} ago`;
-  return new Date(iso).toLocaleDateString();
-}

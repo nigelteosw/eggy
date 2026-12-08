@@ -16,14 +16,9 @@ import { ErrorBanner } from "../components/ui/error-banner";
 import { ChevronLeftIcon, ChevronDownIcon } from "../components/ui/icons";
 import { ImageThumb, ImageViewer } from "../components/ui/image-viewer";
 import { errorMessage } from "../lib/utils";
+import { formatDuration, formatTokens } from "../lib/format";
 
 // Browse conversations, inspect one turn, then select a step without moving the timeline.
-
-function formatDuration(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
-}
 
 function formatTime(iso: string): string {
   const at = new Date(iso);
@@ -56,11 +51,6 @@ function shortModel(name: string): string {
 function formatCost(cost: number | undefined): string {
   if (!cost) return "";
   return `$${cost < 0.01 ? cost.toFixed(4) : cost.toFixed(2)}`;
-}
-
-function formatTokens(count: number): string {
-  if (count < 1000) return `${count}`;
-  return `${(count / 1000).toFixed(1)}k`;
 }
 
 // Bodies are stored as the text that actually crossed the boundary. Anything

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AgentRun } from "../../../src/lib/api";
-import { briefTitle, filterRuns, formatDuration, formatTokens, publishProgress, timeAgo, waitingRuns } from "../../../src/extensions/agent-runner/agent-runner";
+import { briefTitle, filterRuns, publishProgress, waitingRuns } from "../../../src/extensions/agent-runner/agent-runner";
 
 const run = (id: string, state: string): AgentRun => ({
   id,
@@ -30,22 +30,6 @@ test("publish progress reads the stage as the checkpoints it has passed", () => 
   expect(publishProgress("push_intended").map((c) => c.done)).toEqual([true, false, false, false]);
   expect(publishProgress("pushed").map((c) => c.done)).toEqual([true, true, false, false]);
   expect(publishProgress("delivered").map((c) => c.done)).toEqual([true, true, true, true]);
-});
-
-test("durations and token counts read at a glance", () => {
-  expect(formatDuration(45)).toBe("45s");
-  expect(formatDuration(192)).toBe("3m 12s");
-  expect(formatDuration(7500)).toBe("2h 5m");
-  expect(formatTokens(950)).toBe("950");
-  expect(formatTokens(42000)).toMatch(/^42/);
-});
-
-test("a run's age is relative until it is a week old", () => {
-  const now = Date.parse("2026-10-13T12:10:00Z");
-  expect(timeAgo("2026-10-13T12:09:30Z", now)).toBe("just now");
-  expect(timeAgo("2026-10-13T12:00:00Z", now)).toBe("10 min ago");
-  expect(timeAgo("2026-10-13T09:10:00Z", now)).toBe("3 h ago");
-  expect(timeAgo("2026-10-11T12:10:00Z", now)).toBe("2 days ago");
 });
 
 test("a row's task is the brief's first line, trimmed", () => {

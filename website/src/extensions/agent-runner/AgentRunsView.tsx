@@ -9,8 +9,6 @@ import {
   briefTitle,
   canDelete,
   filterRuns,
-  formatDuration,
-  formatTokens,
   isActive,
   isModelStep,
   isStopped,
@@ -20,9 +18,10 @@ import {
   runTone,
   stageLabel,
   stateLabel,
-  timeAgo,
   type RunFilter,
 } from "./agent-runner";
+import { formatDuration, formatTokens } from "../../lib/format";
+import { timeAgo } from "../../lib/time";
 
 export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "warn" | "good" }) {
   const toneClass =
@@ -68,7 +67,7 @@ export function AgentRunRow({ run, onOpen }: { run: AgentRun; onOpen: (id: strin
           <span className="line-clamp-2 text-small text-neutral-700">{runHeadline(run)}</span>
         </span>
         <span className="flex shrink-0 flex-wrap gap-x-3 gap-y-0.5 text-caption text-neutral-700 sm:flex-col sm:items-end">
-          <span>{timeAgo(run.created_at)}</span>
+          <span>{timeAgo(run.created_at, Date.now())}</span>
           {run.used_tokens > 0 && <span>{formatTokens(run.used_tokens)} tokens</span>}
         </span>
       </button>
@@ -201,8 +200,8 @@ export function AgentRunDetailView({
           </div>
         )}
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-small sm:grid-cols-4">
-          <Fact label="Started" value={timeAgo(run.created_at)} title={new Date(run.created_at).toLocaleString()} />
-          <Fact label="Working time" value={run.active_seconds > 0 ? formatDuration(run.active_seconds) : "—"} />
+          <Fact label="Started" value={timeAgo(run.created_at, Date.now())} title={new Date(run.created_at).toLocaleString()} />
+          <Fact label="Working time" value={run.active_seconds > 0 ? formatDuration(run.active_seconds * 1000) : "—"} />
           <Fact label="Tokens" value={run.used_tokens > 0 ? formatTokens(run.used_tokens) : "—"} />
           <Fact label="Base branch" value={run.base_branch || "—"} />
         </dl>

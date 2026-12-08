@@ -2,6 +2,7 @@ package turns
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -35,6 +36,9 @@ type fakeLoop struct {
 	err   error
 	// images are what the model drew alongside reply.
 	images []ports.ContentPart
+	// events are replayed through the turn's OnEvent, as a real loop's tool
+	// calls would be.
+	events []agent.Event
 }
 
 type blockingPreparationContext struct {
@@ -132,6 +136,11 @@ func (l *fakeLoop) Run(ctx context.Context, _, _ string, input ports.Message, hi
 	if l.onRun != nil {
 		l.onRun(ctx)
 	}
+	for _, event := range l.events {
+		if options.OnEvent != nil {
+			options.OnEvent(event)
+		}
+	}
 	return agent.RunResult{Message: ports.Message{Role: ports.RoleAssistant, Content: l.reply, Parts: l.images}}, l.err
 }
 
@@ -197,11 +206,14 @@ func (fakeStore) Update(context.Context, func(*ports.State) error) (ports.State,
 	return ports.State{}, nil
 }
 
-type fakeRuntime struct{}
+type fakeRuntime struct{ hideMemoryNotes bool }
 
 func (fakeRuntime) SelectedModel(context.Context) (string, error)   { return "alias", nil }
 func (fakeRuntime) ReasoningEffort(context.Context) (string, error) { return "medium", nil }
 func (fakeRuntime) ShowThinking(context.Context) (bool, error)      { return false, nil }
+func (r fakeRuntime) ShowMemoryNotes(context.Context) (bool, error) {
+	return !r.hideMemoryNotes, nil
+}
 func (fakeRuntime) RecordUsage(context.Context, string, ports.ModelUsage) error {
 	return nil
 }
@@ -909,5 +921,82 @@ func TestScheduledTurnCanRecallAndAppendToMemory(t *testing.T) {
 	}
 	if heartbeatTools().AllowedTools["memory:add"] {
 		t.Fatal("a heartbeat may append to memory")
+	}
+}
+
+// memoryWrite is the event stream of one memory tool call that succeeded.
+func memoryWrite(arguments string) agent.Event {
+	return agent.Event{Kind: agent.EventToolEnd, Call: ports.ToolCall{Name: "memory", Arguments: json.RawMessage(arguments)}, Output: `{"updated":true}`}
+}
+
+// What Eggy wrote down about someone is shown to them in one quiet line under
+// the reply, drawn by the turn rather than written by the model: the model is
+// told not to announce writes, and the person still sees what was kept and can
+// correct it. SOUL.md is announced by the model itself, and WATCH.md is the
+// heartbeat's working notes, so neither gets a line; nor does a write that
+// failed or is waiting on an approval.
+func TestATurnThatRemembersSomethingSaysWhatItNoted(t *testing.T) {
+	events := []agent.Event{
+		memoryWrite(`{"action":"add","file":"user","text":"Prefers  amounts in SGD"}`),
+		memoryWrite(`{"action":"replace","file":"memory","old_text":"bonds","text":"Finance lessons covered: bonds, yield to maturity"}`),
+		memoryWrite(`{"action":"remove","file":"memory","old_text":"Lives in Penang"}`),
+		memoryWrite(`{"action":"replace","file":"soul","text":"# Soul"}`),
+		memoryWrite(`{"action":"add","file":"watch","text":"PR #18"}`),
+		{Kind: agent.EventToolEnd, Call: ports.ToolCall{Name: "memory", Arguments: json.RawMessage(`{"action":"add","file":"user","text":"awaiting"}`)}, Output: `{"status":"awaiting_approval"}`},
+		{Kind: agent.EventToolError, Call: ports.ToolCall{Name: "memory", Arguments: json.RawMessage(`{"action":"add","file":"user","text":"failed"}`)}, Err: errors.New("full")},
+	}
+	want := "Sure.\n\n📝 Noted: Prefers amounts in SGD · Finance lessons covered: bonds, yield to maturity · Forgot: Lives in Penang"
+	for name, tt := range map[string]struct {
+		hide bool
+		want string
+	}{
+		"shown by default": {want: want},
+		"switched off":     {hide: true, want: "Sure."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			channel, conversation := &fakeChannel{}, &fakeConversation{}
+			service := New(Options{
+				Registry: &fakeRegistry{}, Conversation: conversation, Context: fakeContextStore{},
+				Store: fakeStore{}, Runtime: fakeRuntime{hideMemoryNotes: tt.hide}, Skills: fakeSkills{},
+				Loop: &fakeLoop{reply: "Sure.", events: events}, Channel: channel,
+				Now: func() time.Time { return time.Unix(0, 0).UTC() },
+			})
+			if err := service.OwnerMessage(context.Background(), ports.Message{Content: "I use SGD"}, "telegram"); err != nil {
+				t.Fatal(err)
+			}
+			if len(channel.delivered) != 1 || channel.delivered[0] != tt.want {
+				t.Fatalf("delivered=%q", channel.delivered)
+			}
+			// The web thread is redrawn from the record, so the line is
+			// recorded with the reply or it would flash and vanish.
+			if got := conversation.recorded[len(conversation.recorded)-1].Content; got != tt.want {
+				t.Fatalf("recorded=%q", got)
+			}
+		})
+	}
+}
+
+func TestANoteLineIsBoundedAndATurnWithoutWritesHasNone(t *testing.T) {
+	long := strings.Repeat("a", 300)
+	events := []agent.Event{
+		memoryWrite(`{"action":"add","file":"user","text":"` + long + `"}`),
+		memoryWrite(`{"action":"add","file":"user","text":"two"}`),
+		memoryWrite(`{"action":"add","file":"user","text":"three"}`),
+		memoryWrite(`{"action":"add","file":"user","text":"four"}`),
+	}
+	channel := &fakeChannel{}
+	if err := newTestService(&fakeLoop{reply: "ok", events: events}, channel).OwnerMessage(context.Background(), ports.Message{Content: "hi"}, "telegram"); err != nil {
+		t.Fatal(err)
+	}
+	line := channel.delivered[0]
+	if !strings.Contains(line, strings.Repeat("a", 80)+"…") || strings.Contains(line, strings.Repeat("a", 81)) || !strings.HasSuffix(line, "three · and 1 more") {
+		t.Fatalf("line=%q", line)
+	}
+	channel = &fakeChannel{}
+	if err := newTestService(&fakeLoop{reply: "ok"}, channel).OwnerMessage(context.Background(), ports.Message{Content: "hi"}, "telegram"); err != nil {
+		t.Fatal(err)
+	}
+	if channel.delivered[0] != "ok" {
+		t.Fatalf("delivered=%q", channel.delivered)
 	}
 }

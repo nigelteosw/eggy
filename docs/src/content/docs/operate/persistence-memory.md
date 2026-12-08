@@ -49,11 +49,27 @@ narrow. **Credentials and sessions** — password hashes, the generation that
 invalidates them, browser sessions, and `/web` sign-in links — answer *who may
 sign in*; account *membership* is the `accounts:` list in `config.yaml`, and a
 row without a list entry is nobody. **Per-account settings** — the selected
-model, reasoning effort, thinking visibility, approval mode, watch list, and
-schedules — are the calling account's own rows, effective immediately across
+model, reasoning effort, thinking visibility, whether Eggy says what it
+noted, approval mode, watch list, and schedules — are the calling account's own rows, effective immediately across
 both Telegram and the web, and a new account starts from the deployment
 defaults rather than anyone's preferences. Provider keys, model aliases, and
 the sealed connection grants are shared records, not per-account ones.
+
+## What Eggy notes
+
+Eggy saves to `USER.md` and `MEMORY.md` as it goes — a preference you state, a
+correction, a decision, what a recurring task already covered, anything you ask
+it to remember — without asking first or saying so in its reply. Instead, a
+reply after which something was saved ends with one short line drawn by Eggy
+itself, not the model, from the writes that actually succeeded:
+
+```
+📝 Noted: Prefers amounts in SGD · Forgot: Lives in Penang
+```
+
+So you can see what was kept and correct it on the spot. `SOUL.md` and the
+watch list never get a line. Switch it off under **Settings → Model & when Eggy
+asks → Say what Eggy noted**, or just ask Eggy to stop.
 
 ## Conversation memory
 

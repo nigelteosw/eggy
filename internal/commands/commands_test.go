@@ -21,6 +21,7 @@ func (f *fakeTurns) Stop(context.Context) bool {
 type fakeModels struct {
 	selected  string
 	heartbeat bool
+	hideNotes bool
 	theme     string
 	look      ports.LookChange
 }
@@ -53,6 +54,11 @@ func (*fakeModels) ReasoningEffort(context.Context) (string, error)     { return
 func (*fakeModels) SelectReasoningEffort(context.Context, string) error { return nil }
 func (*fakeModels) ShowThinking(context.Context) (bool, error)          { return true, nil }
 func (*fakeModels) SetShowThinking(context.Context, bool) error         { return nil }
+func (f *fakeModels) ShowMemoryNotes(context.Context) (bool, error)     { return !f.hideNotes, nil }
+func (f *fakeModels) SetShowMemoryNotes(_ context.Context, show bool) error {
+	f.hideNotes = !show
+	return nil
+}
 
 func (f *fakeModels) Heartbeat(context.Context) (bool, error) { return f.heartbeat, nil }
 func (f *fakeModels) SetHeartbeat(_ context.Context, on bool) error {

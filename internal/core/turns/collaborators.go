@@ -43,6 +43,7 @@ type Runtime interface {
 	SelectedModel(ctx context.Context) (string, error)
 	ReasoningEffort(ctx context.Context) (string, error)
 	ShowThinking(ctx context.Context) (bool, error)
+	ShowMemoryNotes(ctx context.Context) (bool, error)
 	RecordUsage(ctx context.Context, alias string, usage ports.ModelUsage) error
 }
 

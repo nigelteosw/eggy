@@ -467,6 +467,7 @@ func (r webRoutes) mountAgent() {
 	mux.Handle("POST /api/agent/model", r.guard(newAgentModelHandler(agent, mode)))
 	mux.Handle("POST /api/agent/effort", r.guard(newAgentEffortHandler(agent, mode)))
 	mux.Handle("POST /api/agent/thinking", r.guard(newAgentThinkingHandler(agent, mode)))
+	mux.Handle("POST /api/agent/memory-notes", r.guard(newAgentMemoryNotesHandler(agent, mode)))
 	mux.Handle("POST /api/agent/theme", r.guard(newAgentThemeHandler(agent, mode)))
 	mux.Handle("POST /api/agent/look", r.guard(newAgentLookHandler(agent, mode)))
 	mux.Handle("POST /api/agent/themes", r.guard(newAgentThemeSaveHandler(agent, mode)))

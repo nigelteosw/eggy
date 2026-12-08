@@ -157,6 +157,15 @@ func TestPersonalModelSelectionDoesNotChangeAnotherAccount(t *testing.T) {
 	if show, err := runtime.ShowThinking(a); err != nil || show {
 		t.Fatalf("first user's thinking=%v err=%v", show, err)
 	}
+	if err := runtime.SetShowMemoryNotes(a, false); err != nil {
+		t.Fatal(err)
+	}
+	if show, err := runtime.ShowMemoryNotes(b); err != nil || !show {
+		t.Fatalf("second user's memory notes=%v err=%v", show, err)
+	}
+	if show, err := runtime.ShowMemoryNotes(a); err != nil || show {
+		t.Fatalf("first user's memory notes=%v err=%v", show, err)
+	}
 	c := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "c"})
 	if got, err := runtime.SelectedModel(c); err != nil || got != "shared-default" {
 		t.Fatalf("new user's model=%q err=%v", got, err)

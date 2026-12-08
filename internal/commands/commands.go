@@ -37,6 +37,8 @@ type AgentSettings interface {
 	SelectReasoningEffort(context.Context, string) error
 	ShowThinking(context.Context) (bool, error)
 	SetShowThinking(context.Context, bool) error
+	ShowMemoryNotes(context.Context) (bool, error)
+	SetShowMemoryNotes(context.Context, bool) error
 	Heartbeat(context.Context) (bool, error)
 	SetHeartbeat(context.Context, bool) error
 	Theme(context.Context) (string, error)

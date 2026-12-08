@@ -22,6 +22,8 @@ type AgentSwitch interface {
 	SelectReasoningEffort(ctx context.Context, effort string) error
 	ShowThinking(ctx context.Context) (bool, error)
 	SetShowThinking(ctx context.Context, show bool) error
+	ShowMemoryNotes(ctx context.Context) (bool, error)
+	SetShowMemoryNotes(ctx context.Context, show bool) error
 	Heartbeat(ctx context.Context) (bool, error)
 	SetHeartbeat(ctx context.Context, on bool) error
 	Theme(ctx context.Context) (string, error)
@@ -43,8 +45,11 @@ type agentSelection struct {
 	Efforts      []string `json:"efforts"`
 	Effort       string   `json:"effort"`
 	ShowThinking bool     `json:"show_thinking"`
-	Heartbeat    bool     `json:"heartbeat"`
-	Approval     string   `json:"approval_mode,omitempty"`
+	// ShowMemoryNotes is whether a reply that saved something to memory
+	// ends with a "Noted" line saying what.
+	ShowMemoryNotes bool   `json:"show_memory_notes"`
+	Heartbeat       bool   `json:"heartbeat"`
+	Approval        string `json:"approval_mode,omitempty"`
 	// Theme is the account's own palette, or "" to follow the deployment default.
 	Theme string `json:"theme"`
 	// Look is the account's own look and fonts, with the colour overrides it
@@ -127,6 +132,29 @@ func newAgentThinkingHandler(agent AgentSwitch, gate ApprovalModeSwitch) http.Ha
 			return
 		}
 		if err := agent.SetShowThinking(r.Context(), input.Show); err != nil {
+			writeWebError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		respondAgentSelection(w, r, agent, gate)
+	}
+}
+
+// newAgentMemoryNotesHandler switches the "Noted" line under replies that
+// saved something to the calling account's own USER.md or MEMORY.md.
+func newAgentMemoryNotesHandler(agent AgentSwitch, gate ApprovalModeSwitch) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if agent == nil {
+			writeWebError(w, http.StatusNotFound, "model selection is unavailable")
+			return
+		}
+		var input struct {
+			Show bool `json:"show"`
+		}
+		if err := decodeAuthBody(r, &input); err != nil {
+			writeWebError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+		if err := agent.SetShowMemoryNotes(r.Context(), input.Show); err != nil {
 			writeWebError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -300,6 +328,10 @@ func readAgentSelection(ctx context.Context, agent AgentSwitch) (agentSelection,
 	if err != nil {
 		return agentSelection{}, err
 	}
+	notes, err := agent.ShowMemoryNotes(ctx)
+	if err != nil {
+		return agentSelection{}, err
+	}
 	heartbeat, err := agent.Heartbeat(ctx)
 	if err != nil {
 		return agentSelection{}, err
@@ -312,7 +344,7 @@ func readAgentSelection(ctx context.Context, agent AgentSwitch) (agentSelection,
 	if err != nil {
 		return agentSelection{}, err
 	}
-	return agentSelection{Models: models, Model: model, Efforts: efforts, Effort: effort, ShowThinking: show, Heartbeat: heartbeat, Theme: theme, Look: look}, nil
+	return agentSelection{Models: models, Model: model, Efforts: efforts, Effort: effort, ShowThinking: show, ShowMemoryNotes: notes, Heartbeat: heartbeat, Theme: theme, Look: look}, nil
 }
 
 func writeJSON(w http.ResponseWriter, body any) {

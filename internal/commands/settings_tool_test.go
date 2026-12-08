@@ -126,7 +126,7 @@ func TestSettingsToolGatesSharedWritesAndConsent(t *testing.T) {
 	service, _ := modelBrowseService(t, openRouterCatalog(), []string{"fast"})
 	rule := services.RuleFor(service.SettingsTool().Definition())
 	for action, gated := range map[string]bool{
-		"show": false, "list_models": false, "search_models": false, "select_model": false, "set_effort": false, "set_thinking": false,
+		"show": false, "list_models": false, "search_models": false, "select_model": false, "set_effort": false, "set_thinking": false, "set_memory_notes": false,
 		"show_theme": false, "set_theme": false,
 		"add_model": true, "set_mode": true, "set_checkins": true, "set_checkin_schedule": true,
 	} {
@@ -256,5 +256,29 @@ func TestSettingsToolSetsThisPersonsLook(t *testing.T) {
 	}
 	if models.look.Look != nil {
 		t.Fatalf("a refused request stored the look: %+v", models.look)
+	}
+}
+
+// "Stop telling me what you noted" is answered by the settings tool, without
+// asking: the line is this person's own and the panel shows it.
+func TestSettingsToolSwitchesTheNotedLine(t *testing.T) {
+	service, _ := modelBrowseService(t, openRouterCatalog(), []string{"fast"})
+	models := service.AgentRuntime.(*fakeModels)
+	tool := service.SettingsTool()
+	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"action":"set_memory_notes","on":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	if !models.hideNotes {
+		t.Fatal("the noted line is still shown")
+	}
+	shown, err := tool.Execute(context.Background(), json.RawMessage(`{"action":"show"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(shown), `"memory_notes_shown":false`) {
+		t.Fatalf("show=%s", shown)
+	}
+	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"action":"set_memory_notes"}`)); err == nil {
+		t.Fatal("set_memory_notes without on was accepted")
 	}
 }

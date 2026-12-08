@@ -1,6 +1,6 @@
 import { Select } from "../components/ui/select";
 import { useCallback, useEffect, useState } from "react";
-import { SessionExpiredError, getAgent, setAgentEffort, setAgentModel, setAgentThinking, setApprovalMode, type AgentSelection } from "../lib/api";
+import { SessionExpiredError, getAgent, setAgentEffort, setAgentMemoryNotes, setAgentModel, setAgentThinking, setApprovalMode, type AgentSelection } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { Label } from "../components/ui/label";
@@ -129,6 +129,15 @@ export function PersonalSettingsCard({ onSessionExpired }: { onSessionExpired: (
               onCheckedChange={(checked) => apply(() => setAgentThinking(checked))}
             />
             <p className="text-caption text-neutral-700">Deliver the model&apos;s reasoning as a separate message before its reply.</p>
+          </div>
+          <div className="flex flex-col gap-1 rounded-card bg-neutral-100 p-4">
+            <Switch
+              label="Say what Eggy noted"
+              checked={selection.show_memory_notes !== false}
+              disabled={busy}
+              onCheckedChange={(checked) => apply(() => setAgentMemoryNotes(checked))}
+            />
+            <p className="text-caption text-neutral-700">When Eggy saves something about you to memory, end that reply with a short &ldquo;📝 Noted&rdquo; line saying what.</p>
           </div>
           <fieldset className="flex flex-col gap-2">
             <legend className={FIELD_LABEL}>When Eggy asks</legend>

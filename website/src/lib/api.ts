@@ -670,6 +670,8 @@ export type AgentSelection = {
   efforts: string[];
   effort: string;
   show_thinking?: boolean;
+  // Whether a reply that saved something to memory ends with a "Noted" line.
+  show_memory_notes?: boolean;
   heartbeat?: boolean;
   approval_mode?: string;
   // The account's own palette; empty means it follows the deployment default.
@@ -716,6 +718,12 @@ export function setAgentEffort(effort: string): Promise<AgentSelection> {
 // their Telegram chat and web threads alike.
 export function setAgentThinking(show: boolean): Promise<AgentSelection> {
   return request<AgentSelection>("/api/agent/thinking", { method: "POST", body: JSON.stringify({ show }) });
+}
+
+// Whether a reply that saved something to the person's memory says what, in a
+// short "Noted" line under it.
+export function setAgentMemoryNotes(show: boolean): Promise<AgentSelection> {
+  return request<AgentSelection>("/api/agent/memory-notes", { method: "POST", body: JSON.stringify({ show }) });
 }
 
 // Whether Eggy checks in on the signed-in person unprompted. Off until they

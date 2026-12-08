@@ -25,6 +25,7 @@ type fakeAgentSwitch struct {
 	model        string
 	effort       string
 	hideThinking bool
+	hideNotes    bool
 	heartbeat    bool
 }
 
@@ -72,6 +73,13 @@ func (f *fakeAgentSwitch) ShowThinking(context.Context) (bool, error) { return !
 
 func (f *fakeAgentSwitch) SetShowThinking(_ context.Context, show bool) error {
 	f.hideThinking = !show
+	return nil
+}
+
+func (f *fakeAgentSwitch) ShowMemoryNotes(context.Context) (bool, error) { return !f.hideNotes, nil }
+
+func (f *fakeAgentSwitch) SetShowMemoryNotes(_ context.Context, show bool) error {
+	f.hideNotes = !show
 	return nil
 }
 
@@ -353,6 +361,21 @@ func (s *scopedAgentSwitch) SetShowThinking(ctx context.Context, show bool) erro
 	s.thinking[p.AccountID] = !show
 	return nil
 }
+func (s *scopedAgentSwitch) ShowMemoryNotes(ctx context.Context) (bool, error) {
+	p, err := ports.PrincipalFromContext(ctx)
+	if err != nil {
+		return false, err
+	}
+	return !s.thinking["notes:"+p.AccountID], nil
+}
+func (s *scopedAgentSwitch) SetShowMemoryNotes(ctx context.Context, show bool) error {
+	p, err := ports.PrincipalFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	s.thinking["notes:"+p.AccountID] = !show
+	return nil
+}
 
 func TestPersonalAgentRoutesActOnlyAsTheSessionAccount(t *testing.T) {
 	now := time.Now().UTC()
@@ -384,6 +407,12 @@ func TestPersonalAgentRoutesActOnlyAsTheSessionAccount(t *testing.T) {
 	if response := authenticatedJSON(handler, nigel, nigelCSRF, http.MethodPost, "/api/agent/thinking", `{"show":false}`); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"show_thinking":false`) {
 		t.Fatalf("thinking status=%d body=%s", response.Code, response.Body.String())
 	}
+	if response := authenticatedJSON(handler, nigel, nigelCSRF, http.MethodPost, "/api/agent/memory-notes", `{"show":false,"account_id":"partner"}`); response.Code != http.StatusBadRequest {
+		t.Fatalf("memory notes with account_id status=%d", response.Code)
+	}
+	if response := authenticatedJSON(handler, nigel, nigelCSRF, http.MethodPost, "/api/agent/memory-notes", `{"show":false}`); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"show_memory_notes":false`) {
+		t.Fatalf("memory notes status=%d body=%s", response.Code, response.Body.String())
+	}
 	if response := authenticatedJSON(handler, nigel, nigelCSRF, http.MethodPost, "/api/agent/heartbeat", `{"on":true}`); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"heartbeat":true`) {
 		t.Fatalf("heartbeat status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -392,7 +421,7 @@ func TestPersonalAgentRoutesActOnlyAsTheSessionAccount(t *testing.T) {
 		t.Fatalf("partner's heartbeat=%s", response.Body.String())
 	}
 	response = authenticatedJSON(handler, partner, partnerCSRF, http.MethodGet, "/api/agent", "")
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"model":"shared-default"`) || !strings.Contains(response.Body.String(), `"show_thinking":true`) {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"model":"shared-default"`) || !strings.Contains(response.Body.String(), `"show_thinking":true`) || !strings.Contains(response.Body.String(), `"show_memory_notes":true`) {
 		t.Fatalf("partner's view=%s", response.Body.String())
 	}
 }

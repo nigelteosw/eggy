@@ -74,6 +74,7 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 	if handled, err := s.reportFailure(ctx, turn.alias, input, outcome); handled || err != nil {
 		return err
 	}
+	outcome.result.Message.Content = s.withNotes(ctx, outcome.result.Message.Content, outcome.notes)
 	images := append(outcome.drawn.Images(), generatedImages(outcome.result.Message.Parts)...)
 	imageIDs := s.keepImages(ctx, outcome.trace.ID(), images)
 	if policy.RecordConversation {
@@ -91,6 +92,25 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 		return s.Conversation.Record(ctx, destination.FromContext(ctx).ConversationID(), recordedReply(outcome.result.Message, imageIDs), policy.Source)
 	}
 	return nil
+}
+
+// withNotes puts the "Noted" line under a reply, unless the person switched
+// it off. It goes on the reply itself, before it is recorded, because a web
+// thread is redrawn from the record and a line sent only to the surface would
+// vanish on the next refetch. A setting that cannot be read leaves the line
+// out rather than failing a turn that has already done its work.
+func (s *Service) withNotes(ctx context.Context, reply string, notes *memoryNotes) string {
+	line := notes.line()
+	if line == "" {
+		return reply
+	}
+	if show, err := s.Runtime.ShowMemoryNotes(ctx); err != nil || !show {
+		return reply
+	}
+	if strings.TrimSpace(reply) == "" {
+		return line
+	}
+	return reply + "\n\n" + line
 }
 
 // runCommand answers a slash command without starting a turn, reporting
@@ -208,6 +228,7 @@ type executed struct {
 	trace   *services.TraceTurn
 	drawn   *services.GeneratedImages
 	steered []ports.Message
+	notes   *memoryNotes
 }
 
 // execute runs the agent loop under a trace, with the surface showing it is
@@ -222,7 +243,8 @@ func (s *Service) execute(ctx, ownerContext context.Context, input ports.Message
 	// The trace opens before the loop's context is derived, so every model
 	// call and tool call the loop makes carries the trace ID.
 	ctx, trace := s.beginTrace(ctx, durableText, turn, policy)
-	options.OnEvent = turnEvents(onToolCall, trace)
+	notes := &memoryNotes{}
+	options.OnEvent = turnEvents(onToolCall, trace, notes)
 	// Only a direct owner turn is steerable: a scheduled turn is deliberately
 	// self-contained, and folding an owner message into one would hand it the
 	// ambient instruction that isolation exists to prevent.
@@ -250,7 +272,7 @@ func (s *Service) execute(ctx, ownerContext context.Context, input ports.Message
 	// step limit or that the owner stopped is the one whose trace is most
 	// worth having.
 	trace.Complete(ctx, result.Message.Content, runErr, result.Usage)
-	return ctx, executed{result: result, err: runErr, trace: trace, drawn: drawn, steered: steered}
+	return ctx, executed{result: result, err: runErr, trace: trace, drawn: drawn, steered: steered, notes: notes}
 }
 
 // beginTrace opens the turn's trace. A failed session lookup costs the trace
@@ -539,15 +561,14 @@ func durableMessageText(message ports.Message) string {
 	return text
 }
 
-// turnEvents fans the loop's event stream out to the live "Calling <tool>..."
-// indicator.
-// turnEvents is the one subscriber to the loop's event stream. It feeds two
+// turnEvents is the one subscriber to the loop's event stream. It feeds three
 // consumers that want the same moments for different reasons: the surface's
-// live "Calling X..." indicator, and the trace. Keeping them on one
-// subscription is what guarantees the record and what the owner watched
+// live "Calling X..." indicator, the trace, and the "Noted" line. Keeping them
+// on one subscription is what guarantees the record and what the owner saw
 // describe the same turn.
-func turnEvents(onToolCall func(ports.ToolCall), trace *services.TraceTurn) func(agent.Event) {
+func turnEvents(onToolCall func(ports.ToolCall), trace *services.TraceTurn, notes *memoryNotes) func(agent.Event) {
 	return func(event agent.Event) {
+		notes.observe(event)
 		switch event.Kind {
 		case agent.EventToolStart:
 			onToolCall(event.Call)

@@ -65,6 +65,10 @@ type AgentRuntimeState struct {
 	// as a separate "Thinking:" message. Defaults to false (shown), so
 	// state persisted before this field existed keeps today's behavior.
 	HideThinking bool `json:"hide_thinking,omitempty"`
+	// HideMemoryNotes suppresses the "Noted" line a turn puts under its reply
+	// when it wrote to USER.md or MEMORY.md. Shown by default, for the reason
+	// HideThinking is a negative: a missing field keeps the default.
+	HideMemoryNotes bool `json:"hide_memory_notes,omitempty"`
 	// Heartbeat is this account's own switch for periodic check-ins. Off
 	// until the person turns it on: an unprompted message is something they
 	// should have asked for, and the deployment's heartbeat section only

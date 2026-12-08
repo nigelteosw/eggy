@@ -32,7 +32,12 @@ them; creating one stays conversational, because an instruction is prose.
 ### Two kinds
 
 `kind=agent` — the default — starts a self-contained read-only agent turn with
-the instruction as its request.
+the instruction as its request. Its reply is recorded in the conversation once
+delivered, as a reminder's is, so the next run of a recurring schedule — and
+your own reply to it — can see what it said. It can search past conversation
+with `recall_conversation` and append a note to your memory (`memory` with
+`add` only: nothing replaced or removed, and never `SOUL.md`), which is how a
+daily lesson knows not to repeat yesterday's topic.
 
 `kind=reminder` delivers the instruction verbatim at fire time **with no model
 call at all**. When you want exactly these words at exactly this time, a

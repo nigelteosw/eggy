@@ -127,6 +127,21 @@ func (r *AgentRuntime) SetShowThinking(ctx context.Context, show bool) error {
 	return r.update(ctx, func(state *ports.State) { state.Agent.HideThinking = !show })
 }
 
+// ShowMemoryNotes reports whether a turn that wrote to USER.md or MEMORY.md
+// says what it noted, in one line under its reply. Defaults to true.
+func (r *AgentRuntime) ShowMemoryNotes(ctx context.Context) (bool, error) {
+	state, err := r.store.Load(ctx)
+	if err != nil {
+		return false, err
+	}
+	return !state.Agent.HideMemoryNotes, nil
+}
+
+// SetShowMemoryNotes sets whether that line is shown.
+func (r *AgentRuntime) SetShowMemoryNotes(ctx context.Context, show bool) error {
+	return r.update(ctx, func(state *ports.State) { state.Agent.HideMemoryNotes = !show })
+}
+
 // Theme reports the acting account's own panel palette, or "" when it has not
 // chosen one and follows the deployment default.
 func (r *AgentRuntime) Theme(ctx context.Context) (string, error) {

@@ -22,13 +22,13 @@ import (
 )
 
 var settingsToolSchema = json.RawMessage(`{"type":"object","properties":{` +
-	`"action":{"type":"string","enum":["show","list_models","search_models","add_model","select_model","set_effort","set_thinking","set_mode","set_checkins","set_checkin_schedule","show_theme","set_theme"]},` +
+	`"action":{"type":"string","enum":["show","list_models","search_models","add_model","select_model","set_effort","set_thinking","set_memory_notes","set_mode","set_checkins","set_checkin_schedule","show_theme","set_theme"]},` +
 	`"query":{"type":"string","description":"search_models: words from the model's name, such as \"gemini flash image\"."},` +
 	`"model":{"type":"string","description":"add_model: the exact OpenRouter model ID that search_models returned."},` +
 	`"alias":{"type":"string","description":"add_model: a short name for the new model, lowercase letters, digits and dashes. select_model: the alias to switch to, or \"default\"."},` +
 	`"provider":{"type":"string","description":"add_model or search_models: the OpenRouter provider entry, only when more than one is configured."},` +
 	`"effort":{"type":"string","description":"set_effort: one of the active model's efforts that show lists, or \"default\"."},` +
-	`"on":{"type":"boolean","description":"set_thinking: show the model's reasoning. set_checkins: check in on this person."},` +
+	`"on":{"type":"boolean","description":"set_thinking: show the model's reasoning. set_memory_notes: show the Noted line. set_checkins: check in on this person."},` +
 	`"mode":{"type":"string","enum":["strict","normal"],"description":"set_mode: strict asks before every tool, normal before anything that changes or sends."},` +
 	`"interval":{"type":"string","description":"set_checkin_schedule: how often, such as \"2h\" or \"30m\", or \"off\". Omit to keep it."},` +
 	`"active_hours":{"type":"string","description":"set_checkin_schedule: \"08:00-22:00\" in the deployment's timezone, or \"always\". Omit to keep it."},` +
@@ -60,6 +60,7 @@ func (t settingsTool) Definition() ports.ToolDefinition {
 			"add_model: add an OpenRouter model as a new alias -- search first and pass the exact ID; Eggy restarts to load it. " +
 			"select_model: switch this person to a configured alias from their next message on; \"default\" goes back to the default. " +
 			"set_effort: how hard the active model reasons. set_thinking: whether this person sees the model's reasoning. " +
+			"set_memory_notes: whether a reply that saved something to their USER.md or MEMORY.md ends with a short \"📝 Noted:\" line saying what. " +
 			"set_mode: when you ask before using a tool, strict or normal; only the person can choose auto (never asking), themselves, with /mode auto or in Settings. " +
 			"set_checkins: whether you check in on this person, only when they ask for it. " +
 			"set_checkin_schedule: how often check-ins run, between which hours, and what they look for -- shared by everyone; Eggy restarts to apply it. " +
@@ -171,6 +172,8 @@ func (t settingsTool) Execute(ctx context.Context, raw json.RawMessage) (json.Ra
 		return t.setEffort(ctx, strings.TrimSpace(input.Effort))
 	case "set_thinking":
 		return t.setThinking(ctx, input.On)
+	case "set_memory_notes":
+		return t.setMemoryNotes(ctx, input.On)
 	case "set_mode":
 		return t.setMode(ctx, input.Mode)
 	case "set_checkins":
@@ -413,6 +416,7 @@ type personalSettings struct {
 	Effort       string   `json:"effort"`
 	Efforts      []string `json:"efforts,omitempty"`
 	Thinking     bool     `json:"thinking_shown"`
+	MemoryNotes  bool     `json:"memory_notes_shown"`
 	WhenIAsk     string   `json:"when_i_ask,omitempty"`
 	CheckIns     bool     `json:"check_ins"`
 }
@@ -469,10 +473,14 @@ func (t settingsTool) show(ctx context.Context) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
+	notes, err := runtime.ShowMemoryNotes(ctx)
+	if err != nil {
+		return nil, err
+	}
 	view := settingsView{
 		Personal: personalSettings{
 			Model: model, DefaultModel: t.s.DefaultModel, Models: t.s.ModelAliases,
-			Effort: effort, Efforts: runtime.ReasoningEfforts(model), Thinking: thinking, CheckIns: checkIns,
+			Effort: effort, Efforts: runtime.ReasoningEfforts(model), Thinking: thinking, MemoryNotes: notes, CheckIns: checkIns,
 		},
 		ElsewhereChanged: elsewhereChanged,
 	}
@@ -626,6 +634,20 @@ func (t settingsTool) setThinking(ctx context.Context, on *bool) (json.RawMessag
 		return result("Thinking shown: the model's reasoning appears before its replies, when the provider sends it. This does not make it reason more; set_effort does.")
 	}
 	return result("Thinking hidden.")
+}
+
+// setMemoryNotes switches the "Noted" line under replies that saved something.
+func (t settingsTool) setMemoryNotes(ctx context.Context, on *bool) (json.RawMessage, error) {
+	if on == nil {
+		return nil, errors.New("set_memory_notes needs on")
+	}
+	if err := t.s.AgentRuntime.SetShowMemoryNotes(ctx, *on); err != nil {
+		return nil, err
+	}
+	if *on {
+		return result("Noted line shown: a reply that saved something to memory ends with a short line saying what.")
+	}
+	return result("Noted line hidden. Memory is still kept, just not announced.")
 }
 
 // setMode changes how much the person is asked, but never to auto. AGENTS.md

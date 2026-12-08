@@ -228,3 +228,32 @@ func TestRuntimePolicyPointsSelfQuestionsAtSettings(t *testing.T) {
 		t.Fatalf("policy names settings without the tool: %s", policy)
 	}
 }
+
+// The policy says what Eggy must not do; the working style says what helping
+// looks like, and every turn carries it. Its one tool-dependent line -- look
+// before asking -- names only tools the turn has, like every other fragment.
+func TestWorkingStyleTravelsWithEveryTurnAndNamesOnlyItsTools(t *testing.T) {
+	bare := renderRuntimePolicy(nil)
+	for _, habit := range []string{"Working style", "Do the thing", "Lead with the answer", "Have a view", "Close loops", "Stay in voice"} {
+		if !strings.Contains(bare, habit) {
+			t.Fatalf("policy lacks %q: %s", habit, bare)
+		}
+	}
+	if strings.Contains(bare, "recall_conversation") {
+		t.Fatalf("a turn without recall is told to use it: %s", bare)
+	}
+	if policy := renderRuntimePolicy([]string{"recall_conversation"}); !strings.Contains(policy, "recall_conversation") {
+		t.Fatalf("policy=%s", policy)
+	}
+}
+
+// Memory says when to save, not only how, and that the Noted line under
+// earlier replies is the surface's, never something to write.
+func TestMemoryPolicyNamesWhatToSave(t *testing.T) {
+	policy := renderRuntimePolicy([]string{"memory"})
+	for _, trigger := range []string{"correct", "preference", "decision", "remember", "📝 Noted"} {
+		if !strings.Contains(policy, trigger) {
+			t.Fatalf("memory policy lacks %q: %s", trigger, policy)
+		}
+	}
+}

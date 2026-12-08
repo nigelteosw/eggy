@@ -36,19 +36,19 @@ type MCPPreviewer interface {
 // registerMCPApprovalRoutes mounts the enable-with-approvals routes. The approval
 // write is config, so it is always mounted; the preview needs the running
 // manager, so it is mounted only when one exists.
-func registerMCPApprovalRoutes(mux *http.ServeMux, guard func(http.HandlerFunc) http.Handler, configPath string, previewer MCPPreviewer) {
-	mux.Handle("PUT /api/config/mcp/{name}/approval", guard(mcpApprovalRoute(configPath)))
+func registerMCPApprovalRoutes(mount mounter, configPath string, previewer MCPPreviewer) {
+	mount("PUT /api/config/mcp/{name}/approval", admin, mcpApprovalRoute(configPath))
 	if previewer != nil {
-		mux.Handle("POST /api/config/mcp/{name}/preview", guard(mcpPreviewRoute(previewer)))
+		mount("POST /api/config/mcp/{name}/preview", admin, mcpPreviewRoute(previewer))
 		return
 	}
 	// No MCP manager runs: no server existed at boot. Any server added since
 	// loads after a restart, which is what the review then says.
-	mux.Handle("POST /api/config/mcp/{name}/preview", guard(func(w http.ResponseWriter, _ *http.Request) {
+	mount("POST /api/config/mcp/{name}/preview", admin, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		_ = json.NewEncoder(w).Encode(map[string]any{"restart": true, "error": ErrMCPRestartRequired.Error()})
-	}))
+	})
 }
 
 func mcpApprovalRoute(configPath string) http.HandlerFunc {

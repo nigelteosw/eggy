@@ -51,7 +51,7 @@ func TestTelegramPairingRouteReturnsCredentialURLAndStoresOnlyHash(t *testing.T)
 	response := httptest.NewRecorder()
 	request := asAccount(httptest.NewRequest(http.MethodPost, "/api/accounts/nigel/telegram/pairing", nil), "nigel", "nigel")
 	fill := func(dst []byte) error { copy(dst, raw[:]); return nil }
-	telegramPairingCreateRoute(store, "eggy_bot", fill, func() time.Time { return now })(response, request)
+	telegramPairingCreateRoute(nil, store, "eggy_bot", fill, func() time.Time { return now })(response, request)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "https://t.me/eggy_bot?start=") || strings.Contains(response.Body.String(), `"code"`) {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -67,7 +67,7 @@ func TestDiscordLinkRouteReturnsTheCommandUnderTheDiscordConnection(t *testing.T
 	response := httptest.NewRecorder()
 	request := asAccount(httptest.NewRequest(http.MethodPost, "/api/accounts/nigel/discord/link", nil), "nigel", "nigel")
 	fill := func(dst []byte) error { copy(dst, raw[:]); return nil }
-	discordLinkCreateRoute(store, "4242", fill, func() time.Time { return now })(response, request)
+	discordLinkCreateRoute(nil, store, "4242", fill, func() time.Time { return now })(response, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -86,7 +86,7 @@ func TestDiscordLinkRouteReturnsTheCommandUnderTheDiscordConnection(t *testing.T
 	}
 	// Without a store the route says so instead of minting nothing.
 	response = httptest.NewRecorder()
-	discordLinkCreateRoute(nil, "", fill, time.Now)(response, request)
+	discordLinkCreateRoute(nil, nil, "", fill, time.Now)(response, request)
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status=%d", response.Code)
 	}
@@ -96,8 +96,8 @@ func TestIdentityLinkRoutesAreSelfOnly(t *testing.T) {
 	store := &fakeIdentityLinks{}
 	fill := func(dst []byte) error { return nil }
 	for name, handler := range map[string]http.HandlerFunc{
-		"telegram": telegramPairingCreateRoute(store, "eggy_bot", fill, time.Now),
-		"discord":  discordLinkCreateRoute(store, "", fill, time.Now),
+		"telegram": telegramPairingCreateRoute(nil, store, "eggy_bot", fill, time.Now),
+		"discord":  discordLinkCreateRoute(nil, store, "", fill, time.Now),
 	} {
 		response := httptest.NewRecorder()
 		request := asAccount(httptest.NewRequest(http.MethodPost, "/api/accounts/partner/x", nil), "partner", "nigel")
@@ -117,7 +117,7 @@ func TestUnlinkRoutesDeletePendingAndConfigBindingPerConnection(t *testing.T) {
 	}
 	store := &fakeIdentityLinks{}
 	response := httptest.NewRecorder()
-	telegramUnlinkRoute(path, store)(response, asAccount(httptest.NewRequest(http.MethodDelete, "/api/accounts/nigel/telegram", nil), "nigel", "nigel"))
+	telegramUnlinkRoute(nil, path, store)(response, asAccount(httptest.NewRequest(http.MethodDelete, "/api/accounts/nigel/telegram", nil), "nigel", "nigel"))
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -129,7 +129,7 @@ func TestUnlinkRoutesDeletePendingAndConfigBindingPerConnection(t *testing.T) {
 		t.Fatalf("unlinking Telegram touched Discord: %#v", account)
 	}
 	response = httptest.NewRecorder()
-	discordUnlinkRoute(path, store)(response, asAccount(httptest.NewRequest(http.MethodDelete, "/api/accounts/nigel/discord", nil), "nigel", "nigel"))
+	discordUnlinkRoute(nil, path, store)(response, asAccount(httptest.NewRequest(http.MethodDelete, "/api/accounts/nigel/discord", nil), "nigel", "nigel"))
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}

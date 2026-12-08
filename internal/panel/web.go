@@ -296,11 +296,24 @@ func writeMode(mode string, theme func() string, login string) http.HandlerFunc 
 // remain conversational.
 // configPath may be empty in tests that only exercise login/session/logout.
 func NewWebHandler(configPath string, webConfig WebUIConfig) http.Handler {
+	mux := http.NewServeMux()
+	mountWebRoutes(configPath, webConfig, mux)
+	return mux
+}
+
+// routeMux is where routes land: the ServeMux, or a test's recorder.
+type routeMux interface {
+	Handle(pattern string, handler http.Handler)
+}
+
+// mountWebRoutes mounts every route on mux and returns the routes with the
+// access level each declared.
+func mountWebRoutes(configPath string, webConfig WebUIConfig, mux routeMux) webRoutes {
 	now := webConfig.Now
 	if now == nil {
 		now = time.Now
 	}
-	r := webRoutes{mux: http.NewServeMux(), configPath: configPath, web: webConfig, now: now, limiter: newVerifyLimiter()}
+	r := webRoutes{mux: mux, levels: map[string]access{}, configPath: configPath, web: webConfig, now: now, limiter: newVerifyLimiter()}
 	r.mountLogin()
 	r.mountSettings()
 	r.mountAccounts()
@@ -308,13 +321,16 @@ func NewWebHandler(configPath string, webConfig WebUIConfig) http.Handler {
 	r.mountChat()
 	r.mountAgent()
 	r.mountFeatures()
-	r.mux.Handle("POST /api/restart", r.guard(newRestartHandler(webConfig.Restarter, configPath, webConfig.Getenv)))
-	return r.mux
+	r.mount("POST /api/restart", admin, newRestartHandler(webConfig.Restarter, configPath, webConfig.Getenv))
+	return r
 }
 
 // webRoutes is what every route group mounts with.
 type webRoutes struct {
-	mux        *http.ServeMux
+	mux routeMux
+	// levels is every mounted pattern's declared access, for the test that
+	// requires one on every route.
+	levels     map[string]access
 	configPath string
 	web        WebUIConfig
 	now        func() time.Time
@@ -333,27 +349,27 @@ func (r webRoutes) guard(next http.HandlerFunc) http.Handler {
 // mountLogin is the page itself, the public mode probe, and signing in and
 // out.
 func (r webRoutes) mountLogin() {
-	mux, web := r.mux, r.web
+	web := r.web
 	throttle := session.NewLoginThrottle(r.now)
-	mux.Handle("GET /", webUIHandler())
-	mux.HandleFunc("GET /api/mode", writeMode(modeNormal, configuredTheme(r.configPath), loginKind(web)))
-	mux.HandleFunc("POST /api/login", handlePasswordLogin(r.configPath, web, throttle, r.limiter, dummyPasswordHash(), r.now))
-	mux.HandleFunc("POST /api/login/link", handleWebLoginLinkRedeem(r.configPath, web, throttle, r.now))
+	r.mount("GET /", public, webUIHandler().ServeHTTP)
+	r.mount("GET /api/mode", public, writeMode(modeNormal, configuredTheme(r.configPath), loginKind(web)))
+	r.mount("POST /api/login", public, handlePasswordLogin(r.configPath, web, throttle, r.limiter, dummyPasswordHash(), r.now))
+	r.mount("POST /api/login/link", public, handleWebLoginLinkRedeem(r.configPath, web, throttle, r.now))
 	// Any other method on the credential routes is 405, not the asset
 	// server's 404: a GET with a password in the query string must not be
 	// mistaken for a missing page.
 	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-		mux.HandleFunc(method+" /api/login", methodNotAllowed)
-		mux.HandleFunc(method+" /api/login/link", methodNotAllowed)
+		r.mount(method+" /api/login", public, methodNotAllowed)
+		r.mount(method+" /api/login/link", public, methodNotAllowed)
 	}
-	mux.Handle("POST /api/logout", r.guard(handleAccountLogout(web)))
-	mux.Handle("GET /api/me/sessions", r.guard(mySessionsRoute(web, r.now)))
-	mux.Handle("POST /api/me/sessions/revoke-others", r.guard(myRevokeOtherSessionsRoute(web)))
-	mux.Handle("POST /api/me/sessions/{id}/revoke", r.guard(myRevokeSessionRoute(web, r.now)))
+	r.mount("POST /api/logout", personal, handleAccountLogout(web))
+	r.mount("GET /api/me/sessions", personal, mySessionsRoute(web, r.now))
+	r.mount("POST /api/me/sessions/revoke-others", personal, myRevokeOtherSessionsRoute(web))
+	r.mount("POST /api/me/sessions/{id}/revoke", personal, myRevokeSessionRoute(web, r.now))
 	// What the running process has switched on rides on the authenticated
 	// session, not on the public mode probe: whether a deployment tracks
 	// spending is not for an anonymous caller to learn.
-	mux.Handle("GET /api/session", r.guard(handleAccountSession(enabledFeatures(web), web.RestartPending)))
+	r.mount("GET /api/session", personal, handleAccountSession(web.Accounts, enabledFeatures(web), web.RestartPending))
 }
 
 // enabledFeatures names the optional capabilities this process has, so the
@@ -378,156 +394,158 @@ func enabledFeatures(web WebUIConfig) []string {
 // mountSettings is the settings cards: one route pair per config section,
 // models, the raw document, and the weather card's settings.
 func (r webRoutes) mountSettings() {
-	mux, path, web := r.mux, r.configPath, r.web
+	path, web := r.configPath, r.web
 	for name, section := range configSections {
-		mux.Handle("GET /api/config/"+name, r.guard(webConfigGetRoute(path, section, web)))
-		mux.Handle("POST /api/config/"+name, r.guard(webConfigSetRoute(path, name, section, web)))
+		r.mount("GET /api/config/"+name, admin, webConfigGetRoute(path, section, web))
+		r.mount("POST /api/config/"+name, admin, webConfigSetRoute(path, name, section, web))
 	}
-	mux.Handle("GET /api/config/models/available", r.guard(newModelDiscoveryHandler(web.ModelDiscovery)))
-	mux.Handle("DELETE /api/config/models/{alias}", r.guard(webModelRemoveRoute(path)))
-	mux.Handle("GET /api/config/raw", r.guard(rawConfigGetRoute(path)))
-	mux.Handle("POST /api/config/raw", r.guard(rawConfigSetRoute(path, web.Getenv, nil)))
-	mux.Handle("GET /api/config/weather", r.guard(weatherSettingsGetRoute(path, web)))
-	mux.Handle("POST /api/config/weather", r.guard(weatherSettingsSetRoute(path, web)))
-	mux.Handle("DELETE /api/config/weather/key", r.guard(weatherKeyClearRoute(web)))
+	r.mount("GET /api/config/models/available", admin, newModelDiscoveryHandler(web.ModelDiscovery))
+	r.mount("DELETE /api/config/models/{alias}", admin, webModelRemoveRoute(path))
+	r.mount("GET /api/config/raw", admin, rawConfigGetRoute(path))
+	r.mount("POST /api/config/raw", admin, rawConfigSetRoute(path, web.Getenv, nil))
+	r.mount("GET /api/config/weather", admin, weatherSettingsGetRoute(path, web))
+	r.mount("POST /api/config/weather", admin, weatherSettingsSetRoute(path, web))
+	r.mount("DELETE /api/config/weather/key", admin, weatherKeyClearRoute(web))
 }
 
 // mountAccounts is the accounts card and each person's chat links. Every
 // write is a config mutation; the routes add only who-may-do-what and the
 // live enrollment and session state.
 func (r webRoutes) mountAccounts() {
-	mux, path, web := r.mux, r.configPath, r.web
-	mux.Handle("GET /api/config/accounts", r.guard(accountsGetRoute(path, web, r.now)))
-	mux.Handle("POST /api/config/accounts", r.guard(accountAddRoute(path, web, r.limiter)))
-	mux.Handle("POST /api/config/accounts/convert", r.guard(accountsConvertRoute(path, web)))
-	mux.Handle("PATCH /api/config/accounts/{id}", r.guard(accountEditRoute(path)))
-	mux.Handle("DELETE /api/config/accounts/{id}", r.guard(accountRemoveRoute(path, web)))
-	mux.Handle("POST /api/config/accounts/{id}/password", r.guard(accountPasswordRoute(path, web, r.limiter, r.now)))
-	mux.Handle("POST /api/config/accounts/{id}/revoke-sessions", r.guard(accountRevokeSessionsRoute(path, web)))
-	mux.Handle("POST /api/config/telegram/enabled", r.guard(telegramEnabledRoute(path, web)))
+	path, web := r.configPath, r.web
+	r.mount("GET /api/config/accounts", admin, accountsGetRoute(path, web, r.now))
+	r.mount("POST /api/config/accounts", admin, accountAddRoute(path, web, r.limiter))
+	r.mount("POST /api/config/accounts/convert", admin, accountsConvertRoute(path, web))
+	r.mount("PATCH /api/config/accounts/{id}", admin, accountEditRoute(path))
+	r.mount("DELETE /api/config/accounts/{id}", admin, accountRemoveRoute(path, web))
+	// Personal until Task 4's /api/me/password: the handler lets anyone
+	// change their own and needs an admin for anyone else's.
+	r.mount("POST /api/config/accounts/{id}/password", personal, accountPasswordRoute(path, web, r.limiter, r.now))
+	r.mount("POST /api/config/accounts/{id}/revoke-sessions", admin, accountRevokeSessionsRoute(path, web))
+	r.mount("POST /api/config/telegram/enabled", admin, telegramEnabledRoute(path, web))
 	if web.IdentityLinks != nil && web.TelegramBotUsername != "" {
-		mux.Handle("POST /api/accounts/{id}/telegram/pairing", r.guard(telegramPairingCreateRoute(web.IdentityLinks, web.TelegramBotUsername, cryptoRead, r.now)))
+		r.mount("POST /api/accounts/{id}/telegram/pairing", personal, telegramPairingCreateRoute(web.Accounts, web.IdentityLinks, web.TelegramBotUsername, cryptoRead, r.now))
 	}
-	mux.Handle("DELETE /api/accounts/{id}/telegram", r.guard(telegramUnlinkRoute(path, web.IdentityLinks)))
+	r.mount("DELETE /api/accounts/{id}/telegram", personal, telegramUnlinkRoute(web.Accounts, path, web.IdentityLinks))
 	if web.IdentityLinks != nil && web.DiscordLinking {
-		mux.Handle("POST /api/accounts/{id}/discord/link", r.guard(discordLinkCreateRoute(web.IdentityLinks, web.DiscordApplicationID, cryptoRead, r.now)))
+		r.mount("POST /api/accounts/{id}/discord/link", personal, discordLinkCreateRoute(web.Accounts, web.IdentityLinks, web.DiscordApplicationID, cryptoRead, r.now))
 	}
-	mux.Handle("DELETE /api/accounts/{id}/discord", r.guard(discordUnlinkRoute(path, web.IdentityLinks)))
+	r.mount("DELETE /api/accounts/{id}/discord", personal, discordUnlinkRoute(web.Accounts, path, web.IdentityLinks))
 	// The Discord card: config plus the one credential set from the panel.
-	mux.Handle("GET /api/config/discord", r.guard(discordGetRoute(path, web)))
-	mux.Handle("POST /api/config/discord", r.guard(discordSetRoute(path, web)))
-	mux.Handle("DELETE /api/config/discord/token", r.guard(discordTokenClearRoute(web)))
+	r.mount("GET /api/config/discord", admin, discordGetRoute(path, web))
+	r.mount("POST /api/config/discord", admin, discordSetRoute(path, web))
+	r.mount("DELETE /api/config/discord/token", admin, discordTokenClearRoute(web))
 }
 
 // mountIntegrations is MCP servers and the shared Google connection.
 func (r webRoutes) mountIntegrations() {
-	mux, path, web := r.mux, r.configPath, r.web
+	path, web := r.configPath, r.web
 	var mcpOwnerOf func(string) string
 	if web.Marketplace != nil {
 		mcpOwnerOf = web.Marketplace.OwnerOf
 	}
-	mux.Handle("GET /api/config/mcp", r.guard(webMCPListRoute(path, mcpOwnerOf)))
-	mux.Handle("POST /api/config/mcp", r.guard(webMCPSetRoute(path)))
-	mux.Handle("DELETE /api/config/mcp/{name}", r.guard(webMCPRemoveRoute(path)))
-	registerMCPApprovalRoutes(mux, r.guard, path, web.MCPPreview)
+	r.mount("GET /api/config/mcp", admin, webMCPListRoute(path, mcpOwnerOf))
+	r.mount("POST /api/config/mcp", admin, webMCPSetRoute(path))
+	r.mount("DELETE /api/config/mcp/{name}", admin, webMCPRemoveRoute(path))
+	registerMCPApprovalRoutes(r.mount, path, web.MCPPreview)
 	// Starting an OAuth flow is owner-only: an anonymous visitor who could
 	// reach this would bind their own account as Eggy's credential for that
 	// server. The matching callback is deliberately not session-gated -- it is
 	// the provider's redirect, authenticated by the state parameter it carries.
 	if web.MCP != nil {
-		mux.Handle("GET /auth/mcp/{server}", r.guard(webMCPLoginRoute(web.MCP)))
+		r.mount("GET /auth/mcp/{server}", admin, webMCPLoginRoute(web.MCP))
 	}
 	if web.GoogleLogin != nil {
-		mux.Handle("GET "+googleLoginPath, r.guard(webGoogleLoginRoute(web.GoogleLogin)))
+		r.mount("GET "+googleLoginPath, admin, webGoogleLoginRoute(web.GoogleLogin))
 	}
-	mux.Handle("POST /api/config/google/expected-email", r.guard(expectedEmailSetRoute(path)))
+	r.mount("POST /api/config/google/expected-email", admin, expectedEmailSetRoute(path))
 }
 
 // mountChat is web chat: threads, their live stream, and approvals decided
 // from a chat.
 func (r webRoutes) mountChat() {
-	mux, web := r.mux, r.web
-	mux.Handle("GET /api/chat/threads", r.guard(newThreadListHandler(web.Threads)))
+	web := r.web
+	r.mount("GET /api/chat/threads", personal, newThreadListHandler(web.Threads))
 	if web.SlashCommands != nil {
 		list := web.SlashCommands
-		mux.Handle("GET /api/chat/commands", r.guard(func(w http.ResponseWriter, req *http.Request) {
+		r.mount("GET /api/chat/commands", personal, func(w http.ResponseWriter, req *http.Request) {
 			writeJSON(w, map[string]any{"commands": list(req.Context())})
-		}))
+		})
 	}
-	mux.Handle("POST /api/chat/threads", r.guard(newThreadCreateHandler(web.Threads, r.now)))
-	mux.Handle("PATCH /api/chat/threads/{id}", r.guard(newThreadRenameHandler(web.Threads)))
-	mux.Handle("DELETE /api/chat/threads/{id}", r.guard(newThreadDeleteHandler(web.Threads)))
-	mux.Handle("GET /api/chat/threads/{id}/history", r.guard(newThreadHistoryHandler(web.Threads, web.Memory, web.Traces)))
-	mux.Handle("GET /api/chat/threads/{id}/stream", r.guard(newThreadStreamHandler(web.ChatHub, web.Threads, sessionRevalidator(web, r.now))))
-	mux.Handle("POST /api/chat/threads/{id}/send", r.guard(newThreadSendHandler(web.Enqueue, web.Threads)))
-	mux.Handle("POST /api/chat/threads/{id}/stop", r.guard(newThreadStopHandler(web.Stop, web.Threads)))
-	mux.Handle("POST /api/chat/approve", r.guard(newChatApproveHandler(web.Enqueue)))
+	r.mount("POST /api/chat/threads", personal, newThreadCreateHandler(web.Threads, r.now))
+	r.mount("PATCH /api/chat/threads/{id}", personal, newThreadRenameHandler(web.Threads))
+	r.mount("DELETE /api/chat/threads/{id}", personal, newThreadDeleteHandler(web.Threads))
+	r.mount("GET /api/chat/threads/{id}/history", personal, newThreadHistoryHandler(web.Threads, web.Memory, web.Traces))
+	r.mount("GET /api/chat/threads/{id}/stream", personal, newThreadStreamHandler(web.ChatHub, web.Threads, sessionRevalidator(web, r.now)))
+	r.mount("POST /api/chat/threads/{id}/send", personal, newThreadSendHandler(web.Enqueue, web.Threads))
+	r.mount("POST /api/chat/threads/{id}/stop", personal, newThreadStopHandler(web.Stop, web.Threads))
+	r.mount("POST /api/chat/approve", personal, newChatApproveHandler(web.Enqueue))
 }
 
 // mountAgent is how Eggy behaves for the signed-in person: tools, approvals
 // and their mode, model, look, heartbeat, and the documents it reads.
 func (r webRoutes) mountAgent() {
-	mux, web := r.mux, r.web
+	web := r.web
 	agent, mode := web.Agent, web.ApprovalMode
-	mux.Handle("GET /api/tools", r.guard(newToolListHandler(web.Tools)))
-	mux.Handle("GET /api/approvals", r.guard(newApprovalListHandler(web.Approvals, r.now)))
-	mux.Handle("GET /api/approvals/mode", r.guard(newApprovalModeHandler(mode, false)))
-	mux.Handle("POST /api/approvals/mode", r.guard(newApprovalModeHandler(mode, true)))
-	mux.Handle("GET /api/agent", r.guard(newAgentHandler(agent, mode)))
-	mux.Handle("POST /api/agent/model", r.guard(newAgentModelHandler(agent, mode)))
-	mux.Handle("POST /api/agent/effort", r.guard(newAgentEffortHandler(agent, mode)))
-	mux.Handle("POST /api/agent/thinking", r.guard(newAgentThinkingHandler(agent, mode)))
-	mux.Handle("POST /api/agent/memory-notes", r.guard(newAgentMemoryNotesHandler(agent, mode)))
-	mux.Handle("POST /api/agent/theme", r.guard(newAgentThemeHandler(agent, mode)))
-	mux.Handle("POST /api/agent/look", r.guard(newAgentLookHandler(agent, mode)))
-	mux.Handle("POST /api/agent/themes", r.guard(newAgentThemeSaveHandler(agent, mode)))
-	mux.Handle("DELETE /api/agent/themes/{name}", r.guard(newAgentThemeDeleteHandler(agent, mode)))
-	mux.Handle("POST /api/agent/heartbeat", r.guard(newAgentHeartbeatHandler(agent, mode)))
-	mux.Handle("GET /api/context/watch", r.guard(newWatchGetRoute(web.Documents)))
-	mux.Handle("POST /api/context/watch", r.guard(newWatchSetRoute(web.Documents)))
-	mux.Handle("GET /api/context/soul", r.guard(newSoulGetRoute(web.Documents)))
-	mux.Handle("POST /api/context/soul", r.guard(newSoulSetRoute(web.Documents)))
-	mux.Handle("GET /api/schedules", r.guard(newScheduleListHandler(web.Schedules)))
-	mux.Handle("DELETE /api/schedules/{id}", r.guard(newScheduleDeleteHandler(web.Schedules)))
+	r.mount("GET /api/tools", personal, newToolListHandler(web.Tools))
+	r.mount("GET /api/approvals", personal, newApprovalListHandler(web.Approvals, r.now))
+	r.mount("GET /api/approvals/mode", personal, newApprovalModeHandler(mode, false))
+	r.mount("POST /api/approvals/mode", personal, newApprovalModeHandler(mode, true))
+	r.mount("GET /api/agent", personal, newAgentHandler(agent, mode))
+	r.mount("POST /api/agent/model", personal, newAgentModelHandler(agent, mode))
+	r.mount("POST /api/agent/effort", personal, newAgentEffortHandler(agent, mode))
+	r.mount("POST /api/agent/thinking", personal, newAgentThinkingHandler(agent, mode))
+	r.mount("POST /api/agent/memory-notes", personal, newAgentMemoryNotesHandler(agent, mode))
+	r.mount("POST /api/agent/theme", personal, newAgentThemeHandler(agent, mode))
+	r.mount("POST /api/agent/look", personal, newAgentLookHandler(agent, mode))
+	r.mount("POST /api/agent/themes", personal, newAgentThemeSaveHandler(agent, mode))
+	r.mount("DELETE /api/agent/themes/{name}", personal, newAgentThemeDeleteHandler(agent, mode))
+	r.mount("POST /api/agent/heartbeat", personal, newAgentHeartbeatHandler(agent, mode))
+	r.mount("GET /api/context/watch", personal, newWatchGetRoute(web.Documents))
+	r.mount("POST /api/context/watch", personal, newWatchSetRoute(web.Documents))
+	r.mount("GET /api/context/soul", personal, newSoulGetRoute(web.Documents))
+	r.mount("POST /api/context/soul", personal, newSoulSetRoute(web.Documents))
+	r.mount("GET /api/schedules", personal, newScheduleListHandler(web.Schedules))
+	r.mount("DELETE /api/schedules/{id}", personal, newScheduleDeleteHandler(web.Schedules))
 }
 
 // mountFeatures is each optional capability's own routes, mounted only when
 // the process has it: an absent feature has no route at all.
 func (r webRoutes) mountFeatures() {
-	mux, web := r.mux, r.web
+	web := r.web
 	if web.Skills != nil {
-		mux.Handle("GET /api/skills", r.guard(skillsListRoute(web.Skills)))
-		mux.Handle("POST /api/skills", r.guard(skillsCreateRoute(web.Skills)))
-		mux.Handle("GET /api/skills/{name}", r.guard(skillsGetRoute(web.Skills)))
-		mux.Handle("PUT /api/skills/{name}", r.guard(skillsUpdateRoute(web.Skills)))
-		mux.Handle("DELETE /api/skills/{name}", r.guard(skillsDeleteRoute(web.Skills)))
+		r.mount("GET /api/skills", personal, skillsListRoute(web.Skills))
+		r.mount("POST /api/skills", personal, skillsCreateRoute(web.Skills))
+		r.mount("GET /api/skills/{name}", personal, skillsGetRoute(web.Skills))
+		r.mount("PUT /api/skills/{name}", personal, skillsUpdateRoute(web.Skills))
+		r.mount("DELETE /api/skills/{name}", personal, skillsDeleteRoute(web.Skills))
 	}
 	if web.Finance != nil {
-		mux.Handle("GET /api/finance/entries", r.guard(newFinanceListHandler(web.Finance)))
-		mux.Handle("POST /api/finance/entries", r.guard(newFinanceCreateHandler(web.Finance)))
-		mux.Handle("PATCH /api/finance/entries/{id}", r.guard(newFinanceUpdateHandler(web.Finance)))
-		mux.Handle("DELETE /api/finance/entries/{id}", r.guard(newFinanceDeleteHandler(web.Finance)))
-		mux.Handle("GET /api/finance/summary", r.guard(newFinanceSummaryHandler(web.Finance)))
-		mux.Handle("PUT /api/finance/categories/{name}", r.guard(newFinanceCategoryHandler(web.Finance)))
+		r.mount("GET /api/finance/entries", personal, newFinanceListHandler(web.Finance))
+		r.mount("POST /api/finance/entries", personal, newFinanceCreateHandler(web.Finance))
+		r.mount("PATCH /api/finance/entries/{id}", personal, newFinanceUpdateHandler(web.Finance))
+		r.mount("DELETE /api/finance/entries/{id}", personal, newFinanceDeleteHandler(web.Finance))
+		r.mount("GET /api/finance/summary", personal, newFinanceSummaryHandler(web.Finance))
+		r.mount("PUT /api/finance/categories/{name}", personal, newFinanceCategoryHandler(web.Finance))
 	}
 	if web.Weather != nil {
-		mux.Handle("GET /api/weather", r.guard(newWeatherHandler(web.Weather)))
+		r.mount("GET /api/weather", personal, newWeatherHandler(web.Weather))
 	}
 	if web.Marketplace != nil {
-		registerMarketplaceRoutes(mux, r.guard, web.Marketplace, r.configPath)
+		registerMarketplaceRoutes(r.mount, web.Marketplace, r.configPath)
 	}
 	if web.Terminal != nil {
-		mountTerminalRoutes(mux, r.guard, web, web.Terminal, sessionRevalidator(web, r.now))
+		mountTerminalRoutes(r.mount, web, web.Terminal, sessionRevalidator(web, r.now))
 	}
 	if web.AgentRunner != nil {
-		mountAgentRunnerRoutes(mux, r.guard, r.configPath, web.AgentRunner, web.Restarter, web.Getenv)
+		mountAgentRunnerRoutes(r.mount, r.configPath, web.AgentRunner, web.Restarter, web.Getenv)
 	}
 	if web.Traces != nil {
-		mux.Handle("GET /api/traces", r.guard(newTraceListHandler(web.Traces)))
-		mux.Handle("GET /api/traces/{id}", r.guard(newTraceDetailHandler(web.Traces)))
+		r.mount("GET /api/traces", personal, newTraceListHandler(web.Traces))
+		r.mount("GET /api/traces/{id}", personal, newTraceDetailHandler(web.Traces))
 	}
 	if web.Images != nil {
-		mux.Handle("GET /api/images/{id}", r.guard(newImageHandler(web.Images)))
+		r.mount("GET /api/images/{id}", personal, newImageHandler(web.Images))
 	}
 }
 

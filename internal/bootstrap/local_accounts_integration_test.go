@@ -159,9 +159,9 @@ func TestLocalAccountsPasswordAndTelegramWebRemainIsolated(t *testing.T) {
 		t.Fatalf("third's mode followed nigel's: %s", response.Body.String())
 	}
 
-	// 6. Every trusted user manages People: B resets partner's password
-	// without needing partner's current one.
-	if response := apiCall(t, app, bCookie, bCSRF, http.MethodPost, "/api/config/accounts/partner/password", `{"password":"partner-password-long"}`); response.Code != http.StatusOK {
+	// 6. People is an admin's: B, a user, cannot reset partner's password,
+	// and the refusal names who can.
+	if response := apiCall(t, app, bCookie, bCSRF, http.MethodPost, "/api/config/accounts/partner/password", `{"password":"partner-password-long"}`); response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "That needs an Eggy admin: ") {
 		t.Fatalf("third resets partner's password: status=%d body=%s", response.Code, response.Body.String())
 	}
 

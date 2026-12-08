@@ -120,23 +120,23 @@ func writeAgentFailure(w http.ResponseWriter, err error) {
 
 // mountAgentRunnerRoutes registers the agent runner's API. It is called only
 // when the service exists, so a disabled extension has no route at all.
-func mountAgentRunnerRoutes(mux *http.ServeMux, guard func(http.HandlerFunc) http.Handler, configPath string, svc AgentRunnerService, restarter commands.Restarter, getenv func(string) string) {
-	mux.Handle("GET /api/agent-runner/status", guard(agentStatus(svc)))
-	mux.Handle("GET /api/agent-runner/runs", guard(agentRunsList(svc)))
-	mux.Handle("POST /api/agent-runner/runs", guard(agentRunStart(svc)))
-	mux.Handle("GET /api/agent-runner/runs/{id}", guard(agentRunGet(svc)))
-	mux.Handle("GET /api/agent-runner/runs/{id}/steps", guard(agentRunSteps(svc)))
-	mux.Handle("POST /api/agent-runner/runs/{id}/cancel", guard(agentRunCancel(svc)))
-	mux.Handle("DELETE /api/agent-runner/runs/{id}", guard(agentRunDelete(svc)))
-	mux.Handle("POST /api/agent-runner/runs/{id}/answer", guard(agentRunAnswer(svc)))
-	mux.Handle("GET /api/agent-runner/repos", guard(agentRepos(svc, configPath)))
-	mux.Handle("POST /api/agent-runner/repos/{name}", guard(agentRepoToggle(svc, configPath)))
-	mux.Handle("GET /api/agent-runner/pat", guard(agentPATGet(svc)))
-	mux.Handle("PUT /api/agent-runner/pat", guard(agentPATSet(svc)))
-	mux.Handle("DELETE /api/agent-runner/pat", guard(agentPATDelete(svc)))
-	mux.Handle("POST /api/agent-runner/repositories", guard(agentRepoAdd(configPath, restarter, getenv)))
-	mux.Handle("DELETE /api/agent-runner/repositories/{name}", guard(agentRepoRemove(configPath, restarter, getenv)))
-	mux.Handle("POST /api/config/repositories/{name}/checks", guard(agentChecksSet(configPath)))
+func mountAgentRunnerRoutes(mount mounter, configPath string, svc AgentRunnerService, restarter commands.Restarter, getenv func(string) string) {
+	mount("GET /api/agent-runner/status", admin, agentStatus(svc))
+	mount("GET /api/agent-runner/runs", admin, agentRunsList(svc))
+	mount("POST /api/agent-runner/runs", admin, agentRunStart(svc))
+	mount("GET /api/agent-runner/runs/{id}", admin, agentRunGet(svc))
+	mount("GET /api/agent-runner/runs/{id}/steps", admin, agentRunSteps(svc))
+	mount("POST /api/agent-runner/runs/{id}/cancel", admin, agentRunCancel(svc))
+	mount("DELETE /api/agent-runner/runs/{id}", admin, agentRunDelete(svc))
+	mount("POST /api/agent-runner/runs/{id}/answer", admin, agentRunAnswer(svc))
+	mount("GET /api/agent-runner/repos", admin, agentRepos(svc, configPath))
+	mount("POST /api/agent-runner/repos/{name}", admin, agentRepoToggle(svc, configPath))
+	mount("GET /api/agent-runner/pat", admin, agentPATGet(svc))
+	mount("PUT /api/agent-runner/pat", admin, agentPATSet(svc))
+	mount("DELETE /api/agent-runner/pat", admin, agentPATDelete(svc))
+	mount("POST /api/agent-runner/repositories", admin, agentRepoAdd(configPath, restarter, getenv))
+	mount("DELETE /api/agent-runner/repositories/{name}", admin, agentRepoRemove(configPath, restarter, getenv))
+	mount("POST /api/config/repositories/{name}/checks", admin, agentChecksSet(configPath))
 }
 
 // agentStatus says whether bash is offered, and why not when it is not, so the

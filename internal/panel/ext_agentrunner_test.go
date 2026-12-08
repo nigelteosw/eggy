@@ -83,7 +83,7 @@ func (f *fakeAgentRunner) SandboxStatus() (bool, string)       { return false, "
 // pass-through guard, and returns the mux.
 func serveAgentRunner(svc AgentRunnerService) *http.ServeMux {
 	mux := http.NewServeMux()
-	mountAgentRunnerRoutes(mux, func(next http.HandlerFunc) http.Handler { return next }, "/nonexistent/config.yaml", svc, nil, nil)
+	mountAgentRunnerRoutes(passThrough(mux), "/nonexistent/config.yaml", svc, nil, nil)
 	return mux
 }
 
@@ -215,7 +215,7 @@ func TestAgentRunnerStatusReportsSandbox(t *testing.T) {
 func TestAgentRepoAddRefusesUnsafeURL(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	mux := http.NewServeMux()
-	mountAgentRunnerRoutes(mux, func(next http.HandlerFunc) http.Handler { return next }, path, &fakeAgentRunner{}, nil, nil)
+	mountAgentRunnerRoutes(passThrough(mux), path, &fakeAgentRunner{}, nil, nil)
 	rec := do(t, mux, http.MethodPost, "/api/agent-runner/repositories", `{"name":"x","clone_url":"git@github.com:a/x.git"}`)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
@@ -264,7 +264,7 @@ func TestAgentRepoAddRestartsOnlyAfterASuccessfulWrite(t *testing.T) {
 	restarter := &fakeRestarter{}
 	path := writeConfigFile(t, validConfig())
 	mux := http.NewServeMux()
-	mountAgentRunnerRoutes(mux, func(next http.HandlerFunc) http.Handler { return next }, path, &fakeAgentRunner{}, restarter, restartEnv)
+	mountAgentRunnerRoutes(passThrough(mux), path, &fakeAgentRunner{}, restarter, restartEnv)
 
 	bad := do(t, mux, http.MethodPost, "/api/agent-runner/repositories", `{"name":"x","clone_url":"git@github.com:a/x.git"}`)
 	if bad.Code != http.StatusBadRequest || restarter.restarts != 0 {

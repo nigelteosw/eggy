@@ -20,8 +20,8 @@ func accountTestConfig(dataDir string) config.Config {
 	cfg.Owner = config.OwnerConfig{}
 	cfg.Telegram = config.TelegramConfig{}
 	cfg.Accounts = []config.AccountConfig{
-		{ID: "nigel", TelegramUserID: 42},
-		{ID: "partner"},
+		{ID: "nigel", TelegramUserID: 42, Role: config.RoleAdmin},
+		{ID: "partner", Role: config.RoleUser},
 	}
 	cfg.Web.PasswordAccountID = "nigel"
 	cfg.MigrationOwnerID = "nigel"

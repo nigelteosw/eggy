@@ -49,7 +49,7 @@ func accountWebConfig(t *testing.T, now time.Time) (WebUIConfig, *sqlitestore.St
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	accounts := &fakeAccounts{list: map[string]AccountRecord{
-		"nigel":   {ID: "nigel", TelegramUserID: 42},
+		"nigel":   {ID: "nigel", TelegramUserID: 42, Admin: true},
 		"partner": {ID: "partner"},
 	}, passwordAccount: "nigel", telegram: true}
 	for id := range accounts.list {
@@ -203,7 +203,7 @@ func TestSessionShowsTheAccountDisplayNameNotItsID(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Account.Name != "Nigel Teo" || body.Account.Username != "Nigel Teo" || body.Account.ID != "nigel" {
+	if body.Account.Name != "Nigel Teo" || body.Account.Username != "nigel" || body.Account.ID != "nigel" {
 		t.Fatalf("account=%+v", body.Account)
 	}
 }

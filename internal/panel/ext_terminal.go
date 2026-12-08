@@ -79,16 +79,16 @@ type TerminalStream interface {
 // ("box/t7") is refused: Eggy adds no machines, and no route may reach one.
 var terminalAddress = regexp.MustCompile(`^t[0-9]{1,9}$`)
 
-func mountTerminalRoutes(mux *http.ServeMux, guard func(http.HandlerFunc) http.Handler, webConfig WebUIConfig, svc TerminalService, revalidate func(*http.Request) bool) {
+func mountTerminalRoutes(mount mounter, webConfig WebUIConfig, svc TerminalService, revalidate func(*http.Request) bool) {
 	upgrader := terminalUpgrader(webConfig)
-	mux.Handle("GET /api/terminal/spaces", guard(terminalSpaces(svc)))
-	mux.Handle("POST /api/terminal/spaces", guard(terminalCreateSpace(svc)))
-	mux.Handle("DELETE /api/terminal/spaces/{name}", guard(terminalSpaceAction(svc.DeleteSpace)))
-	mux.Handle("POST /api/terminal/spaces/{name}/update", guard(terminalSpaceAction(svc.UpdateRepo)))
-	mux.Handle("GET /api/terminal/needs-you", guard(terminalNeedsYou(svc)))
-	mux.Handle("POST /api/terminal/terminals", guard(terminalStart(svc)))
-	mux.Handle("DELETE /api/terminal/terminals/{address}", guard(terminalKill(svc)))
-	mux.Handle("GET /api/terminal/terminals/{address}/attach", guard(terminalAttach(svc, upgrader, revalidate)))
+	mount("GET /api/terminal/spaces", admin, terminalSpaces(svc))
+	mount("POST /api/terminal/spaces", admin, terminalCreateSpace(svc))
+	mount("DELETE /api/terminal/spaces/{name}", admin, terminalSpaceAction(svc.DeleteSpace))
+	mount("POST /api/terminal/spaces/{name}/update", admin, terminalSpaceAction(svc.UpdateRepo))
+	mount("GET /api/terminal/needs-you", admin, terminalNeedsYou(svc))
+	mount("POST /api/terminal/terminals", admin, terminalStart(svc))
+	mount("DELETE /api/terminal/terminals/{address}", admin, terminalKill(svc))
+	mount("GET /api/terminal/terminals/{address}/attach", admin, terminalAttach(svc, upgrader, revalidate))
 }
 
 func writeTerminalError(w http.ResponseWriter, err error) {

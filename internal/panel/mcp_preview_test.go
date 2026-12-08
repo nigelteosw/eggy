@@ -19,12 +19,15 @@ func (f fakePreviewer) Preview(context.Context, string) ([]MCPToolPreview, error
 	return f.tools, f.err
 }
 
-func passThroughGuard(next http.HandlerFunc) http.Handler { return next }
+// passThrough mounts routes with no guard, for tests of the handlers alone.
+func passThrough(mux *http.ServeMux) mounter {
+	return func(pattern string, _ access, h http.HandlerFunc) { mux.Handle(pattern, h) }
+}
 
 func previewResponse(t *testing.T, previewer MCPPreviewer) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	registerMCPApprovalRoutes(mux, passThroughGuard, "", previewer)
+	registerMCPApprovalRoutes(passThrough(mux), "", previewer)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/config/mcp/example/preview", nil))
 	return rec
@@ -64,7 +67,7 @@ func TestMCPPreviewLoginIsConflict(t *testing.T) {
 // restart, and the preview route says so rather than answering 404.
 func TestMCPPreviewWithoutAManagerAsksForARestart(t *testing.T) {
 	mux := http.NewServeMux()
-	registerMCPApprovalRoutes(mux, passThroughGuard, "", nil)
+	registerMCPApprovalRoutes(passThrough(mux), "", nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/config/mcp/example/preview", nil))
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"restart":true`) {
@@ -74,7 +77,7 @@ func TestMCPPreviewWithoutAManagerAsksForARestart(t *testing.T) {
 
 func TestMCPApprovalRefusesUnknownServer(t *testing.T) {
 	mux := http.NewServeMux()
-	registerMCPApprovalRoutes(mux, passThroughGuard, filepath.Join(t.TempDir(), "config.yaml"), nil)
+	registerMCPApprovalRoutes(passThrough(mux), filepath.Join(t.TempDir(), "config.yaml"), nil)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPut, "/api/config/mcp/missing/approval", strings.NewReader(`{"enabled":true,"require_approval":["read"]}`))
 	mux.ServeHTTP(rec, req)

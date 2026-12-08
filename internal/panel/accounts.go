@@ -305,6 +305,12 @@ func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter veri
 			return
 		}
 		target := r.PathValue("id")
+		// Your own password is yours to change until /api/me/password takes
+		// that over; anyone else's needs an admin.
+		if target != current.account.ID && !current.account.Admin {
+			writeAdminOnly(w, webConfig.Accounts)
+			return
+		}
 		var input struct {
 			Password        string `json:"password"`
 			CurrentPassword string `json:"current_password,omitempty"`

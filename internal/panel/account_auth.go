@@ -278,10 +278,16 @@ func createLoginSession(ctx context.Context, configPath string, webConfig WebUIC
 	})
 }
 
-// resolveUsername maps the typed name to an account ID: an exact configured
-// ID, or the environment alias, compared case-insensitively, standing for
-// the bound account.
+// resolveUsername maps what was typed to an account ID the way
+// config.AccountForLogin does, against the live directory: the environment
+// alias for the bound account, then a username, then an email, each compared
+// case-insensitively. An ID that is not also a username signs nobody in, so
+// an old username stops working the moment it is changed.
 func resolveUsername(webConfig WebUIConfig, username string) (string, bool) {
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return "", false
+	}
 	if alias := strings.TrimSpace(webConfig.EnvironmentAlias); alias != "" && strings.EqualFold(username, alias) {
 		if webConfig.PasswordAccountID == "" {
 			return "", false
@@ -291,11 +297,18 @@ func resolveUsername(webConfig WebUIConfig, username string) (string, bool) {
 		}
 		return webConfig.PasswordAccountID, true
 	}
-	account, ok := webConfig.Accounts.Account(username)
-	if !ok {
-		return "", false
+	accounts := webConfig.Accounts.Accounts()
+	for _, account := range accounts {
+		if strings.EqualFold(account.loginName(), username) {
+			return account.ID, true
+		}
 	}
-	return account.ID, true
+	for _, account := range accounts {
+		if account.Email != "" && strings.EqualFold(account.Email, username) {
+			return account.ID, true
+		}
+	}
+	return "", false
 }
 
 // dummyPasswordHash is one valid encoding, so a login for a username that

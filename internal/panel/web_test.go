@@ -35,7 +35,7 @@ func testWebConfig(t *testing.T, now time.Time) WebUIConfig {
 	}
 	return WebUIConfig{
 		Auth: database, Sessions: database,
-		Accounts:          &fakeAccounts{list: map[string]AccountRecord{"42": {ID: "42", TelegramUserID: 42}}, passwordAccount: "42", telegram: true},
+		Accounts:          &fakeAccounts{list: map[string]AccountRecord{"42": {ID: "42", TelegramUserID: 42, Admin: true}}, passwordAccount: "42", telegram: true},
 		PasswordAccountID: "42", EnvironmentAlias: "owner@example.com", EnvironmentPasswordHash: environmentHash(t, "hunter2"),
 		PublicBaseURL: "https://eggy.example",
 		Now:           func() time.Time { return now },

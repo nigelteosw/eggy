@@ -34,7 +34,7 @@ func (d accountDirectory) current() (config.Config, bool) {
 }
 
 func accountRecord(account config.AccountConfig) panel.AccountRecord {
-	return panel.AccountRecord{ID: account.ID, Name: account.Name, TelegramUserID: account.TelegramUserID, DiscordUserID: account.DiscordUserID, Admin: account.Role == config.RoleAdmin}
+	return panel.AccountRecord{ID: account.ID, Name: account.Name, TelegramUserID: account.TelegramUserID, DiscordUserID: account.DiscordUserID, Admin: account.Role == config.RoleAdmin, Username: account.Username, Email: account.Email}
 }
 
 func (d accountDirectory) Account(id string) (panel.AccountRecord, bool) {

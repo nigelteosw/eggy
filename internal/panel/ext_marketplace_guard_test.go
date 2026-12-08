@@ -69,7 +69,7 @@ func TestMarketplaceRoutesRequireSessionAndCSRF(t *testing.T) {
 	svc := &countingMarketplace{}
 	cfg.Marketplace = svc
 	handler := NewWebHandler(writeConfigFile(t, validConfig()), cfg)
-	cookie, csrf := signIn(t, handler, database, "partner", now)
+	cookie, csrf := signIn(t, handler, database, "nigel", now)
 
 	routes := []struct{ method, path, body string }{
 		{http.MethodGet, "/api/config/marketplace/sources", ""},

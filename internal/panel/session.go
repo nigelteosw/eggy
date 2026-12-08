@@ -54,6 +54,18 @@ type AccountRecord struct {
 	DiscordUserID  string
 	// Admin is whether the account holds the admin role in config.
 	Admin bool
+	// Username and Email are what the person signs in with. An empty
+	// Username stands for the ID in lower case.
+	Username string
+	Email    string
+}
+
+// loginName is the account's sign-in username.
+func (a AccountRecord) loginName() string {
+	if a.Username != "" {
+		return a.Username
+	}
+	return strings.ToLower(a.ID)
 }
 
 // accountDisplayName is what the panel calls a person: the name they were
@@ -61,6 +73,9 @@ type AccountRecord struct {
 func accountDisplayName(account AccountRecord) string {
 	if account.Name != "" {
 		return account.Name
+	}
+	if account.Username != "" {
+		return account.Username
 	}
 	return account.ID
 }
@@ -278,7 +293,7 @@ func handleAccountLogout(webConfig WebUIConfig) http.HandlerFunc {
 // features names the optional capabilities this process was started with, so
 // the panel shows a tab only for one that exists. It is always a list, never
 // null: the page reads it with includes().
-func handleAccountSession(features []string, restartPending func() bool) http.HandlerFunc {
+func handleAccountSession(accounts AccountDirectory, features []string, restartPending func() bool) http.HandlerFunc {
 	if features == nil {
 		features = []string{}
 	}
@@ -294,8 +309,11 @@ func handleAccountSession(features []string, restartPending func() bool) http.Ha
 			"account": map[string]any{
 				"id":       current.account.ID,
 				"name":     accountDisplayName(current.account),
-				"username": accountDisplayName(current.account),
+				"username": current.account.loginName(),
+				"email":    current.account.Email,
 			},
+			"admin":           current.account.Admin,
+			"owner":           accounts != nil && current.account.ID == accounts.PasswordAccountID(),
 			"csrf":            csrfToken(current.hash),
 			"features":        features,
 			"restart_pending": restartPending != nil && restartPending(),

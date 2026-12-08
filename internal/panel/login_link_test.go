@@ -139,15 +139,15 @@ func TestWebLoginLinkRefusals(t *testing.T) {
 	}
 	// Sender unlinked or reassigned after minting.
 	unlinked := fresh()
-	accounts.list["nigel"] = AccountRecord{ID: "nigel"}
+	accounts.list["nigel"] = AccountRecord{ID: "nigel", Admin: true}
 	if response := redeem(handler, unlinked, nil); response.Code != http.StatusUnauthorized {
 		t.Fatalf("unlinked status=%d", response.Code)
 	}
-	accounts.list["nigel"] = AccountRecord{ID: "nigel", TelegramUserID: 43}
+	accounts.list["nigel"] = AccountRecord{ID: "nigel", Admin: true, TelegramUserID: 43}
 	if response := redeem(handler, fresh(), nil); response.Code != http.StatusUnauthorized {
 		t.Fatalf("reassigned status=%d", response.Code)
 	}
-	accounts.list["nigel"] = AccountRecord{ID: "nigel", TelegramUserID: 42}
+	accounts.list["nigel"] = AccountRecord{ID: "nigel", Admin: true, TelegramUserID: 42}
 	// Telegram switched off.
 	accounts.telegram = false
 	if response := redeem(handler, fresh(), nil); response.Code != http.StatusUnauthorized {
@@ -165,7 +165,7 @@ func TestWebLoginLinkRefusals(t *testing.T) {
 	if _, err := db.WebLoginLink(context.Background(), session.HashToken(gone), now); err != nil {
 		t.Fatalf("a failed membership check consumed the link: %v", err)
 	}
-	accounts.list["nigel"] = AccountRecord{ID: "nigel", TelegramUserID: 42}
+	accounts.list["nigel"] = AccountRecord{ID: "nigel", Admin: true, TelegramUserID: 42}
 	// Store rollback: a session hash collision rolls the consumption back.
 	colliding := &collidingAuth{AccountAuthStore: db}
 	cfg.Auth = colliding

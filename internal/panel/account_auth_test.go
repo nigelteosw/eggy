@@ -118,7 +118,7 @@ func TestPasswordLoginRefusals(t *testing.T) {
 		"local password for env":    {`{"username":"nigel","password":"partner-password-long"}`, http.StatusUnauthorized},
 		"env password for local":    {`{"username":"partner","password":"hunter2"}`, http.StatusUnauthorized},
 		"unknown user":              {`{"username":"stranger","password":"partner-password-long"}`, http.StatusUnauthorized},
-		"case-changed id":           {`{"username":"Partner","password":"partner-password-long"}`, http.StatusUnauthorized},
+		"case-changed username":     {`{"username":"Partner","password":"partner-password-long"}`, http.StatusOK},
 		"empty password":            {`{"username":"partner","password":""}`, http.StatusBadRequest},
 		"overlong password":         {`{"username":"partner","password":"` + strings.Repeat("x", 257) + `"}`, http.StatusBadRequest},
 		"unknown field":             {`{"username":"partner","password":"partner-password-long","remember":true}`, http.StatusBadRequest},

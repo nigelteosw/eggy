@@ -31,10 +31,9 @@ const identityLinkTTL = 10 * time.Minute
 // mintIdentityLink creates a token for the signed-in person on one
 // connection and returns its wire form. Only the hash is stored. The person
 // must be linking their own account: nobody links on someone else's behalf.
-func mintIdentityLink(w http.ResponseWriter, r *http.Request, store IdentityLinkStore, connection string, random func([]byte) error, now func() time.Time) (token string, expires time.Time, ok bool) {
-	current, found := sessionFromContext(r.Context())
-	if !found || current.account.ID != r.PathValue("id") {
-		writeWebError(w, http.StatusForbidden, connection+" can only be linked to your own account")
+func mintIdentityLink(w http.ResponseWriter, r *http.Request, accounts AccountDirectory, store IdentityLinkStore, connection string, random func([]byte) error, now func() time.Time) (token string, expires time.Time, ok bool) {
+	target, found := personTarget(w, r, accounts, connection+" can only be linked to your own account")
+	if !found {
 		return "", time.Time{}, false
 	}
 	wire, hash, err := session.NewLinkCode(random)
@@ -43,20 +42,20 @@ func mintIdentityLink(w http.ResponseWriter, r *http.Request, store IdentityLink
 		return "", time.Time{}, false
 	}
 	expires = now().Add(identityLinkTTL).UTC()
-	if err := store.CreateIdentityLink(r.Context(), current.account.ID, connection, hash, expires); err != nil {
+	if err := store.CreateIdentityLink(r.Context(), target, connection, hash, expires); err != nil {
 		writeWebError(w, http.StatusInternalServerError, "could not create "+connection+" link")
 		return "", time.Time{}, false
 	}
 	return wire, expires, true
 }
 
-func telegramPairingCreateRoute(store IdentityLinkStore, botUsername string, random func([]byte) error, now func() time.Time) http.HandlerFunc {
+func telegramPairingCreateRoute(accounts AccountDirectory, store IdentityLinkStore, botUsername string, random func([]byte) error, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if store == nil || botUsername == "" {
 			writeWebError(w, http.StatusServiceUnavailable, "Telegram pairing is unavailable; check the bot configuration and restart Eggy")
 			return
 		}
-		token, expires, ok := mintIdentityLink(w, r, store, config.TelegramConnection, random, now)
+		token, expires, ok := mintIdentityLink(w, r, accounts, store, config.TelegramConnection, random, now)
 		if !ok {
 			return
 		}
@@ -72,19 +71,18 @@ func telegramPairingCreateRoute(store IdentityLinkStore, botUsername string, ran
 	}
 }
 
-func telegramUnlinkRoute(configPath string, store IdentityLinkStore) http.HandlerFunc {
+func telegramUnlinkRoute(accounts AccountDirectory, configPath string, store IdentityLinkStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		current, ok := sessionFromContext(r.Context())
-		if !ok || current.account.ID != r.PathValue("id") {
-			writeWebError(w, http.StatusForbidden, "Telegram can only be unlinked from your own account")
+		target, ok := personTarget(w, r, accounts, "Telegram can only be unlinked from your own account")
+		if !ok {
 			return
 		}
-		if err := config.UnlinkTelegramAccount(configPath, current.account.ID); err != nil {
+		if err := config.UnlinkTelegramAccount(configPath, target); err != nil {
 			writeConfigWriteError(w, err)
 			return
 		}
 		if store != nil {
-			if err := store.DeleteIdentityLinks(r.Context(), current.account.ID, config.TelegramConnection); err != nil {
+			if err := store.DeleteIdentityLinks(r.Context(), target, config.TelegramConnection); err != nil {
 				writeWebError(w, http.StatusInternalServerError, "Telegram was unlinked but its pending pairing could not be cleared")
 				return
 			}
@@ -97,13 +95,13 @@ func telegramUnlinkRoute(configPath string, store IdentityLinkStore) http.Handle
 // private DM as "/link <token>". Discord has no deep link that carries a
 // payload into a DM, so the token itself is shown; the DM URL is only a
 // shortcut to the right conversation and needs the application ID.
-func discordLinkCreateRoute(store IdentityLinkStore, applicationID string, random func([]byte) error, now func() time.Time) http.HandlerFunc {
+func discordLinkCreateRoute(accounts AccountDirectory, store IdentityLinkStore, applicationID string, random func([]byte) error, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if store == nil {
 			writeWebError(w, http.StatusServiceUnavailable, "Discord linking is unavailable; enable Discord and restart Eggy")
 			return
 		}
-		token, expires, ok := mintIdentityLink(w, r, store, config.DiscordConnection, random, now)
+		token, expires, ok := mintIdentityLink(w, r, accounts, store, config.DiscordConnection, random, now)
 		if !ok {
 			return
 		}
@@ -120,19 +118,18 @@ func discordLinkCreateRoute(store IdentityLinkStore, applicationID string, rando
 	}
 }
 
-func discordUnlinkRoute(configPath string, store IdentityLinkStore) http.HandlerFunc {
+func discordUnlinkRoute(accounts AccountDirectory, configPath string, store IdentityLinkStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		current, ok := sessionFromContext(r.Context())
-		if !ok || current.account.ID != r.PathValue("id") {
-			writeWebError(w, http.StatusForbidden, "Discord can only be unlinked from your own account")
+		target, ok := personTarget(w, r, accounts, "Discord can only be unlinked from your own account")
+		if !ok {
 			return
 		}
-		if err := config.UnlinkDiscordAccount(configPath, current.account.ID); err != nil {
+		if err := config.UnlinkDiscordAccount(configPath, target); err != nil {
 			writeConfigWriteError(w, err)
 			return
 		}
 		if store != nil {
-			if err := store.DeleteIdentityLinks(r.Context(), current.account.ID, config.DiscordConnection); err != nil {
+			if err := store.DeleteIdentityLinks(r.Context(), target, config.DiscordConnection); err != nil {
 				writeWebError(w, http.StatusInternalServerError, "Discord was unlinked but its pending token could not be cleared")
 				return
 			}

@@ -161,18 +161,18 @@ type marketplaceSourceJSON struct {
 // The sources live under their own path: /api/config/marketplace itself is the
 // generic settings section (marketplace.enabled), registered whether or not the
 // extension is running, and two handlers on one pattern panic at boot.
-func registerMarketplaceRoutes(mux *http.ServeMux, guard func(http.HandlerFunc) http.Handler, svc MarketplaceService, configPath string) {
-	mux.Handle("GET /api/config/marketplace/sources", guard(marketplaceSourcesGetRoute(configPath)))
-	mux.Handle("PUT /api/config/marketplace/sources", guard(marketplaceSourcesSetRoute(configPath)))
-	mux.Handle("GET /api/marketplace/sources", guard(marketplaceSourcesRoute(svc)))
-	mux.Handle("GET /api/marketplace/items", guard(marketplaceItemsRoute(svc)))
-	mux.Handle("POST /api/marketplace/plan", guard(marketplacePlanRoute(svc)))
-	mux.Handle("POST /api/marketplace/installs", guard(marketplaceInstallRoute(svc)))
-	mux.Handle("GET /api/marketplace/installs", guard(marketplaceInstallsRoute(svc)))
-	mux.Handle("POST /api/marketplace/installs/{id}/check", guard(marketplaceCheckRoute(svc)))
-	mux.Handle("PUT /api/marketplace/installs/{id}", guard(marketplaceUpdateRoute(svc)))
-	mux.Handle("POST /api/marketplace/installs/{id}/disabled", guard(marketplaceDisabledRoute(svc)))
-	mux.Handle("DELETE /api/marketplace/installs/{id}", guard(marketplaceRemoveRoute(svc)))
+func registerMarketplaceRoutes(mount mounter, svc MarketplaceService, configPath string) {
+	mount("GET /api/config/marketplace/sources", admin, marketplaceSourcesGetRoute(configPath))
+	mount("PUT /api/config/marketplace/sources", admin, marketplaceSourcesSetRoute(configPath))
+	mount("GET /api/marketplace/sources", personal, marketplaceSourcesRoute(svc))
+	mount("GET /api/marketplace/items", personal, marketplaceItemsRoute(svc))
+	mount("POST /api/marketplace/plan", personal, marketplacePlanRoute(svc))
+	mount("POST /api/marketplace/installs", personal, marketplaceInstallRoute(svc))
+	mount("GET /api/marketplace/installs", personal, marketplaceInstallsRoute(svc))
+	mount("POST /api/marketplace/installs/{id}/check", personal, marketplaceCheckRoute(svc))
+	mount("PUT /api/marketplace/installs/{id}", personal, marketplaceUpdateRoute(svc))
+	mount("POST /api/marketplace/installs/{id}/disabled", personal, marketplaceDisabledRoute(svc))
+	mount("DELETE /api/marketplace/installs/{id}", personal, marketplaceRemoveRoute(svc))
 }
 
 func marketplaceSourcesGetRoute(configPath string) http.HandlerFunc {

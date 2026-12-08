@@ -16,15 +16,22 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-// AccountConfig is one person. There is no role field, and none is coming:
-// every account holds every capability, and what separates accounts is
-// ownership of private records, not permission.
+// The two roles. An admin changes how Eggy is set up; a user works inside it.
+// Ownership of private records is still the only per-record rule.
+const (
+	RoleAdmin = "admin"
+	RoleUser  = "user"
+)
+
+// AccountConfig is one person. ID is the permanent key every record is stored
+// under; Username and Email are what the person signs in with and can change.
 type AccountConfig struct {
 	ID string `yaml:"id"`
 	// Name is what the panel calls the person. Optional: with none set the ID
@@ -38,6 +45,25 @@ type AccountConfig struct {
 	// bound by redeeming a linking token in a DM. Empty means this person does
 	// not use Discord.
 	DiscordUserID string `yaml:"discord_user_id,omitempty"`
+	// Role is "admin" or "user". Canonicalised on load; the owner is always
+	// an admin.
+	Role string `yaml:"role,omitempty"`
+	// Username is the sign-in name. Empty on disk means the ID.
+	Username string `yaml:"username,omitempty"`
+	// Email is optional, and also a sign-in name.
+	Email string `yaml:"email,omitempty"`
+}
+
+// DisplayName is what a person is called: their name, else their username,
+// else their ID.
+func (a AccountConfig) DisplayName() string {
+	if name := strings.TrimSpace(a.Name); name != "" {
+		return name
+	}
+	if username := strings.TrimSpace(a.Username); username != "" {
+		return username
+	}
+	return a.ID
 }
 
 // WebConfig holds the inbound login binding. The only thing YAML says about
@@ -104,7 +130,8 @@ func (c Config) Principals() []AccountConfig {
 	if strings.TrimSpace(c.Owner.ID) == "" {
 		return nil
 	}
-	return []AccountConfig{{ID: c.Owner.ID, TelegramUserID: c.Telegram.OwnerID}}
+	// The one legacy owner is, by definition, the owner: an admin.
+	return []AccountConfig{{ID: c.Owner.ID, Username: strings.ToLower(c.Owner.ID), Role: RoleAdmin, TelegramUserID: c.Telegram.OwnerID}}
 }
 
 // Account resolves a configured account by ID. It is the one lookup every
@@ -117,6 +144,66 @@ func (c Config) Account(id string) (AccountConfig, bool) {
 		}
 	}
 	return AccountConfig{}, false
+}
+
+// AccountForLogin resolves what a person typed into the sign-in form,
+// case-insensitively: the environment alias (the owner), then a username, then
+// an email. An ID that is not also a username does not sign anyone in.
+func (c Config) AccountForLogin(name string) (AccountConfig, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return AccountConfig{}, false
+	}
+	if alias := strings.TrimSpace(c.EnvironmentAlias); alias != "" && strings.EqualFold(name, alias) {
+		return c.Account(c.PasswordAccountID())
+	}
+	for _, account := range c.Principals() {
+		if strings.EqualFold(account.Username, name) {
+			return account, true
+		}
+	}
+	for _, account := range c.Principals() {
+		if account.Email != "" && strings.EqualFold(account.Email, name) {
+			return account, true
+		}
+	}
+	return AccountConfig{}, false
+}
+
+// IsAdmin reports whether the configured account holds the admin role. An
+// unknown account is not an admin.
+func (c Config) IsAdmin(id string) bool {
+	account, ok := c.Account(id)
+	return ok && account.Role == RoleAdmin
+}
+
+// AdminNames is who to point someone at when they need an admin: display
+// names, in config order.
+func (c Config) AdminNames() []string {
+	var names []string
+	for _, account := range c.Principals() {
+		if account.Role == RoleAdmin {
+			names = append(names, account.DisplayName())
+		}
+	}
+	return names
+}
+
+// withoutDefaultedOwnerEmail returns the accounts as they should be written:
+// an owner email that is only EGGY_UI_USER_EMAIL filled in on load stays out of
+// the file, so changing the variable later is not shadowed by a stale copy.
+func (c Config) withoutDefaultedOwnerEmail() []AccountConfig {
+	alias := normalizeEmail(c.EnvironmentAlias)
+	if alias == "" || len(c.Accounts) == 0 {
+		return c.Accounts
+	}
+	out := append([]AccountConfig(nil), c.Accounts...)
+	for i := range out {
+		if out[i].ID == c.Web.PasswordAccountID && out[i].Email == alias {
+			out[i].Email = ""
+		}
+	}
+	return out
 }
 
 // AccountForTelegram resolves the account a verified numeric Telegram sender
@@ -179,8 +266,38 @@ func validEmail(email string) bool {
 // normalizeAccounts applies the spelling rules in place so every reader sees
 // canonical values, the same way Google product names are canonicalized.
 func (c *Config) normalizeAccounts() {
+	c.Web.PasswordAccountID = strings.TrimSpace(c.Web.PasswordAccountID)
+	// A config from before roles has none anywhere: everyone is an admin, so
+	// nobody loses access on upgrade. Once any account has a role, nobody is
+	// promoted again.
+	preRoles := true
+	for _, account := range c.Accounts {
+		if strings.TrimSpace(account.Role) != "" {
+			preRoles = false
+		}
+	}
+	alias := normalizeEmail(c.EnvironmentAlias)
 	for i := range c.Accounts {
-		c.Accounts[i].ID = strings.TrimSpace(c.Accounts[i].ID)
+		a := &c.Accounts[i]
+		a.ID = strings.TrimSpace(a.ID)
+		a.Name = strings.TrimSpace(a.Name)
+		a.Role = strings.ToLower(strings.TrimSpace(a.Role))
+		a.Username = strings.ToLower(strings.TrimSpace(a.Username))
+		if a.Username == "" {
+			a.Username = strings.ToLower(a.ID)
+		}
+		a.Email = normalizeEmail(a.Email)
+		owner := a.ID == c.Web.PasswordAccountID
+		if a.Role == "" {
+			if preRoles || owner {
+				a.Role = RoleAdmin
+			} else {
+				a.Role = RoleUser
+			}
+		}
+		if owner && a.Email == "" && validEmail(alias) {
+			a.Email = alias
+		}
 	}
 	c.Google.ExpectedEmail = normalizeEmail(c.Google.ExpectedEmail)
 	c.MigrationOwnerID = strings.TrimSpace(c.MigrationOwnerID)
@@ -240,6 +357,22 @@ func (c Config) validateAccounts() error {
 			return fmt.Errorf("duplicate account id %q", id)
 		}
 		ids[strings.ToLower(id)] = true
+		// Empty role and username are what a Config built in code, rather than
+		// loaded, carries; loading fills them, so they are not an error here.
+		if account.Role != "" && account.Role != RoleAdmin && account.Role != RoleUser {
+			return fmt.Errorf("account %q role must be %q or %q", id, RoleAdmin, RoleUser)
+		}
+		if id == c.Web.PasswordAccountID && account.Role != "" && account.Role != RoleAdmin {
+			return fmt.Errorf("account %q is the owner and must be an admin", id)
+		}
+		// A username that is only the ID spelled lower case predates the
+		// format and is kept as it is; anything chosen must fit it.
+		if account.Username != "" && account.Username != strings.ToLower(id) && !usernamePattern.MatchString(account.Username) {
+			return fmt.Errorf("username %q must be 3-64 characters of a-z, 0-9, '.', '_', '-' or '@'", account.Username)
+		}
+		if account.Email != "" && !validEmail(account.Email) {
+			return fmt.Errorf("email %q is not an email address", account.Email)
+		}
 		if account.TelegramUserID < 0 {
 			return fmt.Errorf("account %q telegram_user_id must be positive when set", id)
 		}
@@ -249,6 +382,9 @@ func (c Config) validateAccounts() error {
 			}
 			telegramIDs[account.TelegramUserID] = true
 		}
+	}
+	if err := c.validateLoginNames(); err != nil {
+		return err
 	}
 	// The environment credentials sign in exactly one account, and the
 	// list's order never chooses it: a reordered YAML must not hand the
@@ -271,14 +407,140 @@ func (c Config) validateAccounts() error {
 	return nil
 }
 
+var usernamePattern = regexp.MustCompile(`^[a-z0-9._@-]{3,64}$`)
+
+// ErrUsernameTaken and ErrEmailTaken are what a clash matches with errors.Is;
+// the TakenError behind them names who holds the value.
+var (
+	ErrUsernameTaken = errors.New("that username is already in use")
+	ErrEmailTaken    = errors.New("that email is already in use")
+	// ErrOwnerProtected refuses what the owner's account cannot have changed
+	// from here.
+	ErrOwnerProtected = errors.New("the owner's sign-in is set in the deployment environment")
+)
+
+// TakenError is a sign-in name that is already someone else's. Field is
+// "username" or "email" (what the claimant tried to set), and the holder is
+// named so a surface can say who has it.
+type TakenError struct {
+	Field      string
+	HolderID   string
+	HolderName string
+}
+
+func (e TakenError) Error() string {
+	return fmt.Sprintf("that %s is already used by %s", e.Field, e.HolderName)
+}
+
+func (e TakenError) Is(target error) bool {
+	return (target == ErrUsernameTaken && e.Field == "username") || (target == ErrEmailTaken && e.Field == "email")
+}
+
+// loginNames is every spelling that signs an account in or names it: its ID,
+// username and email, lower case.
+func loginNames(a AccountConfig) []string {
+	names := []string{strings.ToLower(a.ID)}
+	for _, n := range []string{a.Username, a.Email} {
+		if n != "" && n != names[0] {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
+// validateLoginNames checks that whatever someone types at sign-in matches
+// exactly one person, and that the environment alias is only the owner's.
+func (c Config) validateLoginNames() error {
+	holders := map[string]AccountConfig{}
+	alias := strings.ToLower(strings.TrimSpace(c.EnvironmentAlias))
+	for _, account := range c.Accounts {
+		for i, name := range loginNames(account) {
+			if other, ok := holders[name]; ok && other.ID != account.ID {
+				field := "username"
+				if name == account.Email {
+					field = "email"
+				}
+				return TakenError{Field: field, HolderID: other.ID, HolderName: other.DisplayName()}
+			}
+			holders[name] = account
+			if i > 0 && alias != "" && name == alias && account.ID != c.Web.PasswordAccountID {
+				return fmt.Errorf("account %q cannot use EGGY_UI_USER_EMAIL %q as a username or email; it signs in the owner", account.ID, alias)
+			}
+		}
+	}
+	return nil
+}
+
+// checkLoginNames refuses an edit that would give an account a name another
+// holds, before validation would, so the error names the right holder.
+func (c Config) checkLoginNames(id, username, email string) error {
+	for _, other := range c.Accounts {
+		if other.ID == id {
+			continue
+		}
+		for _, name := range loginNames(other) {
+			if name == username {
+				return TakenError{Field: "username", HolderID: other.ID, HolderName: other.DisplayName()}
+			}
+			if email != "" && name == email {
+				return TakenError{Field: "email", HolderID: other.ID, HolderName: other.DisplayName()}
+			}
+		}
+	}
+	return nil
+}
+
 // AccountInput is the set of account fields a surface can set. Zero
 // TelegramUserID means "no Telegram", both on add and on edit: a blank field
-// is the way an owner detaches a sender. There is no credential here: a
-// password never passes through internal/config.
+// is the way an owner detaches a sender. On edit, a blank Username, Email or
+// Role keeps what is stored; clearing an email is SetOwnProfile's. There is no
+// credential here: a password never passes through internal/config.
 type AccountInput struct {
 	ID             string
 	Name           string
+	Username       string
+	Email          string
 	TelegramUserID int64
+	Role           string
+}
+
+// ProfileInput is what a person may change about themselves.
+type ProfileInput struct {
+	Name     string
+	Username string
+	Email    string
+}
+
+// SetOwnProfile is the self-service write: name, username and email, and
+// nothing else. Role and Telegram ID are not reachable from it.
+func SetOwnProfile(path, id string, p ProfileInput) error {
+	return mutate(path, func(cfg *Config) error {
+		index := cfg.accountIndex(id)
+		if index < 0 {
+			return fmt.Errorf("account %q is not configured", id)
+		}
+		username := strings.ToLower(strings.TrimSpace(p.Username))
+		if username == "" {
+			username = strings.ToLower(id)
+		}
+		email := normalizeEmail(p.Email)
+		if err := cfg.checkLoginNames(id, username, email); err != nil {
+			return err
+		}
+		a := &cfg.Accounts[index]
+		a.Name, a.Username, a.Email = strings.TrimSpace(p.Name), username, email
+		cfg.normalizeAccounts()
+		return nil
+	})
+}
+
+func (c Config) accountIndex(id string) int {
+	for i, account := range c.Accounts {
+		if account.ID == id {
+			return i
+		}
+	}
+	return -1
 }
 
 // AddAccount appends one account. It is refused in legacy mode rather than
@@ -294,7 +556,21 @@ func AddAccount(path string, input AccountInput, check func(id string) error) er
 		if !cfg.AccountMode() {
 			return errors.New("this deployment uses a single owner; convert it to accounts before adding one")
 		}
+		// The ID is the canonical username when one was given: it is what the
+		// person was first known by, and never changes after.
 		id := strings.TrimSpace(input.ID)
+		username := strings.ToLower(strings.TrimSpace(input.Username))
+		if username != "" {
+			id = username
+		}
+		email := normalizeEmail(input.Email)
+		role := strings.ToLower(strings.TrimSpace(input.Role))
+		if role == "" {
+			role = RoleUser
+		}
+		if err := cfg.checkLoginNames("", strings.ToLower(id), email); err != nil {
+			return err
+		}
 		for _, account := range cfg.Accounts {
 			if strings.EqualFold(account.ID, id) {
 				return fmt.Errorf("account %q already exists", id)
@@ -305,14 +581,15 @@ func AddAccount(path string, input AccountInput, check func(id string) error) er
 				return err
 			}
 		}
-		cfg.Accounts = append(cfg.Accounts, AccountConfig{ID: id, TelegramUserID: input.TelegramUserID})
+		cfg.Accounts = append(cfg.Accounts, AccountConfig{ID: id, Name: input.Name, Email: email, Role: role, TelegramUserID: input.TelegramUserID})
 		cfg.normalizeAccounts()
 		return nil
 	})
 }
 
-// EditAccount changes one account's Telegram sender. The ID is the record's
-// name in every private table and directory, so it cannot be renamed here.
+// EditAccount changes one account's name, username, email, role and Telegram
+// sender. The ID is the record's name in every private table and directory, so
+// it cannot be renamed here. The owner's role cannot be changed.
 func EditAccount(path, id string, input AccountInput) error {
 	return mutate(path, func(cfg *Config) error {
 		index := -1
@@ -324,8 +601,28 @@ func EditAccount(path, id string, input AccountInput) error {
 		if index < 0 {
 			return fmt.Errorf("account %q is not configured", id)
 		}
-		cfg.Accounts[index].Name = strings.TrimSpace(input.Name)
-		cfg.Accounts[index].TelegramUserID = input.TelegramUserID
+		a := &cfg.Accounts[index]
+		role := strings.ToLower(strings.TrimSpace(input.Role))
+		if id == cfg.Web.PasswordAccountID && role != "" && role != RoleAdmin {
+			return ErrOwnerProtected
+		}
+		username := strings.ToLower(strings.TrimSpace(input.Username))
+		if username == "" {
+			username = a.Username
+		}
+		email := normalizeEmail(input.Email)
+		if email == "" {
+			email = a.Email
+		}
+		if err := cfg.checkLoginNames(id, username, email); err != nil {
+			return err
+		}
+		a.Name = strings.TrimSpace(input.Name)
+		a.TelegramUserID = input.TelegramUserID
+		a.Username, a.Email = username, email
+		if role != "" {
+			a.Role = role
+		}
 		return nil
 	})
 }
@@ -467,7 +764,10 @@ func ConvertToAccounts(path string, input ConvertInput) error {
 		cfg.Telegram = TelegramConfig{}
 		cfg.Accounts = nil
 		for _, account := range input.Accounts {
-			cfg.Accounts = append(cfg.Accounts, AccountConfig{ID: strings.TrimSpace(account.ID), TelegramUserID: account.TelegramUserID})
+			cfg.Accounts = append(cfg.Accounts, AccountConfig{
+				ID: strings.TrimSpace(account.ID), Name: account.Name, Username: account.Username, Email: account.Email,
+				Role: account.Role, TelegramUserID: account.TelegramUserID,
+			})
 		}
 		cfg.Web.PasswordAccountID = strings.TrimSpace(input.PasswordAccountID)
 		cfg.MigrationOwnerID = strings.TrimSpace(input.MigrationOwnerID)

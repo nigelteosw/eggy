@@ -183,7 +183,7 @@ func TestAccountConfigRejections(t *testing.T) {
 		{name: "dot id", body: replace("id: partner", "id: ."), want: "account id"},
 		{name: "empty id", body: replace("id: partner", "id: ''"), want: "account id"},
 		{name: "empty account list", body: replace("accounts:\n  - id: nigel\n    telegram_user_id: 42\n  - id: partner\n", "accounts: []\n"), want: "accounts must list at least one account"},
-		{name: "stray role field", body: replace("  - id: partner\n", "  - id: partner\n    role: admin\n"), want: "field role not found"},
+		{name: "unknown role", body: replace("  - id: partner\n", "  - id: partner\n    role: owner\n"), want: "role must be"},
 		{name: "retired google email", body: replace("  - id: partner\n", "  - id: partner\n    google_email: partner@example.com\n"), want: "migrate-local-login"},
 		{name: "retired google login client", body: replace("web:\n", "web:\n  google_login:\n    client_id: x\n"), want: "migrate-local-login"},
 		{name: "missing password account", body: replace("web:\n  password_account_id: nigel\n", ""), want: "web.password_account_id is required"},

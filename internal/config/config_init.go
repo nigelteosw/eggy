@@ -339,7 +339,13 @@ func firstBootConfig(homeDir string, getenv func(string) string) (Config, error)
 		}
 		cfg.Repositories = []RepositoryConfig{{Name: name, CloneURL: repositoryURL, BaseBranch: baseBranch, ProtectedBranches: protectedBranches}}
 	}
-	if err := cfg.Validate(); err != nil {
+	// Validate the document as it will load -- roles and usernames filled in --
+	// but write it as generated: the loader does the same fill every start.
+	checked := cfg
+	checked.Accounts = append([]AccountConfig(nil), cfg.Accounts...)
+	checked.EnvironmentAlias = strings.TrimSpace(getenv("EGGY_UI_USER_EMAIL"))
+	checked.normalizeAccounts()
+	if err := checked.Validate(); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil

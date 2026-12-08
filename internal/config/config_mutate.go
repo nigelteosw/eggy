@@ -17,6 +17,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// environment is where LoadDocument, which has no getenv of its own, reads
+// EGGY_UI_USER_EMAIL. It is the one os.Getenv behind the config's environment
+// alias on the write path; LoadConfig uses the getenv it was given.
+var environment = os.Getenv
+
 // LoadDocument reads the config file as written and applies defaults, without
 // the environment and secret overrides LoadConfig layers on top. Callers that
 // display or mutate the stored document want this; callers that need the
@@ -34,6 +39,7 @@ func LoadDocument(path string) (Config, error) {
 		return Config{}, fmt.Errorf("decode config: %w", err)
 	}
 	cfg.defaultDataDir(path)
+	cfg.EnvironmentAlias = strings.TrimSpace(environment("EGGY_UI_USER_EMAIL"))
 	if err := cfg.applyDefaults(); err != nil {
 		return Config{}, err
 	}
@@ -45,6 +51,7 @@ func LoadDocument(path string) (Config, error) {
 // concurrent writers can race: both read the old file, both mutate their own
 // copy, and the second write silently discards the first writer's change.
 func writeConfigUnlocked(path string, cfg Config) error {
+	cfg.Accounts = cfg.withoutDefaultedOwnerEmail()
 	body, err := yaml.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)

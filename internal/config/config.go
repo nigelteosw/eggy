@@ -54,7 +54,11 @@ type Config struct {
 	// written before accounts existed. It is required when a legacy home is
 	// converted -- order in the list never decides it -- and stays as a
 	// record of the mapping once the import has run.
-	MigrationOwnerID string                      `yaml:"migration_owner_id,omitempty"`
+	MigrationOwnerID string `yaml:"migration_owner_id,omitempty"`
+	// EnvironmentAlias is EGGY_UI_USER_EMAIL as the loader saw it. It is not
+	// part of the document: it lets account validation reserve the alias and
+	// default the owner's email without a second read of the environment.
+	EnvironmentAlias string                      `yaml:"-" json:"-"`
 	Agent            AgentConfig                 `yaml:"agent"`
 	Providers        map[string]ProviderConfig   `yaml:"providers"`
 	ModelAliases     map[string]ModelAliasConfig `yaml:"models"`
@@ -594,6 +598,7 @@ func LoadConfig(path string, getenv func(string) string) (Config, Secrets, error
 		return cfg, Secrets{}, fmt.Errorf("decode config: %w", err)
 	}
 	cfg.defaultDataDir(path)
+	cfg.EnvironmentAlias = strings.TrimSpace(getenv("EGGY_UI_USER_EMAIL"))
 	if err := cfg.applyDefaults(); err != nil {
 		return cfg, Secrets{}, err
 	}

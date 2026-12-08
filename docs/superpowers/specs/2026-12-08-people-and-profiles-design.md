@@ -78,6 +78,31 @@ a second approval mechanism. `/mode` and the approval gate are unchanged, and
 `auto` stays each person's own choice: it cannot reach anything the role
 filter removed.
 
+Schedules stay each person's own, as today: a schedule belongs to the
+account that made it, runs as that account, and nobody else, admins
+included, can see, change or delete it. A scheduled turn runs on the short
+scheduled-turn tool list, which holds no admin-only tool, whatever the
+owner's role.
+
+### An admin can set a person's model
+
+An admin can pin which model someone uses. In People, a person's Profile has
+**Model**: "Their choice" (the default, and today's behaviour) or one of the
+configured model aliases. When pinned:
+
+- every turn of theirs runs on that model, whatever they last picked;
+- their Preferences show the model read-only: "Set by an admin." Reasoning
+  effort and Show thinking stay theirs, among what the pinned model supports;
+- `/model` and the `settings` tool's `select_model` refuse with "Your model
+  is set by an admin: <names>.";
+- choosing "Their choice" again restores whatever they last picked.
+
+An admin's own model is never pinned by another admin, and the owner's never
+is. The pin is shared configuration, so it lives in YAML as
+`accounts[].model` (an alias that must exist in `models:`), written only
+through `EditAccount`; removing a model alias that someone is pinned to is
+refused with their name, the way other dangling references are.
+
 MCP tools stay usable by users: an admin chose to configure the server, and
 its `require_approval` and `/mode` still govern each call.
 
@@ -271,8 +296,9 @@ row opens **My account** instead, so there is one way to edit yourself.
 
 **A person, opened**, in order:
 
-- **Profile**: Name, Username, Email, Telegram ID, and **Role**
-  (Admin / User, each with one line saying what it means). One **Save**.
+- **Profile**: Name, Username, Email, Telegram ID, **Role**
+  (Admin / User, each with one line saying what it means), and **Model**
+  ("Their choice" or a pinned alias; not offered for admins). One **Save**.
   A clash names who has it: "That email is already Paul's". Changing a role
   says: "They'll be signed out and sign in again with the new role."
 - **Signing in**: **Set a new password** for when they forgot it (signs them
@@ -321,7 +347,7 @@ removed, so it can't be reused."
   `role`, `password`; `telegram_user_id` optional. The new `id` is the
   canonical username.
 - `PATCH /api/config/accounts/{id}` (admin) takes `name`, `username`,
-  `email`, `telegram_user_id`, `role`. `{id}` is the permanent id, so a
+  `email`, `telegram_user_id`, `role`, `model` (empty = their choice). `{id}` is the permanent id, so a
   rename does not change the route.
 - `GET`/`PATCH /api/me/profile` (personal): `name`, `username`, `email`.
   The account is the session's; nothing in the path or body names one.
@@ -360,7 +386,8 @@ removed, so it can't be reused."
   ingresses, route/command/tool declarations, `/api/me/*`) and 600 SPA
   (People rebuilt as list plus detail, the add flow, My account, hiding
   admin surfaces, moving the Google setting).
-- Config keys: `accounts[].role`, `accounts[].username`, `accounts[].email`.
+- Config keys: `accounts[].role`, `accounts[].username`, `accounts[].email`,
+  `accounts[].model`.
 - Database: none. Background loops: none. Tool schemas: none new;
   `agent_runner` leaves users' catalogs, so their turns get slightly cheaper.
 

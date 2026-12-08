@@ -150,6 +150,21 @@ Admin level: every `/api/config/*` route, `POST /api/restart`, MCP/Google/Discor
 - [ ] **Step 4:** `go test ./internal/panel/ ./internal/storage/...`; PASS.
 - [ ] **Step 5:** Commit `panel: people API with roles, and My account`.
 
+### Task 4b: An admin can pin a person's model
+
+**Files:**
+- Modify: `internal/config/accounts.go` (`AccountConfig.Model string \`yaml:"model,omitempty"\``, `AccountInput.Model`, validation: alias must exist in `models:`, refused on admins and the owner; model removal refuses an alias someone is pinned to, naming them), `internal/core/services/agent_runtime.go`, `internal/panel/accounts.go` (PATCH/POST accept `model`; rows report `model`), `/api/agent` response gains `model_pinned bool`
+- Test: `internal/config/accounts_model_test.go`, `internal/core/services/agent_runtime_test.go`, `internal/panel/accounts_test.go`
+
+**Interfaces:**
+- Produces: a narrow port read by `AgentRuntime`: `type ModelPins func(accountID string) (alias string, pinned bool)` passed at construction from bootstrap's live account directory; `AgentRuntime.SelectedModel` returns the pin when set; `SelectModel` returns `ErrModelPinned` (message "Your model is set by an admin: <names>.") when set. Effort/thinking unaffected.
+
+- [ ] **Step 1: Failing tests:** `TestPinnedModelWinsOverTheStoredChoice`; `TestSelectModelRefusedWhilePinned`; `TestUnpinRestoresTheLastChoice`; `TestPinMustNameAConfiguredAliasAndNotAnAdmin`; `TestRemovingAPinnedAliasIsRefusedWithTheirName`; panel `TestAdminPinsAModel` (PATCH model, `/api/agent` for that user shows `model_pinned: true`).
+- [ ] **Step 2:** Run; FAIL.
+- [ ] **Step 3:** Implement. `/model` and the settings tool already go through `SelectModel`, so they inherit the refusal.
+- [ ] **Step 4:** `go test ./internal/config/... ./internal/core/... ./internal/panel/... ./internal/commands/...`; PASS.
+- [ ] **Step 5:** Commit `people: an admin can pin someone's model`.
+
 ### Task 5: Commands, tools, restart and marketplace
 
 **Files:**
@@ -171,7 +186,7 @@ Admin-only commands: `restart`, `code`, `mcp` (all but list/show), `google` (con
   - `TestSettingsToolRefusesUserBeforeApproval` — `add_model`, `set_checkin_schedule`: no approval raised.
   - `TestAdminOnlyToolsLeaveAUsersCatalog` (loop).
   - `TestUserCannotInstallAPlanWithAnMCPServer`.
-  - Bootstrap: `TestAdminTurnCatalogKeepsAgentRunner`; `TestScheduledTurnsRunNonAdmin` (Review Focus 4).
+  - Bootstrap: `TestAdminTurnCatalogKeepsAgentRunner`; `TestScheduledAndHeartbeatAllowlistsHoldNoAdminOnlyTool` (Review Focus 4; scheduled events carry the owner's real role, so the allowlist is the guarantee). Also correct the `ports.Principal` doc comment, which claims schedules are never admin.
 - [ ] **Step 2:** Run; FAIL.
 - [ ] **Step 3:** Implement; `/help` lists only commands the principal may run.
 - [ ] **Step 4:** `go test ./internal/commands/ ./internal/core/... ./internal/bootstrap/ ./internal/extensions/...`; PASS.
@@ -180,7 +195,7 @@ Admin-only commands: `restart`, `code`, `mcp` (all but list/show), `google` (con
 ### Task 6: SPA — session, hidden admin surfaces, My account
 
 **Files:**
-- Modify: `website/src/lib/api.ts`, `website/src/settings/ConfigPage.tsx`, `website/src/customize/CustomizePage.tsx`, sidebar entries in `website/src/app/`
+- Modify: `website/src/settings/PersonalSettingsCard.tsx` (model read-only with "Set by an admin." when `model_pinned`), `website/src/lib/api.ts`, `website/src/settings/ConfigPage.tsx`, `website/src/customize/CustomizePage.tsx`, sidebar entries in `website/src/app/`
 - Create: `website/src/settings/MyAccountCard.tsx`
 - Remove: `website/src/settings/DevicesCard.tsx` content moves into My account (keep the component, render it inside)
 - Test: `website/tests/roles.test.ts`, update `navigation.test.ts`, `personal-settings.test.ts`
@@ -210,7 +225,7 @@ Admin-only commands: `restart`, `code`, `mcp` (all but list/show), `google` (con
 
 Copy fixed by the spec: header line "Everyone who can use this Eggy. Admins can change Eggy's setup and manage people; users can't."; migration banner "Everyone here is an admin, because Eggy didn't have roles before. Make people users if they shouldn't change Eggy's setup." (shown when every row is admin and not dismissed — dismissal in `localStorage`); remove confirmation "<Name> can no longer sign in. Their conversations and memory are kept but nobody can see them, and their username can't be given to anyone else."; role-change note "They'll be signed out and sign in again with the new role."
 
-- [ ] **Step 1: Failing tests:** `rowStatus` priority and plurals; `suggestUsername`; `generatePassword().length === 20` and ≥12; own row's click target is My account; owner row has no Remove/Set password; add form defaults role to User; after add the Invite section renders first; Expected Google account appears in GoogleCard markup and not AccountsCard.
+- [ ] **Step 1: Failing tests:** a user's opened detail offers Model with "Their choice" first and the configured aliases, and an admin's does not; `rowStatus` priority and plurals; `suggestUsername`; `generatePassword().length === 20` and ≥12; own row's click target is My account; owner row has no Remove/Set password; add form defaults role to User; after add the Invite section renders first; Expected Google account appears in GoogleCard markup and not AccountsCard.
 - [ ] **Step 2:** `bun test`; FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** `bunx tsc --noEmit -p . && bun test && bun run audit:mobile`; PASS.

@@ -95,7 +95,11 @@ func TestNewAppRegistersFinanceOnlyWhenEnabled(t *testing.T) {
 // Unprompted turns run on an explicit allowlist, so the tool is off it unless
 // someone adds it: a heartbeat or schedule cannot log, edit or delete.
 func TestUnpromptedTurnsCannotReachFinance(t *testing.T) {
-	if turns.ReadOnlyTools().AllowedTools["finance"] {
-		t.Fatal("the read-only allowlist names finance; an unprompted turn could mutate an owner's records")
+	for name, options := range map[string]map[string]bool{"read-only": turns.ReadOnlyTools().AllowedTools, "scheduled": turns.ScheduledTools().AllowedTools} {
+		for tool := range options {
+			if tool == "finance" || strings.HasPrefix(tool, "finance:") {
+				t.Fatalf("the %s allowlist names %q; an unprompted turn could mutate an owner's records", name, tool)
+			}
+		}
 	}
 }

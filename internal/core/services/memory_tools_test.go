@@ -93,3 +93,38 @@ func TestRecallConversationRejectsInvalidInput(t *testing.T) {
 		}
 	}
 }
+
+// A turn granted only memory:add is shown only add, and only the documents an
+// entry can be appended to: SOUL.md is rewritten whole, never appended.
+func TestMemoryDefinitionForAddOnlyOffersAppending(t *testing.T) {
+	scoped, ok := NewContextTools(nil, nil)[0].(interface {
+		DefinitionForActions([]string) ports.ToolDefinition
+	})
+	if !ok {
+		t.Fatal("memory cannot be narrowed to some of its actions")
+	}
+	definition := scoped.DefinitionForActions([]string{"add"})
+	schema := string(definition.Schema)
+	if !strings.Contains(schema, `"enum":["add"]`) || strings.Contains(schema, "soul") || strings.Contains(definition.Description, "soul") {
+		t.Fatalf("definition=%s %s", definition.Description, schema)
+	}
+	if !reflect.DeepEqual(definition.Effect, ports.InternalTool()) {
+		t.Fatalf("effect=%#v", definition.Effect)
+	}
+}
+
+// The gate wraps every native tool, so a narrowed definition has to pass
+// through it, or a restricted turn is shown actions it would then be refused.
+func TestApprovalGateForwardsANarrowedDefinition(t *testing.T) {
+	inner := NewContextTools(nil, nil)[0]
+	gated := NewApprovalGatedToolIf(inner, nil, nil, RuleFor(inner.Definition()))
+	scoped, ok := gated.(interface {
+		DefinitionForActions([]string) ports.ToolDefinition
+	})
+	if !ok {
+		t.Fatal("the approval gate hides DefinitionForActions")
+	}
+	if schema := string(scoped.DefinitionForActions([]string{"add"}).Schema); !strings.Contains(schema, `"enum":["add"]`) {
+		t.Fatalf("schema=%s", schema)
+	}
+}

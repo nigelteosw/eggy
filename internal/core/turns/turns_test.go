@@ -400,7 +400,7 @@ func TestUnpromptedTurnsRunWithARestrictedAllowlist(t *testing.T) {
 // many servers are configured. The name shape is guaranteed by
 // normalizeToolName, so the prefix test is the whole class.
 func TestNoUnpromptedAllowlistNamesAnMCPTool(t *testing.T) {
-	for name, options := range map[string]agent.RunOptions{"read-only": ReadOnlyTools()} {
+	for name, options := range map[string]agent.RunOptions{"read-only": ReadOnlyTools(), "scheduled": ScheduledTools()} {
 		for tool := range options.AllowedTools {
 			if strings.Contains(tool, "__") {
 				t.Fatalf("%s allowlist names MCP tool %q", name, tool)
@@ -865,5 +865,49 @@ func TestCommandsAreRecordedOnlyInWebThreads(t *testing.T) {
 		if tc.want == 2 && (conversation.recorded[0].Content != "/status" || conversation.recorded[1].Content != "command output") {
 			t.Fatalf("recorded=%#v", conversation.recorded)
 		}
+	}
+}
+
+// A recurring schedule only stays fresh if the next run can see what the last
+// one said: a daily lesson that cannot read yesterday's repeats it. So the
+// reply is recorded, as a reminder's is, and the owner's plain "yes" afterwards
+// is read against it. The instruction is not: the owner never typed it then.
+func TestScheduledTurnRecordsOnlyItsDeliveredReply(t *testing.T) {
+	conversation := &fakeConversation{}
+	channel := &fakeChannel{}
+	service := New(Options{
+		Registry: &fakeRegistry{}, Conversation: conversation, Context: fakeContextStore{},
+		Store: fakeStore{}, Runtime: fakeRuntime{}, Skills: fakeSkills{}, Loop: &fakeLoop{reply: "Today's topic is duration."},
+		Channel: channel, Now: func() time.Time { return time.Unix(0, 0).UTC() },
+	})
+	if err := service.ScheduledTurn(context.Background(), "teach me one finance topic"); err != nil {
+		t.Fatal(err)
+	}
+	if len(conversation.recorded) != 1 || conversation.recorded[0].Role != ports.RoleAssistant || conversation.recorded[0].Content != "Today's topic is duration." {
+		t.Fatalf("recorded=%#v", conversation.recorded)
+	}
+}
+
+// A scheduled turn can look back and leave itself a note, and nothing more:
+// memory is granted only as an append, so it cannot rewrite SOUL.md or remove
+// what the owner wrote. A heartbeat keeps the read-only floor.
+func TestScheduledTurnCanRecallAndAppendToMemory(t *testing.T) {
+	loop := &fakeLoop{}
+	if err := newTestService(loop, &fakeChannel{}).ScheduledTurn(context.Background(), "lesson"); err != nil {
+		t.Fatal(err)
+	}
+	allowed := loop.options.AllowedTools
+	for _, tool := range []string{"recall_conversation", "current_time", "memory:add"} {
+		if !allowed[tool] {
+			t.Fatalf("scheduled allowlist lacks %q: %v", tool, allowed)
+		}
+	}
+	for _, tool := range []string{"memory", "memory:replace", "memory:remove", "finance", "schedule", "schedule:create"} {
+		if allowed[tool] {
+			t.Fatalf("scheduled allowlist names %q", tool)
+		}
+	}
+	if heartbeatTools().AllowedTools["memory:add"] {
+		t.Fatal("a heartbeat may append to memory")
 	}
 }

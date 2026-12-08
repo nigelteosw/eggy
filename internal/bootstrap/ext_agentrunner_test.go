@@ -58,7 +58,7 @@ func TestAgentRunnerEnabledOffersStatusToolOnlyToOwnerTurns(t *testing.T) {
 			t.Fatalf("coding tool %q is in the owner catalog: %v", name, direct)
 		}
 	}
-	scheduled := app.loop.ToolNames(turns.ReadOnlyTools())
+	scheduled := app.loop.ToolNames(turns.ScheduledTools())
 	if slices.Contains(scheduled, "agent_runner") {
 		t.Fatalf("unprompted turns can reach agent_runner: %v", scheduled)
 	}

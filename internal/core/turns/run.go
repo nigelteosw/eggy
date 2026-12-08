@@ -81,7 +81,16 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 			return err
 		}
 	}
-	return s.deliverReply(ctx, outcome.result, images, imageIDs, policy)
+	if err := s.deliverReply(ctx, outcome.result, images, imageIDs, policy); err != nil {
+		return err
+	}
+	// Recorded only once delivered, for the reason a reminder is: the owner's
+	// next plain reply is read against this, and must not refer to something
+	// that never arrived.
+	if policy.RecordReply {
+		return s.Conversation.Record(ctx, destination.FromContext(ctx).ConversationID(), recordedReply(outcome.result.Message, imageIDs), policy.Source)
+	}
+	return nil
 }
 
 // runCommand answers a slash command without starting a turn, reporting

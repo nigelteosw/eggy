@@ -239,7 +239,8 @@ func BuildInstructions(context ports.AgentContext, capability CapabilityManifest
 }
 
 func ScheduledTurnMessage() ports.Message {
-	return ports.Message{Role: ports.RoleSystem, Content: "Scheduled turn: report useful findings, reminders, or read-only repository observations. Do not imply that you can edit or ship repository changes."}
+	return ports.Message{Role: ports.RoleSystem, Content: "Scheduled turn: report useful findings, reminders, or read-only repository observations. Do not imply that you can edit or ship repository changes. " +
+		"A recurring schedule has run before and will run again: before choosing what to say, check what earlier runs said (recall_conversation, and what memory records), so you do not repeat a topic or a finding, and when later runs need to know what this one covered, append a short note with memory."}
 }
 
 // HeartbeatSentinel is the token a heartbeat turn replies with when there is

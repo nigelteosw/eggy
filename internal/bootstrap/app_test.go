@@ -42,7 +42,7 @@ func TestNewAppRegistersMCPToolsOnlyForDirectOwnerTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	direct := app.loop.ToolNames(agent.RunOptions{})
-	scheduled := app.loop.ToolNames(turns.ReadOnlyTools())
+	scheduled := app.loop.ToolNames(turns.ScheduledTools())
 	if !slices.Contains(direct, "railway__list_projects") || slices.Contains(scheduled, "railway__list_projects") {
 		t.Fatalf("direct=%v scheduled=%v mcp_status=%#v mcp_tools=%v", direct, scheduled, app.mcp.Statuses(), toolDefinitionNames(app.mcp.Tools()))
 	}
@@ -96,9 +96,40 @@ func TestDirectOwnerMessagesAndSchedulesExposeOnlyReadOnlyRepositoryTools(t *tes
 			}
 		}
 	}
+	// memory reaches a scheduled turn through the approval gate as an append
+	// and nothing else: the model is never shown replace, remove or SOUL.md.
+	if !scheduledTools["memory"] || scheduledTools["recall_conversation"] != directTools["recall_conversation"] {
+		t.Fatalf("scheduled turn lacks memory or recall: %v", scheduledTools)
+	}
+	if memory := requestedToolSchema(t, modelBodies[1], "memory"); !strings.Contains(memory, `"enum":["add"]`) || strings.Contains(memory, "soul") {
+		t.Fatalf("scheduled memory schema offers more than an append: %s", memory)
+	}
 	if !strings.Contains(string(modelBodies[1]), "self_repository: eggy") {
 		t.Fatalf("scheduled turn did not learn which repository is its own body: %s", modelBodies[1])
 	}
+}
+
+// requestedToolSchema is one tool's parameters as a model request sent them.
+func requestedToolSchema(t *testing.T, body []byte, name string) string {
+	t.Helper()
+	var decoded struct {
+		Tools []struct {
+			Function struct {
+				Name       string          `json:"name"`
+				Parameters json.RawMessage `json:"parameters"`
+			} `json:"function"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		t.Fatalf("decode request body: %v", err)
+	}
+	for _, tool := range decoded.Tools {
+		if tool.Function.Name == name {
+			return string(tool.Function.Parameters)
+		}
+	}
+	t.Fatalf("request offered no %q tool", name)
+	return ""
 }
 
 // requestedToolNames parses the tools array out of a serialized model

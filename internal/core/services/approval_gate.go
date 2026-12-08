@@ -166,6 +166,22 @@ func NewApprovalGatedToolIf(inner ports.Tool, requester ApprovalRequester, modes
 
 func (t *approvalGatedTool) Definition() ports.ToolDefinition { return t.definition }
 
+// DefinitionForActions passes a narrowed definition through the gate, with the
+// same notice the full one carries. Every native tool is wrapped, so without
+// this a restricted turn granted some of a tool's actions would be shown all
+// of them.
+func (t *approvalGatedTool) DefinitionForActions(actions []string) ports.ToolDefinition {
+	scoped, ok := t.inner.(interface {
+		DefinitionForActions([]string) ports.ToolDefinition
+	})
+	if !ok {
+		return t.definition
+	}
+	definition := scoped.DefinitionForActions(actions)
+	definition.Description += strings.TrimPrefix(t.definition.Description, t.inner.Definition().Description)
+	return definition
+}
+
 // Unwrap is how the executor reaches the real tool after an approval. It is
 // the only way past the gate, and it is reachable only from a decided
 // approval, so a gated tool cannot be executed by asking the registry for it.

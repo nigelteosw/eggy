@@ -14,7 +14,13 @@ import (
 type Policy struct {
 	IncludeRecentHistory bool
 	RecordConversation   bool
-	Source               string
+	// RecordReply records the delivered reply alone, without the input. A
+	// scheduled turn sets it: its instruction is not something the owner said
+	// just now, but what it told them is, and both the next run of the same
+	// schedule and the owner's own answer are read against it. It is not
+	// RecordConversation because that also makes the turn steerable.
+	RecordReply bool
+	Source      string
 	// Extra are system messages appended after the shared instructions, for
 	// rules that govern one kind of turn only. Keeping them here rather than in
 	// agent.Instructions is what stops one turn kind's rules from riding along
@@ -63,7 +69,24 @@ func ReadOnlyTools() agent.RunOptions {
 		// chose to the outside; and a morning check-in warning about rain is
 		// one of the most useful things an unprompted turn can say.
 		"weather": true,
+		// Searching the owner's own past conversation and reading the clock
+		// carry nothing to the outside, and they are what lets an unprompted
+		// turn avoid repeating what it already said.
+		"recall_conversation": true, "current_time": true,
 	}}
+}
+
+// ScheduledTools is the read-only floor plus what a recurring schedule needs
+// to stay fresh: looking back at what earlier runs said, and appending a note
+// for the next one. memory is granted as "add" alone, so a scheduled turn can
+// add an entry to the calling account's own USER.md, MEMORY.md or WATCH.md,
+// documents only that account reads and can correct, and cannot replace,
+// remove or rewrite SOUL.md. A heartbeat does not get it: it already has
+// heartbeat_respond for its watch list, and runs far too often to be curating.
+func ScheduledTools() agent.RunOptions {
+	options := ReadOnlyTools()
+	options.AllowedTools["memory:add"] = true
+	return options
 }
 
 // heartbeatTools is the read-only floor plus the heartbeat's own reply

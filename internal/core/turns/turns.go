@@ -75,11 +75,14 @@ func (s *Service) OwnerMessage(ctx context.Context, message ports.Message, sourc
 // self-contained: no ambient recent-conversation history, so an owner's
 // earlier chat cannot silently steer instructions they never reviewed at the
 // time this schedule fires. It is marked unprompted, which is what confines
-// it to proposing.
+// it to proposing. Its reply is recorded once delivered, as a reminder's is,
+// so the next run of a recurring schedule can see what this one said.
 func (s *Service) ScheduledTurn(ctx context.Context, text string) error {
-	return s.run(ctx, ports.Message{Role: ports.RoleUser, Content: text}, ReadOnlyTools(), Policy{
-		Extra: []ports.Message{agent.ScheduledTurnMessage()},
-		Kind:  ports.TraceKindScheduled,
+	return s.run(ctx, ports.Message{Role: ports.RoleUser, Content: text}, ScheduledTools(), Policy{
+		Extra:       []ports.Message{agent.ScheduledTurnMessage()},
+		RecordReply: true,
+		Source:      "schedule",
+		Kind:        ports.TraceKindScheduled,
 	})
 }
 

@@ -107,6 +107,25 @@ func (t memoryTool) Definition() ports.ToolDefinition {
 	return ports.ToolDefinition{Name: "memory", Description: memoryToolDescription, Schema: memoryToolSchema, Effect: ports.InternalTool()}
 }
 
+// memoryAppendDescription and memoryAppendSchema are memory as a turn granted
+// only "add" sees it: appending an entry, and nothing that rewrites or removes
+// what is already there. SOUL.md is left out because it is never appended to.
+const memoryAppendDescription = `Append a durable entry to memory. file "memory" holds reusable knowledge and conventions, including what earlier runs of a recurring schedule already covered; file "user" holds stable owner preferences; file "watch" holds what to keep an eye on between check-ins.
+Only action "add" is available on this turn: existing entries cannot be replaced or removed. "memory" and "user" are already in your context.
+Store only durable, verified facts. Never store credentials or transient chat.`
+
+var memoryAppendSchema = json.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["add"]},"file":{"type":"string","enum":["memory","user","watch"]},"text":{"type":"string","minLength":1}},"required":["action","file","text"],"additionalProperties":false}`)
+
+// DefinitionForActions narrows memory for a restricted turn. A scheduled turn
+// is granted "add" alone, so it is shown only that; the allowlist, not this
+// definition, is what refuses anything else.
+func (t memoryTool) DefinitionForActions(actions []string) ports.ToolDefinition {
+	if len(actions) == 1 && actions[0] == "add" {
+		return ports.ToolDefinition{Name: "memory", Description: memoryAppendDescription, Schema: memoryAppendSchema, Effect: ports.InternalTool()}
+	}
+	return t.Definition()
+}
+
 func (t memoryTool) Execute(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 	var input struct {
 		Action  string `json:"action"`

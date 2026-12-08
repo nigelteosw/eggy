@@ -16,7 +16,7 @@ import (
 
 func (r webRoutes) mountMe() {
 	path, web := r.configPath, r.web
-	r.mount("GET /api/me/profile", personal, myProfileGetRoute(path))
+	r.mount("GET /api/me/profile", personal, myProfileGetRoute(path, web))
 	r.mount("PATCH /api/me/profile", personal, myProfileSetRoute(path))
 	r.mount("POST /api/me/password", personal, myPasswordRoute(path, web, r.limiter, r.now))
 	// The chat links reuse the per-person handlers with the path's account
@@ -54,9 +54,15 @@ type myProfile struct {
 	// TelegramUserID and DiscordUserID say whether each chat is linked.
 	TelegramUserID int64  `json:"telegram_user_id,omitempty"`
 	DiscordUserID  string `json:"discord_user_id,omitempty"`
+	// What can be linked on this deployment, as the People view reports it, so
+	// the page offers only the controls that work.
+	TelegramEnabled bool `json:"telegram_enabled"`
+	TelegramPairing bool `json:"telegram_pairing_available"`
+	DiscordEnabled  bool `json:"discord_enabled"`
+	DiscordLinking  bool `json:"discord_linking_available"`
 }
 
-func myProfileGetRoute(configPath string) http.HandlerFunc {
+func myProfileGetRoute(configPath string, web WebUIConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		current, ok := sessionFromContext(r.Context())
 		if !ok {
@@ -77,6 +83,8 @@ func myProfileGetRoute(configPath string) http.HandlerFunc {
 			State: webSuccess, Name: account.Name, Username: account.Username, Email: account.Email,
 			Role: account.Role, Owner: account.ID == cfg.PasswordAccountID(),
 			TelegramUserID: account.TelegramUserID, DiscordUserID: account.DiscordUserID,
+			TelegramEnabled: cfg.TelegramEnabled(), TelegramPairing: web.TelegramBotUsername != "" && web.IdentityLinks != nil,
+			DiscordEnabled: cfg.DiscordEnabled(), DiscordLinking: web.DiscordLinking && web.IdentityLinks != nil,
 		})
 	}
 }

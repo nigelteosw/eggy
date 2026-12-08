@@ -28,7 +28,7 @@ func TestMeRoutesActOnlyOnTheSession(t *testing.T) {
 		t.Fatalf("role through profile status=%d", response.Code)
 	}
 	got := authenticatedJSON(handler, cookie, csrf, http.MethodGet, "/api/me/profile", "")
-	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"username":"laurent"`) || !strings.Contains(got.Body.String(), `"owner":false`) {
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"username":"laurent"`) || !strings.Contains(got.Body.String(), `"owner":false`) || !strings.Contains(got.Body.String(), `"telegram_enabled":`) || !strings.Contains(got.Body.String(), `"discord_linking_available":`) {
 		t.Fatalf("get status=%d body=%s", got.Code, got.Body.String())
 	}
 	// Unlinking Telegram through /api/me acts on the session's account.

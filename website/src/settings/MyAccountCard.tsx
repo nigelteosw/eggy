@@ -173,18 +173,23 @@ function PasswordBlock({ profile }: { profile: MyProfile }) {
 function ChatLinks({ profile }: { profile: MyProfile }) {
   const [error, setError] = useState<string | null>(null);
   const row = selfRow(profile);
+  if (!profile.telegram_enabled && !profile.discord_enabled) return null;
   return (
     <div className="flex flex-col gap-3">
       <CardHeader title="Telegram and Discord" description="Link a chat so Eggy knows it is you there." />
       {error && <ErrorBanner>{error}</ErrorBanner>}
-      <div className="flex flex-col items-start gap-1">
-        <p className="text-small">{profile.telegram_user_id ? `Telegram is linked (${profile.telegram_user_id}).` : "Telegram is not linked."}</p>
-        <TelegramLinkControl account={row} available onError={setError} />
-      </div>
-      <div className="flex flex-col items-start gap-1">
-        <p className="text-small">{profile.discord_user_id ? "Discord is linked." : "Discord is not linked."}</p>
-        <DiscordLinkControl account={row} available onError={setError} />
-      </div>
+      {profile.telegram_enabled && (
+        <div className="flex flex-col items-start gap-1">
+          <p className="text-small">{profile.telegram_user_id ? `Telegram is linked (${profile.telegram_user_id}).` : "Telegram is not linked."}</p>
+          <TelegramLinkControl account={row} available={profile.telegram_pairing_available === true} onError={setError} />
+        </div>
+      )}
+      {profile.discord_enabled && (
+        <div className="flex flex-col items-start gap-1">
+          <p className="text-small">{profile.discord_user_id ? "Discord is linked." : "Discord is not linked."}</p>
+          <DiscordLinkControl account={row} available={profile.discord_linking_available === true} onError={setError} />
+        </div>
+      )}
     </div>
   );
 }

@@ -385,7 +385,13 @@ export function unlinkDiscord(): Promise<CommandResult> {
 }
 
 // MyProfile is what the signed-in person can read and change about themselves.
-export type MyProfile = { name: string; username: string; email: string; owner?: boolean; telegram_user_id?: number; discord_user_id?: string };
+export type MyProfile = { name: string; username: string; email: string; owner?: boolean; telegram_user_id?: number; discord_user_id?: string;
+  // What this deployment can link; absent means not, so no dead control is drawn.
+  telegram_enabled?: boolean;
+  telegram_pairing_available?: boolean;
+  discord_enabled?: boolean;
+  discord_linking_available?: boolean;
+};
 
 export function getMyProfile(): Promise<MyProfile> {
   return request("/api/me/profile");

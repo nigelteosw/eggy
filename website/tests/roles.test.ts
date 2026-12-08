@@ -54,7 +54,7 @@ test("a user's Customize shows only Skills, and the sidebar drops the runner and
 });
 
 test("My account shows the profile, password, chat links and devices", () => {
-  const profile = { name: "Lauren Tan", username: "lauren", email: "l@example.com", owner: false };
+  const profile = { name: "Lauren Tan", username: "lauren", email: "l@example.com", owner: false, telegram_enabled: true, telegram_pairing_available: true, discord_enabled: true, discord_linking_available: true };
   const html = renderToStaticMarkup(createElement(MyAccountView, { profile, onSaved: () => {} }));
   expect(html).toContain("Profile");
   expect(html).toContain("lauren");
@@ -66,6 +66,16 @@ test("My account shows the profile, password, chat links and devices", () => {
   const owner = renderToStaticMarkup(createElement(MyAccountView, { profile: { ...profile, owner: true }, onSaved: () => {} }));
   expect(owner).toContain("EGGY_UI_PASSWORD");
   expect(owner).not.toContain("Change password");
+});
+
+test("a channel that is off renders no link control", () => {
+  const base = { name: "L", username: "l", email: "l@example.com", owner: false };
+  const none = renderToStaticMarkup(createElement(MyAccountView, { profile: base, onSaved: () => {} }));
+  expect(none).not.toContain("Telegram");
+  expect(none).not.toContain("Discord");
+  const tg = renderToStaticMarkup(createElement(MyAccountView, { profile: { ...base, telegram_enabled: true, telegram_pairing_available: true }, onSaved: () => {} }));
+  expect(tg).toContain("Link Telegram");
+  expect(tg).not.toContain("Link Discord");
 });
 
 test("the self routes name no account, and a password change re-reads the session", async () => {

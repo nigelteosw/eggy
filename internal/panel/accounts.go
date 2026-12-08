@@ -297,7 +297,7 @@ func retireAccount(ctx context.Context, webConfig WebUIConfig, id string) error 
 // is operator configuration. The change advances the generation, so every
 // session and link of the target ends, the caller's own included when the
 // target is themselves.
-func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter verifyLimiter) http.HandlerFunc {
+func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter verifyLimiter, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		current, ok := sessionFromContext(r.Context())
 		if !ok {
@@ -361,9 +361,24 @@ func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter veri
 			writeWebError(w, http.StatusInternalServerError, "could not store the password")
 			return
 		}
+		// Changing your own password keeps the device you changed it from:
+		// it gets a fresh session at the new generation in the same
+		// transaction that signs every other session out.
+		var raw, sessionHash string
+		var expiresAt time.Time
+		if self {
+			if raw, sessionHash, err = session.NewToken(); err != nil {
+				writeWebError(w, http.StatusInternalServerError, "could not create a session")
+				return
+			}
+			expiresAt = now().Add(webSessionIdle)
+		}
 		err = withMembership(configPath, webConfig, target, func(m membership) error {
 			if m.passwordAccountID == target {
 				return errors.New("this account signs in with the deployment environment's credentials")
+			}
+			if self {
+				return webConfig.Auth.SetOwnPassword(r.Context(), target, encoded, record.Generation, sessionHash, expiresAt, sessionOrigin(r, ports.SessionMethodPassword))
 			}
 			return webConfig.Auth.SetAccountPassword(r.Context(), target, encoded, record.Generation)
 		})
@@ -380,8 +395,8 @@ func accountPasswordRoute(configPath string, webConfig WebUIConfig, limiter veri
 			webConfig.ChatHub.CloseAccount(target)
 		}
 		if self {
-			clearSessionCookie(w)
-			writeWebResult(w, webResult{State: webSuccess, Title: "Password changed.", Detail: "You have been signed out everywhere; sign in again with the new password."})
+			setAccountSessionCookie(w, raw, expiresAt)
+			writeWebResult(w, webResult{State: webSuccess, Title: "Password changed.", Detail: "Your other devices have been signed out; this one stays signed in."})
 			return
 		}
 		writeWebResult(w, webResult{State: webSuccess, Title: "Password reset.", Detail: "They have been signed out everywhere and any unused sign-in link is void."})

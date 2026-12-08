@@ -81,8 +81,11 @@ func TestWebLoginLinkIsRedeemedOnceByAnExplicitPost(t *testing.T) {
 	if len(cookies) != 1 || cookies[0].Name != webSessionCookie {
 		t.Fatalf("cookies=%v", cookies)
 	}
-	if account, err := db.SessionAccount(context.Background(), session.HashToken(cookies[0].Value), now); err != nil || account != "nigel" {
+	if account, _, err := db.SessionAccount(context.Background(), session.HashToken(cookies[0].Value), now); err != nil || account != "nigel" {
 		t.Fatalf("session account=%q err=%v", account, err)
+	}
+	if sessions, _ := db.AccountSessions(context.Background(), "nigel", now); len(sessions) != 1 || sessions[0].Origin.Method != ports.SessionMethodTelegramLink {
+		t.Fatalf("a link session must say it came from Telegram: %+v", sessions)
 	}
 	if replay := redeem(handler, token, nil); replay.Code != http.StatusUnauthorized || len(replay.Result().Cookies()) != 0 {
 		t.Fatalf("replay status=%d cookies=%d", replay.Code, len(replay.Result().Cookies()))
@@ -185,15 +188,15 @@ type collidingAuth struct {
 	fail bool
 }
 
-func (c *collidingAuth) RedeemWebLoginLink(ctx context.Context, linkHash, sessionHash string, expected ports.WebLoginLink, now, expiry time.Time) error {
+func (c *collidingAuth) RedeemWebLoginLink(ctx context.Context, linkHash, sessionHash string, expected ports.WebLoginLink, now, expiry time.Time, origin ports.SessionOrigin) error {
 	if c.fail {
 		// Pre-insert the session hash so the real transaction collides on
 		// its primary key and rolls back.
-		if err := c.AccountAuthStore.CreateAuthenticatedSession(ctx, sessionHash, expected.AccountID, expected.Generation, expiry); err != nil {
+		if err := c.AccountAuthStore.CreateAuthenticatedSession(ctx, sessionHash, expected.AccountID, expected.Generation, expiry, origin); err != nil {
 			return err
 		}
 	}
-	return c.AccountAuthStore.RedeemWebLoginLink(ctx, linkHash, sessionHash, expected, now, expiry)
+	return c.AccountAuthStore.RedeemWebLoginLink(ctx, linkHash, sessionHash, expected, now, expiry, origin)
 }
 
 func TestWebLoginLinkReplacesAnExistingSessionOnlyOnSuccess(t *testing.T) {
@@ -213,12 +216,12 @@ func TestWebLoginLinkReplacesAnExistingSessionOnlyOnSuccess(t *testing.T) {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
 	cookie := response.Result().Cookies()[0]
-	if account, _ := db.SessionAccount(context.Background(), session.HashToken(cookie.Value), now); account != "nigel" {
+	if account, _, _ := db.SessionAccount(context.Background(), session.HashToken(cookie.Value), now); account != "nigel" {
 		t.Fatalf("new session account=%q", account)
 	}
 	// partner's own session is not revoked globally; only this browser
 	// moved on.
-	if account, err := db.SessionAccount(context.Background(), session.HashToken(partnerCookie.Value), now); err != nil || account != "partner" {
+	if account, _, err := db.SessionAccount(context.Background(), session.HashToken(partnerCookie.Value), now); err != nil || account != "partner" {
 		t.Fatalf("previous session account=%q err=%v", account, err)
 	}
 }

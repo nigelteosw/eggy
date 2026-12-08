@@ -178,7 +178,14 @@ type WebUIConfig struct {
 
 const (
 	webSessionCookie = "eggy_session"
-	webSessionTTL    = 12 * time.Hour
+	// webSessionIdle is how long a session lasts without being used. Using
+	// it renews it, so a person who opens Eggy at least once a month stays
+	// signed in; sign-out, a password change and revocation still end it at
+	// once.
+	webSessionIdle = 30 * 24 * time.Hour
+	// sessionRenewAfter is how stale a session's expiry may get before a
+	// request renews it: at most one write per session a day.
+	sessionRenewAfter = 24 * time.Hour
 )
 
 type webResult struct {
@@ -340,6 +347,9 @@ func (r webRoutes) mountLogin() {
 		mux.HandleFunc(method+" /api/login/link", methodNotAllowed)
 	}
 	mux.Handle("POST /api/logout", r.guard(handleAccountLogout(web)))
+	mux.Handle("GET /api/me/sessions", r.guard(mySessionsRoute(web, r.now)))
+	mux.Handle("POST /api/me/sessions/revoke-others", r.guard(myRevokeOtherSessionsRoute(web)))
+	mux.Handle("POST /api/me/sessions/{id}/revoke", r.guard(myRevokeSessionRoute(web, r.now)))
 	// What the running process has switched on rides on the authenticated
 	// session, not on the public mode probe: whether a deployment tracks
 	// spending is not for an anonymous caller to learn.
@@ -392,7 +402,7 @@ func (r webRoutes) mountAccounts() {
 	mux.Handle("POST /api/config/accounts/convert", r.guard(accountsConvertRoute(path, web)))
 	mux.Handle("PATCH /api/config/accounts/{id}", r.guard(accountEditRoute(path)))
 	mux.Handle("DELETE /api/config/accounts/{id}", r.guard(accountRemoveRoute(path, web)))
-	mux.Handle("POST /api/config/accounts/{id}/password", r.guard(accountPasswordRoute(path, web, r.limiter)))
+	mux.Handle("POST /api/config/accounts/{id}/password", r.guard(accountPasswordRoute(path, web, r.limiter, r.now)))
 	mux.Handle("POST /api/config/accounts/{id}/revoke-sessions", r.guard(accountRevokeSessionsRoute(path, web)))
 	mux.Handle("POST /api/config/telegram/enabled", r.guard(telegramEnabledRoute(path, web)))
 	if web.IdentityLinks != nil && web.TelegramBotUsername != "" {

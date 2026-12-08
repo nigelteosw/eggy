@@ -102,15 +102,22 @@ confirm it with an explicit click before it takes effect. See
 account that asked for it; opening it signs in as that account, replacing
 whatever was signed in before.
 
-Sessions are opaque random tokens; only a hash is stored, with the account and
-a 12-hour expiry. Sign-out revokes the session. Removing an account, resetting
-its password, or revoking its sessions ends every session it has, kills its
-unused sign-in links, and closes its open chat streams.
+Sessions are opaque random tokens; only a hash is stored, with the account,
+the browser that signed in, and an expiry. A session lasts until it has gone
+unused for 30 days: using Eggy renews it, at most once a day. Sign-out revokes
+the session. Removing an account, resetting its password, or revoking its
+sessions ends every session it has, kills its unused sign-in links, and closes
+its open chat streams.
+
+**Settings → Signed in** lists every device you are signed in on, how each
+signed in, and when it was last used. **Sign out** ends one of them, and **Sign
+out other devices** ends all but the one you are using.
 
 ### Passwords and recovery
 
 - **Your own password** — change it from your row on the **People** card; it
-  asks for the current one, and you are signed out everywhere afterward.
+  asks for the current one. Every other device is signed out afterward; the
+  one you changed it from stays signed in.
 - **Someone else's** — any trusted user can reset any other account's password
   from the People card without knowing the old one.
 - **Revoke sessions** — ends an account's sessions and links everywhere; for

@@ -186,6 +186,14 @@ func upgradeBeforeLocalAuth(db *sql.DB) error {
 	if err := ensureColumn(db, "traces", "session", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
+	// Sessions from before the device list carry no origin, and show as an
+	// unknown device until they expire.
+	if err := ensureColumn(db, "sessions", "user_agent", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "sessions", "method", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	if err := upgradeToAccounts(db); err != nil {
 		return err
 	}

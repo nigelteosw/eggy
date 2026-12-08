@@ -1,6 +1,6 @@
 # Staying signed in, and seeing where you are
 
-Status: design, awaiting review. Date: 2026-12-08.
+Status: implemented 2026-12-08.
 
 ## Why
 

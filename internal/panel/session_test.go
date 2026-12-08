@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nigelteosw/eggy/internal/auth/session"
+	"github.com/nigelteosw/eggy/internal/ports"
 	sqlitestore "github.com/nigelteosw/eggy/internal/storage/sqlite"
 )
 
@@ -115,7 +116,7 @@ func signIn(t *testing.T, handler http.Handler, database *sqlitestore.Store, acc
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := database.CreateAuthenticatedSession(context.Background(), hash, accountID, record.Generation, now.Add(webSessionTTL)); err != nil {
+	if err := database.CreateAuthenticatedSession(context.Background(), hash, accountID, record.Generation, now.Add(webSessionIdle), ports.SessionOrigin{}); err != nil {
 		t.Fatal(err)
 	}
 	cookie := &http.Cookie{Name: webSessionCookie, Value: raw}
@@ -252,7 +253,7 @@ func TestAccountSessionExpiresRevokesAndFollowsAccountRemoval(t *testing.T) {
 	if get() != http.StatusOK {
 		t.Fatal("fresh session rejected")
 	}
-	clock = now.Add(webSessionTTL)
+	clock = now.Add(webSessionIdle)
 	if get() != http.StatusUnauthorized {
 		t.Fatal("expired session accepted")
 	}
@@ -302,7 +303,7 @@ func TestAccountSessionCookieFlags(t *testing.T) {
 		t.Fatalf("cookies=%d", len(cookies))
 	}
 	c := cookies[0]
-	if !c.Secure || !c.HttpOnly || c.Path != "/" || c.SameSite != http.SameSiteLaxMode || !c.Expires.Equal(now.Add(12*time.Hour)) {
+	if !c.Secure || !c.HttpOnly || c.Path != "/" || c.SameSite != http.SameSiteLaxMode || !c.Expires.Equal(now.Add(webSessionIdle)) {
 		t.Fatalf("cookie flags: %#v", c)
 	}
 	if len(c.Value) != 43 {

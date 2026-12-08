@@ -38,7 +38,7 @@ func TestLocalPasswordIssuesAccountSession(t *testing.T) {
 	if len(cookies) != 1 {
 		t.Fatalf("cookies=%d", len(cookies))
 	}
-	got, err := db.SessionAccount(context.Background(), session.HashToken(cookies[0].Value), now)
+	got, _, err := db.SessionAccount(context.Background(), session.HashToken(cookies[0].Value), now)
 	if err != nil || got != "partner" {
 		t.Fatalf("account=%q err=%v", got, err)
 	}

@@ -320,12 +320,36 @@ export function removeAccount(id: string): Promise<CommandResult> {
 }
 
 // setAccountPassword changes a password. Your own change requires the
-// current password and signs you out everywhere; another person's reset
-// does not need theirs and signs them out.
+// current password and signs out every other device, and this one is issued
+// a fresh session (so re-read the session for its new CSRF token); another
+// person's reset does not need theirs and signs them out everywhere.
 export function setAccountPassword(id: string, password: string, currentPassword?: string): Promise<CommandResult> {
   const body: Record<string, string> = { password };
   if (currentPassword) body.current_password = currentPassword;
   return request(`/api/config/accounts/${encodeURIComponent(id)}/password`, { method: "POST", body: JSON.stringify(body) });
+}
+
+// MySession is one place the signed-in person is signed in. id names it to
+// the API and nothing else; current marks the device making the request.
+export type MySession = {
+  id: string;
+  user_agent: string;
+  method: string;
+  signed_in_at: string;
+  last_used_at: string;
+  current: boolean;
+};
+
+export function listMySessions(): Promise<{ sessions: MySession[] }> {
+  return request("/api/me/sessions");
+}
+
+export function revokeMySession(id: string): Promise<CommandResult> {
+  return request(`/api/me/sessions/${encodeURIComponent(id)}/revoke`, { method: "POST" });
+}
+
+export function revokeMyOtherSessions(): Promise<CommandResult> {
+  return request("/api/me/sessions/revoke-others", { method: "POST" });
 }
 
 export function revokeAccountSessions(id: string): Promise<CommandResult> {

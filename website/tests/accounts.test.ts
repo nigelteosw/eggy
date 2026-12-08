@@ -152,7 +152,7 @@ test("your own row offers a password change that asks for the current password",
   expect(own).toContain("Change your password");
   expect(own).toContain('autoComplete="current-password"');
   expect(own).toContain('autoComplete="new-password"');
-  expect(own).toContain("signed out everywhere");
+  expect(own).toContain("you stay signed in here");
   const other = renderToStaticMarkup(createElement(PasswordForm, { account: row({ id: "partner" }), saving: false, onSubmit: async () => true, onCancel: () => {} }));
   expect(other).toContain("Reset partner");
   expect(other).not.toContain("current-password");

@@ -96,7 +96,7 @@ func oldHome(t *testing.T) home.Layout {
 	for _, stmt := range []string{
 		`DROP TABLE account_auth`, `DROP TABLE web_login_links`,
 		`UPDATE schema_meta SET value = '9' WHERE key = 'machine_state_version'`,
-		`INSERT INTO sessions VALUES ('old-session', 'nigel', '2026-09-01T00:00:00Z', '2099-01-01T00:00:00Z')`,
+		`INSERT INTO sessions (hash, account_id, created_at, expires_at) VALUES ('old-session', 'nigel', '2026-09-01T00:00:00Z', '2099-01-01T00:00:00Z')`,
 		`INSERT INTO traces VALUES ('tr1', 'partner', 'owner', '', 'telegram', 'telegram', 'owner', 'm', '', 'private prompt', 'reply', '', '{}', 10, 5, 1)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
@@ -149,7 +149,7 @@ func assertMigrated(t *testing.T, layout home.Layout, stdout string) {
 	if grant, err := store.Auth().Read("google", "workspace"); err != nil || string(grant) != "sealed-grant" {
 		t.Fatalf("grant=%q err=%v", grant, err)
 	}
-	if _, err := store.SessionAccount(ctx, "old-session", time.Now()); !errors.Is(err, sqlitestore.ErrSessionNotFound) {
+	if _, _, err := store.SessionAccount(ctx, "old-session", time.Now()); !errors.Is(err, sqlitestore.ErrSessionNotFound) {
 		t.Fatalf("session issued under Google Sign-In survived: %v", err)
 	}
 	traces, err := store.ListTraces(ports.WithPrincipal(ctx, ports.Principal{AccountID: "partner"}), 10)
@@ -243,7 +243,7 @@ func TestMigrateLocalLoginResumesAfterEachInterruption(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := store.CreateAuthenticatedSession(context.Background(), "between-runs", "nigel", 1, time.Now().Add(time.Hour)); err != nil {
+				if err := store.CreateAuthenticatedSession(context.Background(), "between-runs", "nigel", 1, time.Now().Add(time.Hour), ports.SessionOrigin{}); err != nil {
 					t.Fatal(err)
 				}
 				if err := store.Close(); err != nil {
@@ -261,7 +261,7 @@ func TestMigrateLocalLoginResumesAfterEachInterruption(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer store.Close()
-				if account, err := store.SessionAccount(context.Background(), "between-runs", time.Now()); err != nil || account != "nigel" {
+				if account, _, err := store.SessionAccount(context.Background(), "between-runs", time.Now()); err != nil || account != "nigel" {
 					t.Fatalf("rerun cleared a session issued after the upgrade: account=%q err=%v", account, err)
 				}
 			}

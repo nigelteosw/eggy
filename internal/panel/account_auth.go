@@ -182,8 +182,12 @@ func handlePasswordLogin(configPath string, webConfig WebUIConfig, throttle *ses
 			writeWebError(w, http.StatusInternalServerError, "could not create a session")
 			return
 		}
-		expiresAt := now().Add(webSessionTTL)
-		err = createLoginSession(r.Context(), configPath, webConfig, id, record, hash, expiresAt)
+		expiresAt := now().Add(webSessionIdle)
+		method := ports.SessionMethodPassword
+		if environmentBound(webConfig, id) {
+			method = ports.SessionMethodEnvironment
+		}
+		err = createLoginSession(r.Context(), configPath, webConfig, id, record, hash, expiresAt, sessionOrigin(r, method))
 		switch {
 		case err == nil:
 		case errors.Is(err, ports.ErrAuthDenied):
@@ -265,12 +269,12 @@ func loginPasswordHash(webConfig WebUIConfig, id string, record ports.AccountAut
 // for. The environment password belongs to whoever the config bound when
 // this process read it: a binding moved since then is refused until restart
 // rather than handing a boot-time secret to a newly selected person.
-func createLoginSession(ctx context.Context, configPath string, webConfig WebUIConfig, id string, record ports.AccountAuth, hash string, expiresAt time.Time) error {
+func createLoginSession(ctx context.Context, configPath string, webConfig WebUIConfig, id string, record ports.AccountAuth, hash string, expiresAt time.Time, origin ports.SessionOrigin) error {
 	return withMembership(configPath, webConfig, id, func(m membership) error {
 		if environmentBound(webConfig, id) != (m.passwordAccountID == id) {
 			return ports.ErrAuthDenied
 		}
-		return webConfig.Auth.CreateAuthenticatedSession(ctx, hash, id, record.Generation, expiresAt)
+		return webConfig.Auth.CreateAuthenticatedSession(ctx, hash, id, record.Generation, expiresAt, origin)
 	})
 }
 

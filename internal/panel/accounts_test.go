@@ -184,8 +184,9 @@ func TestAccountLifecycleCreateResetRemoveAndNeverReuse(t *testing.T) {
 		t.Fatal("nigel's session survived revocation")
 	}
 
-	// Own change: the current password is verified, and the caller is
-	// signed out.
+	// Own change: the current password is verified, every other session
+	// ends, and the device that changed it gets a fresh session.
+	otherDevice := passwordLogin(handler, "third", "third-password-reset").Result().Cookies()[0]
 	thirdLogin = passwordLogin(handler, "third", "third-password-reset")
 	thirdCookie = thirdLogin.Result().Cookies()[0]
 	thirdCSRF = csrfToken(session.HashToken(thirdCookie.Value))
@@ -193,11 +194,15 @@ func TestAccountLifecycleCreateResetRemoveAndNeverReuse(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("own change status=%d body=%s", response.Code, response.Body.String())
 	}
-	if cookies := response.Result().Cookies(); len(cookies) != 1 || cookies[0].MaxAge >= 0 {
-		t.Fatalf("own change must clear the cookie: %#v", cookies)
+	cookies := response.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].MaxAge < 0 || cookies[0].Value == thirdCookie.Value {
+		t.Fatalf("own change must issue a fresh cookie: %#v", cookies)
 	}
-	if probe(thirdCookie) != http.StatusUnauthorized {
-		t.Fatal("own change left the session alive")
+	if probe(thirdCookie) != http.StatusUnauthorized || probe(otherDevice) != http.StatusUnauthorized {
+		t.Fatal("own change left an old session alive")
+	}
+	if probe(cookies[0]) != http.StatusOK {
+		t.Fatal("own change signed out the device that made it")
 	}
 
 	// Removal: self is refused, the bound account is refused, third goes

@@ -27,7 +27,7 @@ func TestPasswordResetRejectsPreviouslyVerifiedGeneration(t *testing.T) {
 	if err := db.SetAccountPassword(ctx, "partner", "encoded-new", old.Generation); err != nil {
 		t.Fatal(err)
 	}
-	err = db.CreateAuthenticatedSession(ctx, "stale-session", "partner", old.Generation, time.Now().Add(time.Hour))
+	err = db.CreateAuthenticatedSession(ctx, "stale-session", "partner", old.Generation, time.Now().Add(time.Hour), ports.SessionOrigin{})
 	if !errors.Is(err, ports.ErrAuthDenied) {
 		t.Fatalf("stale login: %v", err)
 	}
@@ -35,10 +35,10 @@ func TestPasswordResetRejectsPreviouslyVerifiedGeneration(t *testing.T) {
 	if err != nil || current.Generation != old.Generation+1 || current.PasswordHash != "encoded-new" {
 		t.Fatalf("after reset: %+v err=%v", current, err)
 	}
-	if err := db.CreateAuthenticatedSession(ctx, "fresh-session", "partner", current.Generation, time.Now().Add(time.Hour)); err != nil {
+	if err := db.CreateAuthenticatedSession(ctx, "fresh-session", "partner", current.Generation, time.Now().Add(time.Hour), ports.SessionOrigin{}); err != nil {
 		t.Fatalf("current generation login: %v", err)
 	}
-	if account, err := db.SessionAccount(ctx, "fresh-session", time.Now()); err != nil || account != "partner" {
+	if account, _, err := db.SessionAccount(ctx, "fresh-session", time.Now()); err != nil || account != "partner" {
 		t.Fatalf("session account=%q err=%v", account, err)
 	}
 	// A second reset against the already-consumed generation is refused.
@@ -73,7 +73,7 @@ func TestRetiredIDCannotRegister(t *testing.T) {
 	if err != nil || !retired.Retired || retired.PasswordHash != "" {
 		t.Fatalf("retired row: %+v err=%v", retired, err)
 	}
-	if err := db.CreateAuthenticatedSession(ctx, "s", "Third", retired.Generation, time.Now().Add(time.Hour)); !errors.Is(err, ports.ErrAuthDenied) {
+	if err := db.CreateAuthenticatedSession(ctx, "s", "Third", retired.Generation, time.Now().Add(time.Hour), ports.SessionOrigin{}); !errors.Is(err, ports.ErrAuthDenied) {
 		t.Fatalf("retired login: %v", err)
 	}
 	if err := db.SetAccountPassword(ctx, "Third", "encoded-again", retired.Generation); !errors.Is(err, ports.ErrAuthDenied) {
@@ -96,7 +96,7 @@ func TestResetDeletesOnlyTargetSessionsAndLinks(t *testing.T) {
 		if err := db.RegisterAccountAuth(ctx, id); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.CreateAuthenticatedSession(ctx, "session-"+id, id, 1, now.Add(time.Hour)); err != nil {
+		if err := db.CreateAuthenticatedSession(ctx, "session-"+id, id, 1, now.Add(time.Hour), ports.SessionOrigin{}); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.CreateWebLoginLink(ctx, "link-"+id, ports.WebLoginLink{AccountID: id, SenderID: "1", Generation: 1, ExpiresAt: now.Add(5 * time.Minute)}, now); err != nil {
@@ -106,13 +106,13 @@ func TestResetDeletesOnlyTargetSessionsAndLinks(t *testing.T) {
 	if err := db.RevokeAccountAuth(ctx, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.SessionAccount(ctx, "session-a", now); !errors.Is(err, ErrSessionNotFound) {
+	if _, _, err := db.SessionAccount(ctx, "session-a", now); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("revoked session: %v", err)
 	}
 	if _, err := db.WebLoginLink(ctx, "link-a", now); !errors.Is(err, ports.ErrAuthDenied) {
 		t.Fatalf("revoked link: %v", err)
 	}
-	if account, err := db.SessionAccount(ctx, "session-b", now); err != nil || account != "b" {
+	if account, _, err := db.SessionAccount(ctx, "session-b", now); err != nil || account != "b" {
 		t.Fatalf("bystander session account=%q err=%v", account, err)
 	}
 	if link, err := db.WebLoginLink(ctx, "link-b", now); err != nil || link.AccountID != "b" || link.SenderID != "1" {
@@ -162,7 +162,7 @@ func TestLinkRedeemConcurrentSingleWinner(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			results[i] = db.RedeemWebLoginLink(ctx, "link", "session-"+strconv.Itoa(i), link, now, now.Add(time.Hour))
+			results[i] = db.RedeemWebLoginLink(ctx, "link", "session-"+strconv.Itoa(i), link, now, now.Add(time.Hour), ports.SessionOrigin{})
 		}()
 	}
 	close(start)
@@ -172,11 +172,11 @@ func TestLinkRedeemConcurrentSingleWinner(t *testing.T) {
 		switch {
 		case err == nil:
 			winners++
-			if account, err := db.SessionAccount(ctx, "session-"+strconv.Itoa(i), now); err != nil || account != "partner" {
+			if account, _, err := db.SessionAccount(ctx, "session-"+strconv.Itoa(i), now); err != nil || account != "partner" {
 				t.Fatalf("winner session account=%q err=%v", account, err)
 			}
 		case errors.Is(err, ports.ErrAuthDenied):
-			if _, err := db.SessionAccount(ctx, "session-"+strconv.Itoa(i), now); !errors.Is(err, ErrSessionNotFound) {
+			if _, _, err := db.SessionAccount(ctx, "session-"+strconv.Itoa(i), now); !errors.Is(err, ErrSessionNotFound) {
 				t.Fatalf("loser got a session: %v", err)
 			}
 		default:
@@ -201,19 +201,19 @@ func TestLinkRedeemRequiresExactMetadata(t *testing.T) {
 	}
 	wrongSender := link
 	wrongSender.SenderID = "456"
-	if err := db.RedeemWebLoginLink(ctx, "link", "s1", wrongSender, now, now.Add(time.Hour)); !errors.Is(err, ports.ErrAuthDenied) {
+	if err := db.RedeemWebLoginLink(ctx, "link", "s1", wrongSender, now, now.Add(time.Hour), ports.SessionOrigin{}); !errors.Is(err, ports.ErrAuthDenied) {
 		t.Fatalf("reassigned sender: %v", err)
 	}
-	if err := db.RedeemWebLoginLink(ctx, "link", "s1", link, now.Add(10*time.Minute), now.Add(time.Hour)); !errors.Is(err, ports.ErrAuthDenied) {
+	if err := db.RedeemWebLoginLink(ctx, "link", "s1", link, now.Add(10*time.Minute), now.Add(time.Hour), ports.SessionOrigin{}); !errors.Is(err, ports.ErrAuthDenied) {
 		t.Fatalf("expired: %v", err)
 	}
 	if err := db.RevokeAccountAuth(ctx, "partner"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.RedeemWebLoginLink(ctx, "link", "s1", link, now, now.Add(time.Hour)); !errors.Is(err, ports.ErrAuthDenied) {
+	if err := db.RedeemWebLoginLink(ctx, "link", "s1", link, now, now.Add(time.Hour), ports.SessionOrigin{}); !errors.Is(err, ports.ErrAuthDenied) {
 		t.Fatalf("revoked generation: %v", err)
 	}
-	if _, err := db.SessionAccount(ctx, "s1", now); !errors.Is(err, ErrSessionNotFound) {
+	if _, _, err := db.SessionAccount(ctx, "s1", now); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("session issued on refusal: %v", err)
 	}
 }
@@ -230,16 +230,16 @@ func TestLinkInsertFailureRollsBackConsumption(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Force the session insert to fail on its primary key.
-	if err := db.CreateAuthenticatedSession(ctx, "taken", "partner", 1, now.Add(time.Hour)); err != nil {
+	if err := db.CreateAuthenticatedSession(ctx, "taken", "partner", 1, now.Add(time.Hour), ports.SessionOrigin{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.RedeemWebLoginLink(ctx, "link", "taken", link, now, now.Add(time.Hour)); err == nil || errors.Is(err, ports.ErrAuthDenied) {
+	if err := db.RedeemWebLoginLink(ctx, "link", "taken", link, now, now.Add(time.Hour), ports.SessionOrigin{}); err == nil || errors.Is(err, ports.ErrAuthDenied) {
 		t.Fatalf("colliding session insert: %v", err)
 	}
 	if _, err := db.WebLoginLink(ctx, "link", now); err != nil {
 		t.Fatalf("link consumed by a rolled-back redemption: %v", err)
 	}
-	if err := db.RedeemWebLoginLink(ctx, "link", "fresh", link, now, now.Add(time.Hour)); err != nil {
+	if err := db.RedeemWebLoginLink(ctx, "link", "fresh", link, now, now.Add(time.Hour), ports.SessionOrigin{}); err != nil {
 		t.Fatalf("redeem after rollback: %v", err)
 	}
 	if _, err := db.WebLoginLink(ctx, "link", now); !errors.Is(err, ports.ErrAuthDenied) {
@@ -262,7 +262,7 @@ func writeVersion9Database(t *testing.T) string {
 		`CREATE TABLE identities (account_id TEXT PRIMARY KEY, issuer TEXT NOT NULL, subject TEXT NOT NULL, UNIQUE (issuer, subject))`,
 		`CREATE TABLE IF NOT EXISTS login_transactions (state_hash TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, nonce TEXT NOT NULL, verifier TEXT NOT NULL, expires_at TEXT NOT NULL)`,
 		`INSERT INTO schema_meta VALUES ('machine_state_version', '9')`,
-		`INSERT INTO sessions VALUES ('old-session', 'nigel', '2026-09-01T00:00:00Z', '2099-01-01T00:00:00Z')`,
+		`INSERT INTO sessions (hash, account_id, created_at, expires_at) VALUES ('old-session', 'nigel', '2026-09-01T00:00:00Z', '2099-01-01T00:00:00Z')`,
 		`INSERT INTO login_transactions VALUES ('st', 'br', 'n', 'v', '2099-01-01T00:00:00Z')`,
 		`INSERT INTO identities VALUES ('nigel', 'https://accounts.google.com', 'sub-1')`,
 		`INSERT INTO traces VALUES ('tr1', 'nigel', 'owner', '', 'telegram', 'telegram', 'owner', 'm', '', 'private prompt', 'reply', '', '{}', 10, 5, 1)`,
@@ -346,7 +346,7 @@ func TestLocalAuthMigrationRunsOnce(t *testing.T) {
 	if _, err := store.db.Exec(`SELECT 1 FROM account_auth`); err == nil {
 		t.Fatal("auth tables created before the migration ran")
 	}
-	if account, err := store.SessionAccount(ctx, "old-session", now); err != nil || account != "nigel" {
+	if account, _, err := store.SessionAccount(ctx, "old-session", now); err != nil || account != "nigel" {
 		t.Fatalf("pre-migration session account=%q err=%v", account, err)
 	}
 	for range 2 {
@@ -354,13 +354,13 @@ func TestLocalAuthMigrationRunsOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := store.SessionAccount(ctx, "old-session", now); !errors.Is(err, ErrSessionNotFound) {
+	if _, _, err := store.SessionAccount(ctx, "old-session", now); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("obsolete session survived: %v", err)
 	}
 	if err := store.RegisterAccountAuth(ctx, "nigel"); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.CreateAuthenticatedSession(ctx, "new-session", "nigel", 1, now.Add(time.Hour)); err != nil {
+	if err := store.CreateAuthenticatedSession(ctx, "new-session", "nigel", 1, now.Add(time.Hour), ports.SessionOrigin{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.RecordLocalLoginCutover(ctx, LocalLoginCutover{Phase: CutoverComplete}); err != nil {
@@ -374,7 +374,7 @@ func TestLocalAuthMigrationRunsOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if account, err := store.SessionAccount(ctx, "new-session", now); err != nil || account != "nigel" {
+		if account, _, err := store.SessionAccount(ctx, "new-session", now); err != nil || account != "nigel" {
 			t.Fatalf("fresh session invalidated on reopen: account=%q err=%v", account, err)
 		}
 		var version string
@@ -448,5 +448,42 @@ func TestTooNewDatabaseIsNotMigrated(t *testing.T) {
 	defer db.Close()
 	if err := db.QueryRow(`SELECT 1 FROM sessions WHERE hash = 'old-session'`).Scan(new(int)); err != nil {
 		t.Fatalf("too-new database changed: %v", err)
+	}
+}
+
+// Changing your own password signs every other device out and keeps the one
+// that changed it, at the new generation, in one transaction.
+func TestSetOwnPasswordKeepsOnlyTheAskingDevice(t *testing.T) {
+	db := newTestStore(t, 0)
+	ctx := context.Background()
+	if err := db.RegisterAccountAuth(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, hash := range []string{"here", "elsewhere"} {
+		if err := db.CreateAuthenticatedSession(ctx, hash, "a", 1, now.Add(time.Hour), ports.SessionOrigin{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	origin := ports.SessionOrigin{UserAgent: "Firefox", Method: ports.SessionMethodPassword}
+	if err := db.SetOwnPassword(ctx, "a", "encoded", 1, "renewed", now.Add(time.Hour), origin); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := db.AccountSessions(ctx, "a", now)
+	if err != nil || len(sessions) != 1 || sessions[0].Hash != "renewed" || sessions[0].Origin != origin {
+		t.Fatalf("sessions=%+v err=%v", sessions, err)
+	}
+	if auth, _ := db.AccountAuth(ctx, "a"); auth.Generation != 2 || auth.PasswordHash != "encoded" {
+		t.Fatalf("auth=%+v", auth)
+	}
+	// A stale generation changes nothing, and issues nothing.
+	if err := db.SetOwnPassword(ctx, "a", "encoded-again", 1, "stale", now.Add(time.Hour), origin); !errors.Is(err, ports.ErrAuthDenied) {
+		t.Fatalf("stale generation err=%v", err)
+	}
+	if _, _, err := db.SessionAccount(ctx, "stale", now); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatal("a refused change still issued a session")
+	}
+	if _, _, err := db.SessionAccount(ctx, "renewed", now); err != nil {
+		t.Fatal("a refused change signed out the device that kept its session")
 	}
 }

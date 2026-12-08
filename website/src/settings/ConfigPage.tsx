@@ -14,6 +14,7 @@ import { AppearanceCard } from "./AppearanceCard";
 import { AdvancedCard } from "./AdvancedCard";
 import { AccountsCard } from "./AccountsCard";
 import { PersonalSettingsCard } from "./PersonalSettingsCard";
+import { DevicesCard } from "./DevicesCard";
 import {
   CheckShieldIcon,
   ClockIcon,
@@ -21,13 +22,14 @@ import {
   FileCodeIcon,
   ChevronDownIcon,
   HeartIcon,
+  LockIcon,
   MenuIcon,
   SearchIcon,
   UsersIcon,
   WrenchIcon,
 } from "../components/ui/icons";
 
-export type SectionId = "personal" | "automation" | "permissions" | "accounts" | "models" | "tools" | "soul" | "advanced";
+export type SectionId = "personal" | "automation" | "permissions" | "devices" | "accounts" | "models" | "tools" | "soul" | "advanced";
 
 // Settings fall into three areas with different owners. "My settings" is
 // the signed-in person's own runtime state and documents; "People" is the
@@ -68,6 +70,7 @@ export const SECTIONS: Section[] = [
   { id: "personal", group: "personal", label: "Preferences", title: "Preferences", description: "Your model, reasoning effort, whether you see thinking, and when Eggy asks. In Telegram and on the web.", terms: ["My settings", "Model", "Reasoning effort", "Show thinking", "Thinking", "When Eggy asks", "Approval mode", "GitHub token", "Theme", "Light", "Dark", "Match system", "Themes", "Look", "Font", "Code font"], icon: <CpuIcon /> },
   { id: "automation", group: "personal", label: "Check-ins", title: "Check-ins", description: "Whether Eggy checks in on you, what it keeps an eye on, and how often. Schedules are on the Scheduled page.", terms: ["Heartbeat", "Check in on me", "Your check-ins", "Watch list", "How often I check", "How often", "Interval", "Only between certain hours", "Active from", "Active hours", "Instruction"], icon: <ClockIcon /> },
   { id: "permissions", group: "personal", label: "Pending approvals", title: "Pending approvals", description: "Actions waiting on you.", terms: ["Waiting on you", "Approve", "Decline", "Approval"], icon: <CheckShieldIcon /> },
+  { id: "devices", group: "personal", label: "Signed in", title: "Signed in", description: "Every device you're signed in on, and a way to sign any of them out.", terms: ["Sessions", "Devices", "Sign out", "Sign out other devices", "Signed in", "Log out", "Browser"], icon: <LockIcon /> },
   { id: "accounts", group: "people", label: "People", title: "People", description: "Who can use this Eggy, how each signs in, and which Google account Eggy itself is.", terms: ["Accounts", "Username", "Name", "Password", "Telegram user ID", "Email", "Environment login", "Migration", "Current password"], icon: <UsersIcon /> },
   { id: "models", group: "shared", label: "Models", title: "Models", description: "Providers, API keys, and the aliases that route to them, used by every person.", terms: ["Providers", "API key", "Environment variable", "Address", "Base URL", "Wire format", "Adapter", "Model alias", "Alias", "OpenRouter", "Reasoning efforts", "Model catalog"], icon: <CpuIcon /> },
   { id: "tools", group: "shared", label: "Tools", title: "Tools", description: "What Eggy can use during anyone's turn. Channels, connectors and extensions are on the Customize page.", terms: ["Tools", "Built in"], icon: <WrenchIcon /> },
@@ -241,6 +244,7 @@ export function ConfigPage({
             </>
           )}
           {active === "permissions" && <ApprovalsCard />}
+          {active === "devices" && <DevicesCard />}
           {active === "accounts" && <AccountsCard />}
           {active === "advanced" && (
             <>

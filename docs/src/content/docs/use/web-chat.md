@@ -36,8 +36,9 @@ EGGY_UI_PASSWORD=use-a-password-manager
 EGGY_ENCRYPTION_KEY=base64-encoded-32-byte-key
 ```
 
-Sessions are opaque tokens in an HTTP-only cookie with a 12-hour lifetime;
-only their hashes are stored. Failed logins are throttled by client address.
+Sessions are opaque tokens in an HTTP-only cookie that last until they go
+unused for 30 days; only their hashes are stored, and **Settings → Signed in**
+lists and ends them. Failed logins are throttled by client address.
 Set `server.trusted_proxy_hops: 1` behind Railway so Eggy uses the address
 observed by the proxy; leave it at `0` when exposed directly. The navigation
 shows who is signed in and holds the sign-out control, and every person sees only

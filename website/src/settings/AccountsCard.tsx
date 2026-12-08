@@ -2,7 +2,7 @@ import { StatusLine } from "../components/ui/status-line";
 import { Select } from "../components/ui/select";
 import { SaveBar } from "../components/ui/save-bar";
 import { useCallback, useEffect, useState } from "react";
-import { AccountInput, AccountRow, AccountsView, PendingAccountError, addAccount, convertToAccounts, editAccount, getAccounts, removeAccount, revokeAccountSessions, setAccountPassword, setExpectedGoogleEmail, createTelegramPairing, unlinkTelegram, setTelegramEnabled, createDiscordLink, unlinkDiscord, type TelegramPairing, type DiscordLink, expireSession } from "../lib/api";
+import { AccountInput, AccountRow, AccountsView, PendingAccountError, addAccount, convertToAccounts, editAccount, getAccounts, removeAccount, revokeAccountSessions, setAccountPassword, setExpectedGoogleEmail, createTelegramPairing, unlinkTelegram, setTelegramEnabled, createDiscordLink, unlinkDiscord, type TelegramPairing, type DiscordLink, checkSession, expireSession } from "../lib/api";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { cn, errorMessage } from "../lib/utils";
@@ -423,7 +423,7 @@ export function PasswordForm({ account, saving, onSubmit, onCancel }: { account:
     >
       <p className="text-small font-medium">{title}</p>
       {account.self ? (
-        <p className="text-caption text-neutral-700">You will be signed out everywhere and sign in again with the new password.</p>
+        <p className="text-caption text-neutral-700">Your other devices are signed out; you stay signed in here.</p>
       ) : (
         <p className="text-caption text-neutral-700">They are signed out everywhere and any unused Telegram sign-in link stops working. Hand the new password over yourself; it is never shown again.</p>
       )}
@@ -808,9 +808,9 @@ export function AccountsCard() {
                 const ok = await run(() => setAccountPassword(changingPassword.id, password, current));
                 if (ok) {
                   setChangingPassword(null);
-                  // Your own change ended your session, so you go back to
-                  // the login page now rather than at the next request.
-                  if (changingPassword.self) expireSession();
+                  // Your own change signed out your other devices and gave
+                  // this one a fresh session, whose CSRF token is new.
+                  if (changingPassword.self) await checkSession();
                 }
                 return ok;
               }}

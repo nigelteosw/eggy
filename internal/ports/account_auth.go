@@ -45,6 +45,33 @@ type WebLoginLink struct {
 	ExpiresAt  time.Time
 }
 
+// How a session began, as SessionOrigin.Method records it.
+const (
+	SessionMethodPassword     = "password"
+	SessionMethodEnvironment  = "environment"
+	SessionMethodTelegramLink = "telegram_link"
+)
+
+// SessionOrigin is what a person's list of signed-in devices shows about a
+// session: the browser that signed in, and how. It is description, never
+// authority: nothing decides access from it.
+type SessionOrigin struct {
+	UserAgent string
+	Method    string
+}
+
+// MaxSessionUserAgent bounds the user agent a session records.
+const MaxSessionUserAgent = 512
+
+// SessionInfo is one live session as the store holds it. Hash is the store
+// key; it never leaves the server.
+type SessionInfo struct {
+	Hash      string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	Origin    SessionOrigin
+}
+
 // AccountAuthStore persists credentials, generations, and single-use login
 // links. Every method that creates a session is conditional on the
 // generation the caller verified: checking a password and then issuing a
@@ -59,6 +86,10 @@ type AccountAuthStore interface {
 	// deletes the account's sessions and links atomically, provided the row
 	// is still at expectedGeneration and not retired.
 	SetAccountPassword(ctx context.Context, accountID, encoded string, expectedGeneration int64) error
+	// SetOwnPassword is SetAccountPassword for a person changing their own
+	// password: in the same transaction it issues the device that asked a
+	// fresh session at the new generation, so only the others are signed out.
+	SetOwnPassword(ctx context.Context, accountID, encoded string, expectedGeneration int64, sessionHash string, sessionExpiry time.Time, origin SessionOrigin) error
 	// RetireAccountAuth clears the hash, marks the row retired, and revokes
 	// everything issued for it. A retired row is never reactivated.
 	RetireAccountAuth(ctx context.Context, accountID string) error
@@ -67,7 +98,7 @@ type AccountAuthStore interface {
 	RevokeAccountAuth(ctx context.Context, accountID string) error
 	// CreateAuthenticatedSession issues a session only while the account is
 	// still at generation and not retired.
-	CreateAuthenticatedSession(ctx context.Context, hash, accountID string, generation int64, expiresAt time.Time) error
+	CreateAuthenticatedSession(ctx context.Context, hash, accountID string, generation int64, expiresAt time.Time, origin SessionOrigin) error
 	// CreateWebLoginLink stores a link, replacing any outstanding one for the
 	// account, only while the account is still at link.Generation.
 	CreateWebLoginLink(ctx context.Context, hash string, link WebLoginLink, now time.Time) error
@@ -75,5 +106,5 @@ type AccountAuthStore interface {
 	WebLoginLink(ctx context.Context, hash string, now time.Time) (WebLoginLink, error)
 	// RedeemWebLoginLink consumes exactly the link matching expected and
 	// creates the session in one transaction; either both happen or neither.
-	RedeemWebLoginLink(ctx context.Context, linkHash, sessionHash string, expected WebLoginLink, now, sessionExpiry time.Time) error
+	RedeemWebLoginLink(ctx context.Context, linkHash, sessionHash string, expected WebLoginLink, now, sessionExpiry time.Time, origin SessionOrigin) error
 }

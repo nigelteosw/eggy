@@ -77,7 +77,7 @@ func handleWebLoginLinkRedeem(configPath string, webConfig WebUIConfig, throttle
 			writeWebError(w, http.StatusInternalServerError, "could not create a session")
 			return
 		}
-		expiresAt := now().Add(webSessionTTL)
+		expiresAt := now().Add(webSessionIdle)
 		err = withMembership(configPath, webConfig, link.AccountID, func(m membership) error {
 			// The link is only as good as the mapping that minted it: the
 			// same sender must still speak for the same account, Telegram
@@ -87,7 +87,7 @@ func handleWebLoginLinkRedeem(configPath string, webConfig WebUIConfig, throttle
 			if !m.telegramEnabled || m.account.TelegramUserID == 0 || strconv.FormatInt(m.account.TelegramUserID, 10) != link.SenderID {
 				return ports.ErrAuthDenied
 			}
-			return webConfig.Auth.RedeemWebLoginLink(r.Context(), linkHash, sessionHash, link, now(), expiresAt)
+			return webConfig.Auth.RedeemWebLoginLink(r.Context(), linkHash, sessionHash, link, now(), expiresAt, sessionOrigin(r, ports.SessionMethodTelegramLink))
 		})
 		switch {
 		case err == nil:

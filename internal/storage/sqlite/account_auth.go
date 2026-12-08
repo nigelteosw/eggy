@@ -349,6 +349,32 @@ func (s *Store) SetAccountPassword(ctx context.Context, accountID, encoded strin
 	return s.advanceGeneration(ctx, accountID, `UPDATE account_auth SET password_hash = ?, generation = generation + 1 WHERE account_id = ? AND generation = ? AND retired = 0`, encoded, accountID, expectedGeneration)
 }
 
+// SetOwnPassword replaces the hash and advances the generation like
+// SetAccountPassword, and in the same transaction issues sessionHash at the
+// new generation: the device that changed the password stays signed in and
+// every other one is signed out. Either all of it happens or none of it.
+func (s *Store) SetOwnPassword(ctx context.Context, accountID, encoded string, expectedGeneration int64, sessionHash string, sessionExpiry time.Time, origin ports.SessionOrigin) error {
+	accountID, err := normalizeAccountID(accountID)
+	if err != nil {
+		return err
+	}
+	if encoded == "" || sessionHash == "" {
+		return errors.New("password hash and session hash are required")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := advanceGenerationTx(ctx, tx, accountID, `UPDATE account_auth SET password_hash = ?, generation = generation + 1 WHERE account_id = ? AND generation = ? AND retired = 0`, encoded, accountID, expectedGeneration); err != nil {
+		return err
+	}
+	if err := insertAuthenticatedSessionTx(ctx, tx, sessionHash, accountID, expectedGeneration+1, time.Now().UTC(), sessionExpiry, origin); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // RevokeAccountAuth advances the generation without changing the password:
 // every session and link is invalidated, the password still works.
 func (s *Store) RevokeAccountAuth(ctx context.Context, accountID string) error {
@@ -388,6 +414,15 @@ func (s *Store) advanceGeneration(ctx context.Context, accountID, update string,
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := advanceGenerationTx(ctx, tx, accountID, update, args...); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// advanceGenerationTx runs update, which must move exactly one live row on to
+// a new generation, and revokes everything issued under the old one.
+func advanceGenerationTx(ctx context.Context, tx *sql.Tx, accountID, update string, args ...any) error {
 	result, err := tx.ExecContext(ctx, update, args...)
 	if err != nil {
 		return err
@@ -397,10 +432,7 @@ func (s *Store) advanceGeneration(ctx context.Context, accountID, update string,
 	} else if n != 1 {
 		return ports.ErrAuthDenied
 	}
-	if err := revokeIssuedTx(ctx, tx, accountID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return revokeIssuedTx(ctx, tx, accountID)
 }
 
 // revokeIssuedTx deletes the account's sessions and links. Sessions match
@@ -418,7 +450,7 @@ func revokeIssuedTx(ctx context.Context, tx *sql.Tx, accountID string) error {
 // is still at the generation the caller verified a credential against. The
 // insert selects from account_auth, so the check and the write are one
 // statement and a reset in between yields zero rows.
-func (s *Store) CreateAuthenticatedSession(ctx context.Context, hash, accountID string, generation int64, expiresAt time.Time) error {
+func (s *Store) CreateAuthenticatedSession(ctx context.Context, hash, accountID string, generation int64, expiresAt time.Time, origin ports.SessionOrigin) error {
 	accountID, err := normalizeAccountID(accountID)
 	if err != nil {
 		return err
@@ -432,18 +464,22 @@ func (s *Store) CreateAuthenticatedSession(ctx context.Context, hash, accountID 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := insertAuthenticatedSessionTx(ctx, tx, hash, accountID, generation, now, expiresAt); err != nil {
+	if err := insertAuthenticatedSessionTx(ctx, tx, hash, accountID, generation, now, expiresAt, origin); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func insertAuthenticatedSessionTx(ctx context.Context, tx *sql.Tx, hash, accountID string, generation int64, now, expiresAt time.Time) error {
+func insertAuthenticatedSessionTx(ctx context.Context, tx *sql.Tx, hash, accountID string, generation int64, now, expiresAt time.Time, origin ports.SessionOrigin) error {
+	userAgent := origin.UserAgent
+	if len(userAgent) > ports.MaxSessionUserAgent {
+		userAgent = strings.ToValidUTF8(userAgent[:ports.MaxSessionUserAgent], "")
+	}
 	result, err := tx.ExecContext(ctx, `
-		INSERT INTO sessions (hash, account_id, created_at, expires_at)
-		SELECT ?, account_id, ?, ? FROM account_auth
+		INSERT INTO sessions (hash, account_id, created_at, expires_at, user_agent, method)
+		SELECT ?, account_id, ?, ?, ?, ? FROM account_auth
 		WHERE account_id = ? AND generation = ? AND retired = 0`,
-		hash, formatTime(now), formatTime(expiresAt.UTC()), accountID, generation)
+		hash, formatTime(now), formatTime(expiresAt.UTC()), userAgent, origin.Method, accountID, generation)
 	if err != nil {
 		return err
 	}
@@ -516,7 +552,7 @@ func (s *Store) WebLoginLink(ctx context.Context, hash string, now time.Time) (p
 // since reassigned deletes nothing and denies. The session insert is the
 // same generation-conditional statement as a password login, and a failure
 // there rolls the consumption back so the link is still there for a retry.
-func (s *Store) RedeemWebLoginLink(ctx context.Context, linkHash, sessionHash string, expected ports.WebLoginLink, now, sessionExpiry time.Time) error {
+func (s *Store) RedeemWebLoginLink(ctx context.Context, linkHash, sessionHash string, expected ports.WebLoginLink, now, sessionExpiry time.Time, origin ports.SessionOrigin) error {
 	accountID, err := normalizeAccountID(expected.AccountID)
 	if err != nil {
 		return err
@@ -542,7 +578,7 @@ func (s *Store) RedeemWebLoginLink(ctx context.Context, linkHash, sessionHash st
 	if _, err := tx.ExecContext(ctx, `DELETE FROM web_login_links WHERE expires_at <= ?`, now.UnixMilli()); err != nil {
 		return err
 	}
-	if err := insertAuthenticatedSessionTx(ctx, tx, sessionHash, accountID, expected.Generation, now.UTC(), sessionExpiry); err != nil {
+	if err := insertAuthenticatedSessionTx(ctx, tx, sessionHash, accountID, expected.Generation, now.UTC(), sessionExpiry, origin); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -195,7 +195,7 @@ func TestOpenMigratesPendingTelegramPairingsIntoIdentityLinks(t *testing.T) {
 		}
 		// Sessions issued under the retired login mechanism do not survive
 		// the local login cutover; that is the one intended sign-out.
-		if _, err := store.SessionAccount(context.Background(), "session-hash", now); !errors.Is(err, ErrSessionNotFound) {
+		if _, _, err := store.SessionAccount(context.Background(), "session-hash", now); !errors.Is(err, ErrSessionNotFound) {
 			t.Fatalf("pre-cutover session survived: %v", err)
 		}
 		if err := store.Close(); err != nil {

@@ -53,6 +53,7 @@ test("settings navigation groups configuration by user intent", () => {
     "Preferences",
     "Check-ins",
     "Pending approvals",
+    "Signed in",
     "People",
     "Models",
     "Tools",

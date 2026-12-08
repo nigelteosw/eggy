@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,10 +25,13 @@ import (
 // ports.AccountAuthStore, never here: creation is conditional on a
 // credential generation, and this interface has no way to say which.
 type SessionStore interface {
-	SessionAccount(ctx context.Context, hash string, now time.Time) (string, error)
+	SessionAccount(ctx context.Context, hash string, now time.Time) (string, time.Time, error)
+	RenewSession(ctx context.Context, hash string, expiresAt, now time.Time) error
 	RevokeSession(ctx context.Context, hash string) error
 	RevokeAccountSessions(ctx context.Context, accountID string) error
+	RevokeOtherSessions(ctx context.Context, accountID, keepHash string) error
 	ActiveSessions(ctx context.Context, accountID string, now time.Time) (int, error)
+	AccountSessions(ctx context.Context, accountID string, now time.Time) ([]ports.SessionInfo, error)
 }
 
 // AccountDirectory is the configured account list as the web layer sees it:
@@ -77,6 +81,11 @@ func csrfToken(sessionHash string) string {
 type accountSession struct {
 	hash    string
 	account AccountRecord
+	// token is the raw cookie value the browser presented, kept only for the
+	// length of the request so renewal can re-send the cookie with a new
+	// expiry. expiresAt is when the session runs out as of this request.
+	token     string
+	expiresAt time.Time
 }
 
 type sessionKey struct{}
@@ -95,7 +104,7 @@ func resolveAccountSession(webConfig WebUIConfig, r *http.Request, now time.Time
 		return accountSession{}, errors.New("not authenticated")
 	}
 	hash := session.HashToken(cookie.Value)
-	accountID, err := webConfig.Sessions.SessionAccount(r.Context(), hash, now)
+	accountID, expiresAt, err := webConfig.Sessions.SessionAccount(r.Context(), hash, now)
 	if err != nil {
 		return accountSession{}, errors.New("not authenticated")
 	}
@@ -104,7 +113,30 @@ func resolveAccountSession(webConfig WebUIConfig, r *http.Request, now time.Time
 		_ = revokeAccountSessions(r.Context(), webConfig, accountID)
 		return accountSession{}, errors.New("not authenticated")
 	}
-	return accountSession{hash: hash, account: account}, nil
+	return accountSession{hash: hash, account: account, token: cookie.Value, expiresAt: expiresAt}, nil
+}
+
+// renewSession keeps a session in use alive: once its expiry has fallen a
+// day behind a full webSessionIdle, it moves to webSessionIdle from now and
+// the cookie is re-sent to match. A failed renewal costs nothing but the
+// renewal -- the session still has most of a month -- so it is logged and
+// the request goes on.
+func renewSession(w http.ResponseWriter, r *http.Request, webConfig WebUIConfig, current accountSession, now time.Time) {
+	renewed := now.Add(webSessionIdle)
+	if renewed.Sub(current.expiresAt) < sessionRenewAfter {
+		return
+	}
+	if err := webConfig.Sessions.RenewSession(r.Context(), current.hash, renewed, now); err != nil {
+		slog.Warn("panel: could not renew a web session", "account", current.account.ID, "error", err)
+		return
+	}
+	setAccountSessionCookie(w, current.token, renewed)
+}
+
+// sessionOrigin is what a new session records about where it came from, for
+// the person's own list of signed-in devices.
+func sessionOrigin(r *http.Request, method string) ports.SessionOrigin {
+	return ports.SessionOrigin{UserAgent: r.UserAgent(), Method: method}
 }
 
 // sessionRevalidator is the check an open stream runs on each keepalive: is
@@ -176,7 +208,8 @@ func publicHost(base string) string {
 // writes, and the principal on the context for everything behind it.
 func requireAccountSession(webConfig WebUIConfig, now func() time.Time, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		current, err := resolveAccountSession(webConfig, r, now())
+		at := now()
+		current, err := resolveAccountSession(webConfig, r, at)
 		if err != nil {
 			writeWebError(w, http.StatusUnauthorized, "not authenticated")
 			return
@@ -187,6 +220,7 @@ func requireAccountSession(webConfig WebUIConfig, now func() time.Time, next htt
 				return
 			}
 		}
+		renewSession(w, r, webConfig, current, at)
 		ctx := context.WithValue(r.Context(), sessionKey{}, current)
 		ctx = ports.WithPrincipal(ctx, ports.Principal{AccountID: current.account.ID})
 		next(w, r.WithContext(ctx))

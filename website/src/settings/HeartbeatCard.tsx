@@ -16,8 +16,8 @@ type Form = { minutes: number; windowed: boolean; start: string; end: string; in
 // HeartbeatCard is the deployment's half of check-ins: how often Eggy looks,
 // and between which hours. It is shared, so it says so. The form starts from
 // what is saved, so changing the cadence never clears the hours beside it.
-export function HeartbeatCard({ onSessionExpired }: { onSessionExpired: () => void }) {
-  const { result, error, saving, save } = useConfigSection("heartbeat", onSessionExpired);
+export function HeartbeatCard() {
+  const { result, error, saving, save } = useConfigSection("heartbeat");
   const row = result?.table_rows?.[0];
   const [saved, setSaved] = useState<Form | null>(null);
   const [form, setForm] = useState<Form | null>(null);

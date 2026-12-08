@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { SessionExpiredError, getRawConfig, saveRawConfig } from "../lib/api";
+import { getRawConfig, saveRawConfig } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { errorMessage } from "../lib/utils";
 import { CodeEditor } from "../components/ui/code-editor";
 
-export function AdvancedCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function AdvancedCard() {
   const [config, setConfig] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -16,14 +16,10 @@ export function AdvancedCard({ onSessionExpired }: { onSessionExpired: () => voi
     getRawConfig()
       .then(setConfig)
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setRejection(errorMessage(err, "Could not read config.yaml"));
       })
       .finally(() => setLoading(false));
-  }, [onSessionExpired]);
+  }, []);
 
   async function handleSave() {
     setSaving(true);
@@ -33,10 +29,6 @@ export function AdvancedCard({ onSessionExpired }: { onSessionExpired: () => voi
       await saveRawConfig(config);
       setSaved(true);
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setRejection(errorMessage(err, "Eggy refused the config"));
     } finally {
       setSaving(false);

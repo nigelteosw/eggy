@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SessionExpiredError, getWatchList, saveWatchList } from "../lib/api";
+import { getWatchList, saveWatchList } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { buttonVariants } from "../components/ui/button";
@@ -17,7 +17,7 @@ import { CodeEditor } from "../components/ui/code-editor";
 // reported so it does not repeat itself -- so the textarea is seeded on load
 // and not written back until Save. Reopening the page shows whatever the last
 // beat left.
-export function WatchCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function WatchCard() {
   const [watch, setWatch] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -29,14 +29,10 @@ export function WatchCard({ onSessionExpired }: { onSessionExpired: () => void }
     getWatchList()
       .then((result) => setWatch(result.fields?.find((field) => field.label === "watch")?.value ?? ""))
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setError(errorMessage(err, "Could not read the watch list"));
       })
       .finally(() => setLoading(false));
-  }, [onSessionExpired]);
+  }, []);
 
   async function handleSave() {
     setSaving(true);
@@ -48,10 +44,6 @@ export function WatchCard({ onSessionExpired }: { onSessionExpired: () => void }
       setDetail(result.detail ?? null);
       setSaved(true);
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Could not save the watch list"));
     } finally {
       setSaving(false);

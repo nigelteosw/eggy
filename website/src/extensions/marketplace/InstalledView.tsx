@@ -1,21 +1,8 @@
 import { useEffect, useState } from "react";
+import { errorMessage } from "../../lib/utils";
 import { Button } from "../../components/ui/button";
 import { ErrorBanner } from "../../components/ui/error-banner";
-import {
-  Approval,
-  checkInstall,
-  editedLabel,
-  editedSkillNames,
-  fileKey,
-  handleFailure,
-  InstallStatus,
-  listInstalls,
-  Plan,
-  removeInstall,
-  removePayload,
-  setInstallDisabled,
-  updateInstall,
-} from "./marketplace";
+import { Approval, checkInstall, editedLabel, editedSkillNames, fileKey, InstallStatus, listInstalls, Plan, removeInstall, removePayload, setInstallDisabled, updateInstall } from "./marketplace";
 import { InstallReview } from "./InstallReview";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -27,7 +14,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 // Installed lists what the owner installed from a source, with the state of each
 // install. Every action that changes files goes through a review first.
-export function InstalledView({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function InstalledView() {
   const [installs, setInstalls] = useState<InstallStatus[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [updating, setUpdating] = useState<InstallStatus | null>(null);
@@ -38,7 +25,7 @@ export function InstalledView({ onSessionExpired }: { onSessionExpired: () => vo
   function load() {
     listInstalls()
       .then(setInstalls)
-      .catch((err) => handleFailure(err, onSessionExpired, setError, "Could not list installs"));
+      .catch((err) => setError(errorMessage(err, "Could not list installs")));
   }
 
   useEffect(load, []);
@@ -50,7 +37,7 @@ export function InstalledView({ onSessionExpired }: { onSessionExpired: () => vo
       setChecked((current) => ({ ...current, [status.install.id]: result.plan }));
       setInstalls((current) => current.map((s) => (s.install.id === status.install.id ? result.status : s)));
     } catch (err) {
-      handleFailure(err, onSessionExpired, setError, "Could not check for updates");
+      setError(errorMessage(err, "Could not check for updates"));
     }
   }
 
@@ -60,7 +47,7 @@ export function InstalledView({ onSessionExpired }: { onSessionExpired: () => vo
       await setInstallDisabled(status.install.id, !status.install.disabled);
       load();
     } catch (err) {
-      handleFailure(err, onSessionExpired, setError, "Could not change the install");
+      setError(errorMessage(err, "Could not change the install"));
     }
   }
 
@@ -72,7 +59,7 @@ export function InstalledView({ onSessionExpired }: { onSessionExpired: () => vo
       setTicked(new Set());
       load();
     } catch (err) {
-      handleFailure(err, onSessionExpired, setError, "Could not remove the install");
+      setError(errorMessage(err, "Could not remove the install"));
     }
   }
 
@@ -83,7 +70,6 @@ export function InstalledView({ onSessionExpired }: { onSessionExpired: () => vo
         approveLabel="Update"
         editedSkills={editedSkillNames(updating.edited)}
         onBack={() => setUpdating(null)}
-        onSessionExpired={onSessionExpired}
         onApprove={async (approval: Approval, replaceEdited: string[]) => {
           await updateInstall(updating.install.id, { ...approval, replace_edited: replaceEdited });
           setUpdating(null);

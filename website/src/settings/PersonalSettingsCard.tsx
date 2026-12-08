@@ -1,6 +1,6 @@
 import { Select } from "../components/ui/select";
 import { useCallback, useEffect, useState } from "react";
-import { SessionExpiredError, getAgent, setAgentEffort, setAgentMemoryNotes, setAgentModel, setAgentThinking, setApprovalMode, type AgentSelection } from "../lib/api";
+import { getAgent, setAgentEffort, setAgentMemoryNotes, setAgentModel, setAgentThinking, setApprovalMode, type AgentSelection } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { Label } from "../components/ui/label";
@@ -28,20 +28,16 @@ export const APPROVAL_MODES: { value: string; label: string; chip: string; hint:
   { value: "strict", label: "Manual", chip: "Asks every time", hint: "I ask before every tool I use, even to read or look something up." },
 ];
 
-export function PersonalSettingsCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function PersonalSettingsCard() {
   const [selection, setSelection] = useState<AgentSelection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const fail = useCallback(
     (err: unknown, fallback: string) => {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, fallback));
     },
-    [onSessionExpired],
+    [],
   );
 
   useEffect(() => {
@@ -168,7 +164,7 @@ export function PersonalSettingsCard({ onSessionExpired }: { onSessionExpired: (
           </fieldset>
         </div>
       )}
-      <GitHubTokenField onSessionExpired={onSessionExpired} />
+      <GitHubTokenField />
     </div>
   );
 }

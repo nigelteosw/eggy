@@ -15,7 +15,7 @@ test("reply waits for a settled selection and stays hidden throughout dragging",
   const reply = () => Array.from(container.querySelectorAll("button")).find(button => button.textContent?.trim() === "Reply");
   const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 180)); });
   try {
-    await act(async () => root.render(createElement(ChatPage, { threadId: null, title: "New chat", sidebarOpen: true, onSessionExpired() {} })));
+    await act(async () => root.render(createElement(ChatPage, { threadId: null, title: "New chat", sidebarOpen: true })));
     const paragraph = container.querySelector("p")!;
     const range = document.createRange();
     range.selectNodeContents(paragraph);

@@ -1,12 +1,7 @@
 import { CACHE, recall, remember } from "../lib/cache";
 import { SkeletonRows } from "../components/ui/skeleton";
 import { useCallback, useEffect, useState } from "react";
-import {
-  CommandResult,
-  SessionExpiredError,
-  approveChatDecision,
-  listApprovals,
-} from "../lib/api";
+import { CommandResult, approveChatDecision, listApprovals } from "../lib/api";
 import { errorMessage } from "../lib/utils";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
@@ -24,7 +19,7 @@ const REQUESTED = 4;
  * the same route a chat tap uses, so this card is the missing view rather than
  * a second way to approve something.
  */
-export function ApprovalsCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function ApprovalsCard() {
   const [result, setResult] = useState<CommandResult | null>(() => recall<CommandResult>(CACHE.approvals) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null);
@@ -33,13 +28,9 @@ export function ApprovalsCard({ onSessionExpired }: { onSessionExpired: () => vo
     listApprovals()
       .then((next) => setResult(remember(CACHE.approvals, next)))
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setError(errorMessage(err, "Failed to load"));
       });
-  }, [onSessionExpired]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -54,10 +45,6 @@ export function ApprovalsCard({ onSessionExpired }: { onSessionExpired: () => vo
       // instead of assuming the row is gone.
       load();
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Could not record decision"));
     } finally {
       setDeciding(null);

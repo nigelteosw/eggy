@@ -1,7 +1,7 @@
 import { CACHE, recall, remember } from "../lib/cache";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { MenuIcon } from "../components/ui/icons";
-import { SessionExpiredError, getWeather, type WeatherOutlook, type WeatherReport } from "../lib/api";
+import { getWeather, type WeatherOutlook, type WeatherReport } from "../lib/api";
 import { timeAgo } from "../lib/time";
 import { errorMessage } from "../lib/utils";
 import { ReadingIcon, WeatherGlyph } from "./WeatherGlyph";
@@ -28,7 +28,7 @@ const POLL_MS = 5 * 60 * 1000;
 // the first thing on the page rather than something under a heading.
 export type WeatherHeading = { title: string; description?: ReactNode; onOpenSidebar?: () => void };
 
-export function WeatherCard({ onSessionExpired, heading }: { onSessionExpired: () => void; heading?: WeatherHeading }) {
+export function WeatherCard({ heading }: { heading?: WeatherHeading }) {
   const [report, setReport] = useState<WeatherReport | null>(() => recall<WeatherReport>(CACHE.weather) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -45,7 +45,6 @@ export function WeatherCard({ onSessionExpired, heading }: { onSessionExpired: (
           loadedAt.current = Date.now();
         })
         .catch((err) => {
-          if (err instanceof SessionExpiredError) return onSessionExpired();
           setError(errorMessage(err, "The weather could not load"));
         })
         .finally(() => {
@@ -53,7 +52,7 @@ export function WeatherCard({ onSessionExpired, heading }: { onSessionExpired: (
           setNow(new Date());
         });
     },
-    [onSessionExpired],
+    [],
   );
 
   useEffect(() => {

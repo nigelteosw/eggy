@@ -1,5 +1,4 @@
-import { RequestError, SessionExpiredError, request } from "../../lib/api";
-import { errorMessage } from "../../lib/utils";
+import { RequestError, request } from "../../lib/api";
 
 // Types for the marketplace routes. They mirror the panel's JSON, not the Go
 // types, so the SPA reads exactly what the panel writes.
@@ -108,16 +107,6 @@ export type PluginTab = (typeof PLUGIN_TABS)[number];
 // The Plugins tab exists only when the deployment runs the marketplace.
 export function pluginsEnabled(features: string[]): boolean {
   return features.includes("marketplace");
-}
-
-// One place for a failed request: an expired session goes back to sign-in,
-// anything else is shown in the view that made the request.
-export function handleFailure(err: unknown, onSessionExpired: () => void, setError: (message: string) => void, fallback: string): void {
-  if (err instanceof SessionExpiredError) {
-    onSessionExpired();
-    return;
-  }
-  setError(errorMessage(err, fallback));
 }
 
 // Install stays off while a request is in flight, while names conflict, and

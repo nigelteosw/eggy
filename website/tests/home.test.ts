@@ -13,7 +13,6 @@ test("home is a destination with its own address", () => {
 test("home says what it is doing while it loads, and offers its three sections", () => {
   const html = renderToStaticMarkup(
     createElement(HomePage, {
-      onSessionExpired: () => {},
       onNavigate: () => {},
       onOpenSettings: () => {},
       onNewChat: () => {},
@@ -26,7 +25,7 @@ test("home says what it is doing while it loads, and offers its three sections",
 });
 
 test("the restart bar names the change and offers one action that applies it", () => {
-  const html = renderToStaticMarkup(createElement(RestartBar, { onSessionExpired: () => {} }));
+  const html = renderToStaticMarkup(createElement(RestartBar, {}));
   expect(html).toContain("take effect after a restart");
   expect(html).toContain("Restart now");
   expect(html).toContain('role="status"');

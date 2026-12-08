@@ -3,20 +3,7 @@ import { SaveBar } from "../../components/ui/save-bar";
 import { PageHeader } from "../../components/ui/page-header";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useConfirm } from "../../components/ui/confirm";
-import {
-  SessionExpiredError,
-  createFinanceEntry,
-  deleteFinanceEntry,
-  getFinanceEntries,
-  getFinanceSummary,
-  updateFinanceCategory,
-  updateFinanceEntry,
-  type FinanceEntry,
-  type FinanceEntryList,
-  type FinanceInput,
-  type FinancePatch,
-  type FinanceSummary,
-} from "../../lib/api";
+import { createFinanceEntry, deleteFinanceEntry, getFinanceEntries, getFinanceSummary, updateFinanceCategory, updateFinanceEntry, type FinanceEntry, type FinanceEntryList, type FinanceInput, type FinancePatch, type FinanceSummary } from "../../lib/api";
 import { CardHeader } from "../../components/ui/card-header";
 import { ErrorBanner } from "../../components/ui/error-banner";
 import { FIELD_COMPACT, FIELD_LABEL } from "../../components/ui/form";
@@ -453,7 +440,7 @@ function initialView(): EntryView {
 
 // onClose is set when the page is opened as an extension window, which returns
 // to the view underneath. The page draws its own heading, the way Scheduled does.
-export function FinancePage({ onSessionExpired, onClose, onOpenSidebar }: { onSessionExpired: () => void; onClose?: () => void; onOpenSidebar?: () => void }) {
+export function FinancePage({ onClose, onOpenSidebar }: { onClose?: () => void; onOpenSidebar?: () => void }) {
   // An empty month asks the server for the owner's current one; after the
   const [confirm, confirmDialog] = useConfirm();
   // first answer the switcher steps from the month it reports.
@@ -488,13 +475,9 @@ export function FinancePage({ onSessionExpired, onClose, onOpenSidebar }: { onSe
 
   const fail = useCallback(
     (err: unknown, fallback: string) => {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, fallback));
     },
-    [onSessionExpired],
+    [],
   );
 
   // Loads a month's totals and its entries as the view asks for them.

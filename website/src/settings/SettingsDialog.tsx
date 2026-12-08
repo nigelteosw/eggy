@@ -21,7 +21,6 @@ export function SettingsDialog({
   theme,
   onThemeChange,
   restartPending,
-  onSessionExpired,
 }: {
   section: SectionId;
   sectionKey: number;
@@ -29,7 +28,6 @@ export function SettingsDialog({
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   restartPending: boolean;
-  onSessionExpired: () => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   // The parent hands a new onClose on every render; reading it through a ref
@@ -62,7 +60,7 @@ export function SettingsDialog({
         onClick={(event) => event.stopPropagation()}
         className="relative flex h-[min(88dvh,50rem)] w-full max-w-[1000px] animate-in zoom-in-95 flex-col overflow-hidden rounded-card bg-background shadow-lift outline-none duration-200 motion-reduce:animate-none lg:h-[min(90dvh,60rem)] lg:max-w-[1200px] 2xl:h-[min(90dvh,68rem)] 2xl:max-w-[1400px]"
       >
-        {restartPending && <RestartBar onSessionExpired={onSessionExpired} />}
+        {restartPending && <RestartBar />}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <button
             type="button"
@@ -78,7 +76,6 @@ export function SettingsDialog({
             initialSection={section}
             theme={theme}
             onThemeChange={onThemeChange}
-            onSessionExpired={onSessionExpired}
           />
         </div>
       </div>

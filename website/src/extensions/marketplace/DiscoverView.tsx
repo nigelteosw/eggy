@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
+import { errorMessage } from "../../lib/utils";
 import { Button } from "../../components/ui/button";
 import { ErrorBanner } from "../../components/ui/error-banner";
 import { Select } from "../../components/ui/select";
-import { handleFailure, installItem, listItems, listSources, MarketplaceItem, MarketplaceSource } from "./marketplace";
+import { installItem, listItems, listSources, MarketplaceItem, MarketplaceSource } from "./marketplace";
 import { InstallReview } from "./InstallReview";
 
 // Discover lists what the configured sources offer. Choosing an item opens its
 // review; nothing is installed from this list directly.
-export function DiscoverView({ onSessionExpired, onInstalled }: { onSessionExpired: () => void; onInstalled: () => void }) {
+export function DiscoverView({ onInstalled }: { onInstalled: () => void }) {
   const [sources, setSources] = useState<MarketplaceSource[]>([]);
   const [source, setSource] = useState("");
   const [items, setItems] = useState<MarketplaceItem[]>([]);
@@ -20,8 +21,8 @@ export function DiscoverView({ onSessionExpired, onInstalled }: { onSessionExpir
         setSources(list);
         if (list[0]) setSource(list[0].name);
       })
-      .catch((err) => handleFailure(err, onSessionExpired, setError, "Could not list sources"));
-  }, [onSessionExpired]);
+      .catch((err) => setError(errorMessage(err, "Could not list sources")));
+  }, []);
 
   useEffect(() => {
     if (!source) return;
@@ -33,12 +34,12 @@ export function DiscoverView({ onSessionExpired, onInstalled }: { onSessionExpir
         if (current) setItems(list);
       })
       .catch((err) => {
-        if (current) handleFailure(err, onSessionExpired, setError, "Could not list items");
+        if (current) setError(errorMessage(err, "Could not list items"));
       });
     return () => {
       current = false;
     };
-  }, [source, onSessionExpired]);
+  }, [source]);
 
   if (selected) {
     return (
@@ -46,7 +47,6 @@ export function DiscoverView({ onSessionExpired, onInstalled }: { onSessionExpir
         request={{ source, item: selected }}
         approveLabel="Install"
         onBack={() => setSelected(null)}
-        onSessionExpired={onSessionExpired}
         onApprove={async (approval) => {
           await installItem(approval);
           setSelected(null);

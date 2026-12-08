@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SessionExpiredError, restartEggy } from "../lib/api";
+import { restartEggy } from "../lib/api";
 import { useConfirm } from "../components/ui/confirm";
 
 // The strip under the top of the work area when config.yaml has changed since
@@ -7,7 +7,7 @@ import { useConfirm } from "../components/ui/confirm";
 // action that applies it, so an owner who edited three settings sees one
 // restart instead of three "after restart" notes. After the restart the page
 // reloads, which is the honest signal that the new settings are the ones in use.
-export function RestartBar({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function RestartBar() {
   const [confirm, confirmDialog] = useConfirm();
   const [restarting, setRestarting] = useState(false);
 
@@ -17,9 +17,8 @@ export function RestartBar({ onSessionExpired }: { onSessionExpired: () => void 
     try {
       await restartEggy();
       window.setTimeout(() => window.location.reload(), 4000);
-    } catch (err) {
+    } catch {
       setRestarting(false);
-      if (err instanceof SessionExpiredError) onSessionExpired();
     }
   }
 

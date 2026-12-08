@@ -10,7 +10,6 @@ test("an empty conversation uses one direct title and instruction", () => {
     createElement(ChatPage, {
       threadId: "thread-1",
       title: "Deploy the daemon",
-      onSessionExpired: () => {},
     }),
   );
 
@@ -24,7 +23,6 @@ test("the composer is one box with the send control inside, and respects the pho
   const html = renderToStaticMarkup(
     createElement(Composer, {
       onSend: () => {},
-      onSessionExpired: () => {},
     }),
   );
 

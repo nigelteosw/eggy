@@ -16,6 +16,25 @@ export type CommandResult = {
 
 export class SessionExpiredError extends Error {}
 
+// sessionEvents announces "expired" when the server stops recognising the
+// signed-in session. The app listens once and returns to sign-in, so no page
+// or card has to check for it: a request that fails this way simply fails.
+export const sessionEvents = new EventTarget();
+
+// expireSession drops the session and tells the app. A request that is
+// refused with 401 calls it, and so does a card that has just ended the
+// signed-in session on purpose (a password change, a revoked device).
+export function expireSession(): void {
+  clearSession();
+  sessionEvents.dispatchEvent(new Event("expired"));
+}
+
+// sessionExpired is the error a request that found the session gone throws.
+function sessionExpired(message: string): SessionExpiredError {
+  expireSession();
+  return new SessionExpiredError(message);
+}
+
 // RequestError is a refusal from the server, carrying its status so a caller can
 // tell "the route is not there" (404) from a failure worth showing.
 export class RequestError extends Error {
@@ -83,10 +102,7 @@ export async function request<T = CommandResult>(path: string, init?: RequestIni
     headers: { "Content-Type": "application/json", ...csrf, ...(init?.headers ?? {}) },
   });
   const body = await readBody<T & Partial<CommandResult>>(response);
-  if (response.status === 401) {
-    clearSession();
-    throw new SessionExpiredError(body.title ?? "Not authenticated");
-  }
+  if (response.status === 401) throw sessionExpired(body.title ?? "Not authenticated");
   if (!response.ok) {
     throw new RequestError(body.title ?? "Request failed", response.status, body as Record<string, unknown>);
   }
@@ -195,9 +211,7 @@ export function getStartupFailure(): Promise<CommandResult> {
 // handed back exactly as stored so what they edit is what they wrote.
 export async function getRawConfig(): Promise<string> {
   const response = await fetch("/api/config/raw", { credentials: "same-origin" });
-  if (response.status === 401) {
-    throw new SessionExpiredError("Not authenticated");
-  }
+  if (response.status === 401) throw sessionExpired("Not authenticated");
   if (!response.ok) {
     throw new Error("Could not read config.yaml");
   }
@@ -212,9 +226,7 @@ export async function saveRawConfig(body: string): Promise<CommandResult> {
     body,
   });
   const result = (await response.json()) as CommandResult;
-  if (response.status === 401) {
-    throw new SessionExpiredError(result.title ?? "Not authenticated");
-  }
+  if (response.status === 401) throw sessionExpired(result.title ?? "Not authenticated");
   if (!response.ok) {
     // The rejection reason is the whole point here: it is why the config
     // would not have started, and it is what the owner edits against.
@@ -291,10 +303,7 @@ export async function addAccount(input: AccountInput & { password: string }): Pr
     body: JSON.stringify(input),
   });
   const body = (await response.json()) as CommandResult & { account_created?: boolean };
-  if (response.status === 401) {
-    clearSession();
-    throw new SessionExpiredError(body.title ?? "Not authenticated");
-  }
+  if (response.status === 401) throw sessionExpired(body.title ?? "Not authenticated");
   if (!response.ok) {
     if (body.account_created) throw new PendingAccountError([body.title, body.detail].filter(Boolean).join(" "));
     throw new Error(body.title ?? "Request failed");
@@ -859,9 +868,7 @@ export class TracingDisabledError extends Error {}
 
 export async function listTraces(limit = 50): Promise<TraceSummary[]> {
   const response = await fetch(`/api/traces?limit=${limit}`, { credentials: "same-origin" });
-  if (response.status === 401) {
-    throw new SessionExpiredError("Not authenticated");
-  }
+  if (response.status === 401) throw sessionExpired("Not authenticated");
   if (response.status === 404) {
     throw new TracingDisabledError("Tracing is switched off");
   }

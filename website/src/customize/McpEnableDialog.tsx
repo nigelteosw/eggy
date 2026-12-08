@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MCPToolPreview, RequestError, SessionExpiredError, previewMCPServer, setMCPApproval } from "../lib/api";
+import { MCPToolPreview, RequestError, previewMCPServer, setMCPApproval } from "../lib/api";
 import { Button } from "../components/ui/button";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { errorMessage } from "../lib/utils";
@@ -27,12 +27,10 @@ export function McpEnableDialog({
   server,
   onClose,
   onEnabled,
-  onSessionExpired,
 }: {
   server: string;
   onClose: () => void;
   onEnabled: () => void;
-  onSessionExpired: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -48,10 +46,6 @@ export function McpEnableDialog({
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         if (err instanceof RequestError && err.status === 409 && err.body.restart) {
           setPhase({ kind: "restart" });
           return;
@@ -65,7 +59,7 @@ export function McpEnableDialog({
     return () => {
       cancelled = true;
     };
-  }, [server, onSessionExpired]);
+  }, [server]);
 
   function toggle(name: string) {
     setTicked((current) => {
@@ -88,10 +82,6 @@ export function McpEnableDialog({
       setPhase({ kind: "saved" });
       onEnabled();
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setPhase({ kind: "error", message: errorMessage(err, "Could not enable the server") });
     } finally {
       setSaving(false);

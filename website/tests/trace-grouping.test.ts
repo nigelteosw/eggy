@@ -61,7 +61,6 @@ test("the browser shows only the selected conversation turns", () => {
     createElement(TraceBrowser, {
       traces,
       titles: { "thread-1": "Roof repairs" },
-      onSessionExpired: () => {},
     }),
   );
 

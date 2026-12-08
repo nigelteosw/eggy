@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { applyLook, applyTheme, checkSession, clearLook, clearSession, getAgent, getMode, logout, writes, type Account, type Login, type Mode, type Theme } from "../lib/api";
+import { applyLook, applyTheme, checkSession, clearLook, clearSession, getAgent, getMode, logout, sessionEvents, writes, type Account, type Login, type Mode, type Theme } from "../lib/api";
 import { isTheme } from "../lib/theme";
 import { LoginPage } from "../auth/LoginPage";
 import { WebLoginLinkPage, afterWebLoginLink, currentUsernameFor, takeWebLoginToken } from "../auth/WebLoginLinkPage";
@@ -214,6 +214,16 @@ export function App() {
       .catch(() => {});
   }, [status]);
 
+  // A request anywhere that finds the session gone announces it once, here,
+  // so no page or card has to check for an expired session itself.
+  useEffect(() => {
+    const expired = () => endSession();
+    sessionEvents.addEventListener("expired", expired);
+    return () => sessionEvents.removeEventListener("expired", expired);
+    // endSession only calls state setters, which React keeps stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Leaving a session -- by choice or because the server said it is gone --
   // forgets everything the previous person had open: the thread, the draft,
   // the cached session. The next sign-in on this tab starts from nothing.
@@ -288,10 +298,8 @@ export function App() {
     );
   }
 
-  const onSessionExpired = endSession;
-
   if (mode === "safe") {
-    return <SafeModePage onSessionExpired={onSessionExpired} />;
+    return <SafeModePage />;
   }
 
   // Only an extension whose feature is running can be open; a stale id from before
@@ -371,13 +379,13 @@ export function App() {
       </div>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {restartPending && <RestartBar onSessionExpired={onSessionExpired} />}
+        {restartPending && <RestartBar />}
         <div className="flex min-h-0 min-w-0 flex-1">
         {activeExtensionDef ? (
           // An extension takes the whole work area beside the rail. It draws its
           // own heading and close control, so there is no shared top bar.
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-            <activeExtensionDef.Panel onSessionExpired={onSessionExpired} onClose={() => setActiveExtension(null)} onOpenSidebar={() => setSidebarOpen(true)} />
+            <activeExtensionDef.Panel onClose={() => setActiveExtension(null)} onOpenSidebar={() => setSidebarOpen(true)} />
           </div>
         ) : shownView === "home" ? (
           <div className="min-h-0 min-w-0 flex-1">
@@ -386,7 +394,6 @@ export function App() {
               features={features ?? []}
               onOpenExtension={openExtension}
               onOpenSidebar={() => setSidebarOpen(true)}
-              onSessionExpired={onSessionExpired}
               onNavigate={(next) => goTo(next)}
               onOpenSettings={openSettings}
               onNewChat={() => {
@@ -402,7 +409,6 @@ export function App() {
               <ChatPage
                 threadId={activeThreadId}
                 title={activeThreadTitle}
-                onSessionExpired={onSessionExpired}
                 onMessageResolved={() => setSidebarReloadKey((key) => key + 1)}
                 onRenamed={(next) => {
                   setActiveThreadTitle(next);
@@ -426,15 +432,15 @@ export function App() {
           )
         ) : shownView === "scheduled" ? (
           <div className="min-h-0 min-w-0 flex-1">
-            <SchedulesPage onSessionExpired={onSessionExpired} onOpenSidebar={() => setSidebarOpen(true)} />
+            <SchedulesPage onOpenSidebar={() => setSidebarOpen(true)} />
           </div>
         ) : shownView === "customize" ? (
           <div className="min-h-0 min-w-0 flex-1">
-            <CustomizePage onSessionExpired={onSessionExpired} features={features ?? []} onOpenSidebar={() => setSidebarOpen(true)} />
+            <CustomizePage features={features ?? []} onOpenSidebar={() => setSidebarOpen(true)} />
           </div>
         ) : shownView === "traces" ? (
           <div className="min-h-0 min-w-0 flex-1">
-            <TracesPage onSessionExpired={onSessionExpired} onOpenSidebar={() => setSidebarOpen(true)} />
+            <TracesPage onOpenSidebar={() => setSidebarOpen(true)} />
           </div>
         ) : shownView === "settings" ? (
           <div className="min-h-0 min-w-0 flex-1">
@@ -443,7 +449,6 @@ export function App() {
               initialSection={settingsSection.id}
               theme={theme}
               onThemeChange={setTheme}
-              onSessionExpired={onSessionExpired}
               onOpenSidebar={() => setSidebarOpen(true)}
             />
           </div>
@@ -459,7 +464,6 @@ export function App() {
           theme={theme}
           onThemeChange={setTheme}
           restartPending={restartPending}
-          onSessionExpired={onSessionExpired}
         />
       )}
     </div>

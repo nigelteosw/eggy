@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { SessionExpiredError, getAccounts, type AccountsView } from "../lib/api";
+import { getAccounts, type AccountsView } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { TelegramEnableControl } from "../settings/AccountsCard";
@@ -8,7 +8,7 @@ import { errorMessage } from "../lib/utils";
 // Telegram as a channel: whether this Eggy answers there at all. Linking a
 // person's own Telegram stays on their row under People, because it binds one
 // sender to one account.
-export function TelegramCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function TelegramCard() {
   const [view, setView] = useState<AccountsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -16,8 +16,8 @@ export function TelegramCard({ onSessionExpired }: { onSessionExpired: () => voi
   const load = useCallback(() => {
     getAccounts()
       .then(setView)
-      .catch((err) => (err instanceof SessionExpiredError ? onSessionExpired() : setError(errorMessage(err, "Could not load Telegram"))));
-  }, [onSessionExpired]);
+      .catch((err) => setError(errorMessage(err, "Could not load Telegram")));
+  }, []);
 
   useEffect(() => {
     load();

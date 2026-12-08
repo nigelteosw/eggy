@@ -1,7 +1,7 @@
 import { CACHE, recall, remember } from "../lib/cache";
 import { enterSendsMessage, usesTouchKeyboard } from "../lib/composer";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AgentSelection, SessionExpiredError, getAgent, getSlashCommands, setAgentEffort, setAgentModel, setApprovalMode, type SlashCommand } from "../lib/api";
+import { AgentSelection, getAgent, getSlashCommands, setAgentEffort, setAgentModel, setApprovalMode, type SlashCommand } from "../lib/api";
 import { ArrowUpIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PaperclipIcon, PlusIcon, ReturnIcon } from "../components/ui/icons";
 import { IconSwap } from "../components/ui/icon-swap";
 import { APPROVAL_MODES } from "../settings/PersonalSettingsCard";
@@ -351,7 +351,6 @@ export function Composer({
   onSend,
   onStop,
   running = false,
-  onSessionExpired,
   quote,
   onClearQuote,
   draftKey,
@@ -362,7 +361,6 @@ export function Composer({
   // the running turn the way a message sent mid-turn already does.
   onStop?: () => void;
   running?: boolean;
-  onSessionExpired: () => void;
   quote: Quote | null;
   onClearQuote: () => void;
   // Which conversation the draft belongs to; a new chat has its own.
@@ -408,9 +406,7 @@ export function Composer({
       setSlashDismissed(false);
       getSlashCommands()
         .then(setSlashList)
-        .catch((err) => {
-          if (err instanceof SessionExpiredError) onSessionExpired();
-        });
+        .catch(() => {});
     }
     setSlashIndex(0);
   }
@@ -437,10 +433,8 @@ export function Composer({
   useEffect(() => {
     getAgent()
       .then((next) => setAgent(remember(CACHE.agent, next)))
-      .catch((err) => {
-        if (err instanceof SessionExpiredError) onSessionExpired();
-      });
-  }, [onSessionExpired]);
+      .catch(() => {});
+  }, []);
 
   async function change(write: () => Promise<AgentSelection>) {
     setBusy(true);
@@ -448,10 +442,6 @@ export function Composer({
     try {
       setAgent(await write());
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setNote(errorMessage(err, "Could not change that setting"));
     } finally {
       setBusy(false);

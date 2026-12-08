@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SessionExpiredError, type Account, type Theme, applyTheme, setAgentTheme } from "../lib/api";
+import { type Account, type Theme, applyTheme, setAgentTheme } from "../lib/api";
 import { ChevronDownIcon, LogoutIcon, SettingsIcon, TraceIcon } from "../components/ui/icons";
 import type { View } from "./routing";
 
@@ -105,12 +105,11 @@ function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (theme: Them
     applyTheme(next);
     try {
       await setAgentTheme(next);
-    } catch (err) {
+    } catch {
       // Put the previous palette back rather than showing a choice the server
       // did not keep.
       onChange(theme);
       applyTheme(theme);
-      if (err instanceof SessionExpiredError) return;
     }
   }
   return (

@@ -12,8 +12,8 @@ import { SummaryRows } from "../components/ui/summary-rows";
 
 const RETENTION_PRESETS = ["24h", "72h", "168h", "720h"];
 
-export function TracingCard({ onSessionExpired }: { onSessionExpired: () => void }) {
-  const { result, error, saving, save } = useConfigSection("tracing", onSessionExpired);
+export function TracingCard() {
+  const { result, error, saving, save } = useConfigSection("tracing");
   const [enabled, setEnabled] = useState(true);
   const [keepTurns, setKeepTurns] = useState("");
   const [retention, setRetention] = useState("");

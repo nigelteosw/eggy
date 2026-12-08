@@ -1,6 +1,6 @@
 import { SaveBar } from "../components/ui/save-bar";
 import { useEffect, useState } from "react";
-import { RequestError, SessionExpiredError, deleteAgentPAT, getAgentPAT, setAgentPAT, type AgentPAT } from "../lib/api";
+import { RequestError, deleteAgentPAT, getAgentPAT, setAgentPAT, type AgentPAT } from "../lib/api";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { FIELD, FIELD_LABEL } from "../components/ui/form";
 import { buttonVariants } from "../components/ui/button";
@@ -80,7 +80,7 @@ export function GitHubTokenView({
 
 // GitHubTokenField is rendered only when the runner is on. When it is off the
 // token route does not exist, and the field renders nothing at all.
-export function GitHubTokenField({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function GitHubTokenField() {
   const [status, setStatus] = useState<AgentPAT | null>(null);
   const [absent, setAbsent] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -92,9 +92,7 @@ export function GitHubTokenField({ onSessionExpired }: { onSessionExpired: () =>
     getAgentPAT()
       .then(setStatus)
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-        } else if (err instanceof RequestError && err.status === 404) {
+        if (err instanceof RequestError && err.status === 404) {
           // The runner is off, so there is no token route to read.
           setAbsent(true);
         } else {
@@ -102,7 +100,7 @@ export function GitHubTokenField({ onSessionExpired }: { onSessionExpired: () =>
           setLoadError(err instanceof Error ? err.message : "Could not load the GitHub token");
         }
       });
-  }, [onSessionExpired]);
+  }, []);
 
   async function run(action: () => Promise<AgentPAT>) {
     setSaving(true);
@@ -111,11 +109,7 @@ export function GitHubTokenField({ onSessionExpired }: { onSessionExpired: () =>
       setStatus(await action());
       setDraft("");
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-      } else {
-        setError(err instanceof Error ? err.message : "Could not save the token");
-      }
+      setError(err instanceof Error ? err.message : "Could not save the token");
     } finally {
       setSaving(false);
     }

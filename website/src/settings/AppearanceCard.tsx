@@ -1,6 +1,6 @@
 import { Select } from "../components/ui/select";
 import { type CSSProperties, type FormEvent, useEffect, useState } from "react";
-import { SessionExpiredError, type LookView, type Theme, applyLook, applyTheme, deleteAgentTheme, getAgent, saveAgentTheme, setAgentLook, setAgentTheme } from "../lib/api";
+import { type LookView, type Theme, applyLook, applyTheme, deleteAgentTheme, getAgent, saveAgentTheme, setAgentLook, setAgentTheme } from "../lib/api";
 import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
 import { Button } from "../components/ui/button";
@@ -37,11 +37,9 @@ const ROW_BUTTON = "flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text
 export function AppearanceCard({
   theme,
   onThemeChange,
-  onSessionExpired,
 }: {
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
-  onSessionExpired: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [look, setLook] = useState<LookView | null>(null);
@@ -53,9 +51,7 @@ export function AppearanceCard({
   useEffect(() => {
     getAgent()
       .then((selection) => setLook(selection.look ?? null))
-      .catch((err) => {
-        if (err instanceof SessionExpiredError) onSessionExpired();
-      });
+      .catch(() => {});
     // Read once when the card opens; every write answers with the new look.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -75,10 +71,6 @@ export function AppearanceCard({
       }
       return true;
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return false;
-      }
       setError(errorMessage(err, failure));
       return false;
     } finally {
@@ -109,10 +101,6 @@ export function AppearanceCard({
     } catch (err) {
       onThemeChange(theme);
       applyTheme(theme);
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Could not save theme"));
     }
   }

@@ -6,7 +6,7 @@ import { SchedulesCard } from "./SchedulesCard";
 // this page only lists what is pending and lets the owner cancel one. The
 // page header says so once; the list under it has no heading of its own,
 // which only repeated the page's title.
-export function SchedulesPage({ onSessionExpired, onOpenSidebar }: { onSessionExpired: () => void; onOpenSidebar?: () => void }) {
+export function SchedulesPage({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
   return (
     <PageShell>
         <PageHeader
@@ -16,7 +16,7 @@ export function SchedulesPage({ onSessionExpired, onOpenSidebar }: { onSessionEx
           className="pb-1"
         />
 
-        <SchedulesCard onSessionExpired={onSessionExpired} />
+        <SchedulesCard />
     </PageShell>
   );
 }

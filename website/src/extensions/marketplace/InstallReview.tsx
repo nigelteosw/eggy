@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { errorMessage } from "../../lib/utils";
 import { Button } from "../../components/ui/button";
 import { ErrorBanner } from "../../components/ui/error-banner";
 import { Input } from "../../components/ui/input";
-import { handleFailure, Approval, approvalFor, installBlocked, latestOnly, planItem, planRequestFor, Plan, PlanRequest, refusalMessage } from "./marketplace";
+import { Approval, approvalFor, installBlocked, latestOnly, planItem, planRequestFor, Plan, PlanRequest, refusalMessage } from "./marketplace";
 
 // The review every install and update goes through. The owner reads what will
 // be written, renames anything that collides, and approves exactly this plan.
@@ -12,14 +13,12 @@ export function InstallReview({
   editedSkills = [],
   onApprove,
   onBack,
-  onSessionExpired,
 }: {
   request: PlanRequest;
   approveLabel: string;
   editedSkills?: string[];
   onApprove: (approval: Approval, replaceEdited: string[]) => Promise<void>;
   onBack: () => void;
-  onSessionExpired: () => void;
 }) {
   const [plan, setPlan] = useState<Plan | null>(null);
   // The renames that produced the plan on screen. Approval sends these, never
@@ -57,7 +56,7 @@ export function InstallReview({
       .catch((err) => {
         if (!latest.current.isLatest(id)) return;
         setLoading(false);
-        handleFailure(err, onSessionExpired, setError, "Could not read the plan");
+        setError(errorMessage(err, "Could not read the plan"));
       });
   }
 
@@ -88,7 +87,7 @@ export function InstallReview({
         setMustReread(true);
         load(renames);
       } else {
-        handleFailure(err, onSessionExpired, setError, "Could not install");
+        setError(errorMessage(err, "Could not install"));
       }
     } finally {
       setBusy(false);

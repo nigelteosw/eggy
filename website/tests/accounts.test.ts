@@ -173,7 +173,7 @@ test("the invite never carries a password", () => {
 });
 
 test("the people card names the environment login only by variable and has no Google sign-in client", () => {
-  const html = renderToStaticMarkup(createElement(AccountsCard, { onSessionExpired: () => {} }));
+  const html = renderToStaticMarkup(createElement(AccountsCard, {}));
   expect(html).toContain("People");
   expect(html).not.toContain("Google sign-in client");
   expect(html).toContain("Expected Google account");
@@ -182,7 +182,7 @@ test("the people card names the environment login only by variable and has no Go
 
 test("a single-owner deployment is offered conversion from the panel, not a file edit", () => {
   const html = renderToStaticMarkup(
-    createElement(ConvertForm, { legacyOwner: "42", legacyTelegramId: 42, onConverted: () => {}, onSessionExpired: () => {} }),
+    createElement(ConvertForm, { legacyOwner: "42", legacyTelegramId: 42, onConverted: () => {} }),
   );
   expect(html).toContain("Convert to accounts");
   expect(html).toContain("migration");
@@ -236,7 +236,7 @@ test("Telegram linking uses authenticated deep links instead of numeric ID input
 });
 
 test("settings navigation includes people", () => {
-  const html = renderToStaticMarkup(createElement(ConfigPage, { theme: "dark", onThemeChange: () => {}, onSessionExpired: () => {} }));
+  const html = renderToStaticMarkup(createElement(ConfigPage, { theme: "dark", onThemeChange: () => {} }));
   const nav = html.match(/<nav[^>]*aria-label="Mobile settings navigation"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
   expect(nav).toContain(">People<");
 });
@@ -300,7 +300,7 @@ test("the Discord card writes the token once and reads back only whether it is s
     "DELETE /api/config/discord/token",
   ]);
   expect(calls[1].body).toBe(JSON.stringify({ enabled: true, application_id: "42", bot_token: "secret" }));
-  const html = renderToStaticMarkup(createElement(DiscordCard, { onSessionExpired: () => {} }));
+  const html = renderToStaticMarkup(createElement(DiscordCard, {}));
   expect(html).toContain('type="password"');
   expect(html).toContain("Bot token");
 });

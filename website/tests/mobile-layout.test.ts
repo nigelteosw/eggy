@@ -48,7 +48,6 @@ test("settings expose a compact mobile section navigation", () => {
     createElement(ConfigPage, {
       theme: "dark",
       onThemeChange: () => {},
-      onSessionExpired: () => {},
     }),
   );
 
@@ -114,7 +113,6 @@ test("trace list presents labelled turn controls and duration without a wide tab
   const html = renderToStaticMarkup(
     createElement(TraceBrowser, {
       traces: [trace],
-      onSessionExpired: () => {},
     }),
   );
 
@@ -150,7 +148,6 @@ test("chat header carries the menu control on a phone only while the rail is clo
     createElement(ChatPage, {
       threadId: null,
       title: "New chat",
-      onSessionExpired: () => {},
       onOpenSidebar: () => {},
     }),
   );
@@ -158,7 +155,7 @@ test("chat header carries the menu control on a phone only while the rail is clo
   expect(closed).toContain("lg:hidden");
 
   const open = renderToStaticMarkup(
-    createElement(ChatPage, { threadId: null, title: "New chat", onSessionExpired: () => {} }),
+    createElement(ChatPage, { threadId: null, title: "New chat" }),
   );
   expect(open).not.toContain('aria-label="Open sidebar"');
 });

@@ -1,15 +1,6 @@
 import { count } from "../lib/plural";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  getTrace,
-  listThreads,
-  listTraces,
-  SessionExpiredError,
-  TracingDisabledError,
-  type TraceDetail,
-  type TraceSpan,
-  type TraceSummary,
-} from "../lib/api";
+import { getTrace, listThreads, listTraces, TracingDisabledError, type TraceDetail, type TraceSpan, type TraceSummary } from "../lib/api";
 import { Button } from "../components/ui/button";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBanner } from "../components/ui/error-banner";
@@ -529,7 +520,7 @@ function TraceStatus({ trace }: { trace: TraceSummary }) {
   );
 }
 
-function TraceInspector({ id, onSessionExpired }: { id: string; onSessionExpired: (reason: unknown) => void }) {
+function TraceInspector({ id }: { id: string }) {
   const [detail, setDetail] = useState<TraceDetail | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -543,12 +534,11 @@ function TraceInspector({ id, onSessionExpired }: { id: string; onSessionExpired
       .catch((reason) => {
         if (!current) return;
         setError(errorMessage(reason, "Could not load this turn"));
-        onSessionExpired(reason);
       });
     return () => {
       current = false;
     };
-  }, [id, attempt, onSessionExpired]);
+  }, [id, attempt]);
   if (error)
     return (
       <div role="alert">
@@ -636,11 +626,9 @@ export function conversationLabel(group: TraceGroup, titles: Record<string, stri
 export function TraceBrowser({
   traces,
   titles = {},
-  onSessionExpired,
 }: {
   traces: TraceSummary[];
   titles?: Record<string, string>;
-  onSessionExpired: (reason: unknown) => void;
 }) {
   const groups = useMemo(() => groupTracesByConversation(traces), [traces]);
   const [groupKey, setGroupKey] = useState<string | null>(null);
@@ -746,7 +734,7 @@ export function TraceBrowser({
               <ChevronLeftIcon />
               Back to turns
             </button>
-            <TraceInspector key={selected.id} id={selected.id} onSessionExpired={onSessionExpired} />
+            <TraceInspector key={selected.id} id={selected.id} />
           </>
         ) : (
           <div className="flex min-h-64 flex-col justify-center gap-2 text-center">
@@ -759,7 +747,7 @@ export function TraceBrowser({
   );
 }
 
-export function TracesPage({ onSessionExpired, onOpenSidebar }: { onSessionExpired: () => void; onOpenSidebar?: () => void }) {
+export function TracesPage({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
   const [traces, setTraces] = useState<TraceSummary[]>([]);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -767,21 +755,9 @@ export function TracesPage({ onSessionExpired, onOpenSidebar }: { onSessionExpir
 
   const fail = useCallback(
     (reason: unknown) => {
-      if (reason instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(reason, "Could not load traces"));
     },
-    [onSessionExpired],
-  );
-
-  // Detail failures stay in the inspector; expired sessions return to login.
-  const rowFailed = useCallback(
-    (reason: unknown) => {
-      if (reason instanceof SessionExpiredError) onSessionExpired();
-    },
-    [onSessionExpired],
+    [],
   );
 
   const reload = useCallback(() => {
@@ -832,7 +808,7 @@ export function TracesPage({ onSessionExpired, onOpenSidebar }: { onSessionExpir
         </ErrorBanner>
       )}
       {traces.length ? (
-        <TraceBrowser traces={traces} titles={titles} onSessionExpired={rowFailed} />
+        <TraceBrowser traces={traces} titles={titles} />
       ) : (
         !error && (
           <div role="status" className="p-12 text-center text-small text-neutral-700">

@@ -76,7 +76,6 @@ async function render(props: Partial<Parameters<typeof InstallReview>[0]> = {}) 
         approveLabel: "Install",
         onApprove: async () => {},
         onBack: () => {},
-        onSessionExpired: () => {},
         ...props,
       }),
     );

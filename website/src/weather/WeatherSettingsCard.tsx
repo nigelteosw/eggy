@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { SessionExpiredError, clearWeatherKey, getWeatherSettings, setWeatherSettings, type WeatherSettings } from "../lib/api";
+import { clearWeatherKey, getWeatherSettings, setWeatherSettings, type WeatherSettings } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { FIELD_COMPACT, FIELD_LABEL } from "../components/ui/form";
@@ -13,7 +13,7 @@ import { errorMessage } from "../lib/utils";
 // Where Home's weather comes from. The area is shared by everyone; the API key
 // is sealed on the server and never shown again. Both apply on the next
 // refresh -- nothing here waits for a restart.
-export function WeatherSettingsCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function WeatherSettingsCard() {
   const [view, setView] = useState<WeatherSettings | null>(null);
   const [area, setArea] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -28,10 +28,9 @@ export function WeatherSettingsCard({ onSessionExpired }: { onSessionExpired: ()
         setArea(loaded.area);
       })
       .catch((err) => {
-        if (err instanceof SessionExpiredError) return onSessionExpired();
         setError(errorMessage(err, "Failed to load"));
       });
-  }, [onSessionExpired]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -47,7 +46,6 @@ export function WeatherSettingsCard({ onSessionExpired }: { onSessionExpired: ()
       setApiKey("");
       load();
     } catch (err) {
-      if (err instanceof SessionExpiredError) return onSessionExpired();
       setError(errorMessage(err, "Failed to save"));
     } finally {
       setSaving(false);

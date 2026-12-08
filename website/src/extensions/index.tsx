@@ -18,7 +18,7 @@ export type ExtensionDef = {
   // onClose returns to the view underneath; a panel draws its own heading and
   // the close control, the way the other pages do.
   // onOpenSidebar puts the phone's menu button in the panel's own heading row.
-  Panel: (props: { onSessionExpired: () => void; onClose: () => void; onOpenSidebar?: () => void }) => ReactNode;
+  Panel: (props: { onClose: () => void; onOpenSidebar?: () => void }) => ReactNode;
 };
 
 export const EXTENSIONS: ExtensionDef[] = [
@@ -27,23 +27,23 @@ export const EXTENSIONS: ExtensionDef[] = [
     label: "Finance",
     icon: <WalletIcon className="h-4 w-4" />,
     feature: "finance",
-    Panel: ({ onSessionExpired, onClose, onOpenSidebar }) => <FinancePage onClose={onClose} onOpenSidebar={onOpenSidebar} onSessionExpired={onSessionExpired} />,
+    Panel: ({ onClose, onOpenSidebar }) => <FinancePage onClose={onClose} onOpenSidebar={onOpenSidebar} />,
   },
   {
     id: "agent_runner",
     label: "Agent Runner",
     icon: <FileCodeIcon className="h-4 w-4" />,
     feature: "agent_runner",
-    Panel: ({ onSessionExpired, onClose, onOpenSidebar }) => <AgentRunnerPage onClose={onClose} onOpenSidebar={onOpenSidebar} onSessionExpired={onSessionExpired} />,
+    Panel: ({ onClose, onOpenSidebar }) => <AgentRunnerPage onClose={onClose} onOpenSidebar={onOpenSidebar} />,
   },
   {
     id: "terminal",
     label: "Terminal",
     icon: <TerminalIcon className="h-4 w-4" />,
     feature: "terminal",
-    Panel: ({ onSessionExpired, onClose, onOpenSidebar }) => (
+    Panel: ({ onClose, onOpenSidebar }) => (
       <Suspense fallback={<p className="p-6 text-small text-neutral-700">Loading...</p>}>
-        <TerminalPage onClose={onClose} onOpenSidebar={onOpenSidebar} onSessionExpired={onSessionExpired} />
+        <TerminalPage onClose={onClose} onOpenSidebar={onOpenSidebar} />
       </Suspense>
     ),
   },

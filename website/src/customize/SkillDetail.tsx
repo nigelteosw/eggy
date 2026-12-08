@@ -2,15 +2,7 @@ import { SaveBar } from "../components/ui/save-bar";
 import { useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {
-  SessionExpiredError,
-  createSkill,
-  deleteSkill,
-  getSkill,
-  updateSkill,
-  type SkillDetail as SkillDetailData,
-  type SkillInput,
-} from "../lib/api";
+import { createSkill, deleteSkill, getSkill, updateSkill, type SkillDetail as SkillDetailData, type SkillInput } from "../lib/api";
 import { cn, errorMessage } from "../lib/utils";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { Input } from "../components/ui/input";
@@ -32,12 +24,10 @@ export function SkillDetail({
   name,
   onBack,
   onSaved,
-  onSessionExpired,
 }: {
   name: string;
   onBack: () => void;
   onSaved: (name: string) => void;
-  onSessionExpired: () => void;
 }) {
   const isNew = name === "new";
   const [skill, setSkill] = useState<SkillDetailData | null>(null);
@@ -63,13 +53,11 @@ export function SkillDetail({
       setSkill(detail);
       setLoadError(null);
     } catch (err) {
-      if (err instanceof SessionExpiredError) return onSessionExpired();
       setLoadError(errorMessage(err, "Could not open this skill."));
     }
   }
 
   function fail(err: unknown, fallback: string) {
-    if (err instanceof SessionExpiredError) return onSessionExpired();
     setNotice(errorMessage(err, fallback));
   }
 

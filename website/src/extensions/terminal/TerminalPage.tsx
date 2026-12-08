@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { SessionExpiredError } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { CloseIcon, MenuIcon } from "../../components/ui/icons";
 import { ErrorBanner } from "../../components/ui/error-banner";
@@ -40,7 +39,7 @@ const FIRST_SPACE = "home";
 // its terminals and its own start button, with anything waiting on the owner
 // pinned above them; picking a row opens it. There are no separate Inbox and
 // Spaces views and no tab strip: one place to look, one place to start.
-export function TerminalPage({ onClose, onOpenSidebar, onSessionExpired }: { onClose: () => void; onOpenSidebar?: () => void; onSessionExpired: () => void }) {
+export function TerminalPage({ onClose, onOpenSidebar }: { onClose: () => void; onOpenSidebar?: () => void }) {
   const [spaces, setSpaces] = useState<TerminalSpace[] | null>(null);
   const [commands, setCommands] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -49,13 +48,9 @@ export function TerminalPage({ onClose, onOpenSidebar, onSessionExpired }: { onC
 
   const fail = useCallback(
     (err: unknown) => {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(err instanceof Error ? err.message : String(err));
     },
-    [onSessionExpired],
+    [],
   );
 
   const refresh = useCallback(async () => {

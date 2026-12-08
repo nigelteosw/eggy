@@ -9,12 +9,12 @@ import { ProvidersCard } from "../src/settings/ProvidersCard";
 import { TracingCard } from "../src/settings/TracingCard";
 import { AdvancedCard } from "../src/settings/AdvancedCard";
 
-function render(Card: ComponentType<{ onSessionExpired: () => void }>) {
-  return renderToStaticMarkup(createElement(Card, { onSessionExpired: () => {} }));
+function render(Card: ComponentType) {
+  return renderToStaticMarkup(createElement(Card, {}));
 }
 
 test("connection and model creation forms start behind explicit actions", () => {
-  const cases: Array<[ComponentType<{ onSessionExpired: () => void }>, string]> = [
+  const cases: Array<[ComponentType, string]> = [
     [ProvidersCard, "Add provider"],
     [ModelsCard, "Add model alias"],
     [McpCard, "Add MCP server"],

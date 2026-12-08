@@ -42,7 +42,6 @@ test("settings navigation groups configuration by user intent", () => {
     createElement(ConfigPage, {
       theme: "dark",
       onThemeChange: () => {},
-      onSessionExpired: () => {},
     }),
   );
   // Scoped to the phone's section list: the settings cards have controls of
@@ -175,7 +174,7 @@ test("Customize groups integrations as channels, connectors, skills and extensio
 
 test("finance's card, under Customize → Extensions, shows its running state", () => {
   const render = (features: string[]) =>
-    renderToStaticMarkup(createElement(FinanceCard, { onSessionExpired: () => {}, running: features.includes("finance") }));
+    renderToStaticMarkup(createElement(FinanceCard, { running: features.includes("finance") }));
 
   const financeStatus = (html: string) => html.match(/aria-label="Finance extension status"[^>]*>([^<]*)</)?.[1];
 

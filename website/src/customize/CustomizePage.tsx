@@ -58,7 +58,7 @@ function routeUrl(route: Route): string {
   return `${window.location.pathname}?${params}`;
 }
 
-export function CustomizePage({ onSessionExpired, features, onOpenSidebar }: { onSessionExpired: () => void; features: string[]; onOpenSidebar?: () => void }) {
+export function CustomizePage({ features, onOpenSidebar }: { features: string[]; onOpenSidebar?: () => void }) {
   const [route, setRoute] = useState<Route>(readRoute);
   const [query, setQuery] = useState("");
 
@@ -93,7 +93,6 @@ export function CustomizePage({ onSessionExpired, features, onOpenSidebar }: { o
             key={route.skill}
             name={route.skill}
             onBack={backToList}
-            onSessionExpired={onSessionExpired}
             onSaved={(saved) => go({ tab: "skills", skill: saved }, false)}
           />
         ) : (
@@ -165,28 +164,28 @@ export function CustomizePage({ onSessionExpired, features, onOpenSidebar }: { o
 
             <div id="customize-panel" role="tabpanel" aria-labelledby={`customize-tab-${route.tab}`} className="flex flex-col gap-6">
               {route.tab === "skills" && (
-                <SkillsPanel query={query} onOpen={(name) => go({ tab: "skills", skill: name })} onSessionExpired={onSessionExpired} />
+                <SkillsPanel query={query} onOpen={(name) => go({ tab: "skills", skill: name })} />
               )}
-              {route.tab === "plugins" && pluginsEnabled(features) && <PluginsTab onSessionExpired={onSessionExpired} />}
+              {route.tab === "plugins" && pluginsEnabled(features) && <PluginsTab />}
               {route.tab === "channels" && (
                 <>
-                  <TelegramCard onSessionExpired={onSessionExpired} />
-                  <DiscordCard onSessionExpired={onSessionExpired} />
+                  <TelegramCard />
+                  <DiscordCard />
                 </>
               )}
               {route.tab === "connectors" && (
                 <>
-                  <GoogleCard onSessionExpired={onSessionExpired} />
-                  <McpCard onSessionExpired={onSessionExpired} />
-                  <WeatherSettingsCard onSessionExpired={onSessionExpired} />
+                  <GoogleCard />
+                  <McpCard />
+                  <WeatherSettingsCard />
                 </>
               )}
               {route.tab === "extensions" && (
                 <>
-                  <FinanceCard onSessionExpired={onSessionExpired} running={features.includes("finance")} />
-                  <AgentRunnerCard onSessionExpired={onSessionExpired} running={features.includes("agent_runner")} />
-                  <MarketplaceCard onSessionExpired={onSessionExpired} running={features.includes("marketplace")} />
-                  <TerminalCard onSessionExpired={onSessionExpired} running={features.includes("terminal")} />
+                  <FinanceCard running={features.includes("finance")} />
+                  <AgentRunnerCard running={features.includes("agent_runner")} />
+                  <MarketplaceCard running={features.includes("marketplace")} />
+                  <TerminalCard running={features.includes("terminal")} />
                 </>
               )}
             </div>

@@ -2,7 +2,7 @@ import { CACHE, recall, remember } from "../lib/cache";
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ChatEvent, SessionExpiredError, approveChatDecision, createThread, getChatHistory, renameThread, sendChatMessage, stopChatTurn } from "../lib/api";
+import { ChatEvent, approveChatDecision, createThread, getChatHistory, renameThread, sendChatMessage, stopChatTurn, expireSession } from "../lib/api";
 import { Composer, Quote } from "./Composer";
 import { Button } from "../components/ui/button";
 import { ArrowDownIcon, CheckIcon, ChevronDownIcon, CopyIcon, LockIcon, MenuIcon, PaperclipIcon, PlusIcon, ReplyIcon, RetryIcon } from "../components/ui/icons";
@@ -511,7 +511,6 @@ export function ApprovalCard({ approval, onDecide }: { approval: PendingApproval
 export function ChatPage({
   threadId,
   title,
-  onSessionExpired,
   onMessageResolved,
   onThreadCreated,
   onRenamed,
@@ -520,7 +519,6 @@ export function ChatPage({
 }: {
   threadId: string | null;
   title: string;
-  onSessionExpired: () => void;
   onMessageResolved?: () => void;
   onThreadCreated?: (threadId: string) => void;
   onRenamed?: (title: string) => void;
@@ -610,9 +608,7 @@ export function ChatPage({
         // keep the rest showing until it does.
         setPending((current) => current.filter((message) => !fetched.some((row) => row.role === "user" && row.text === message.text)));
       })
-      .catch((err) => {
-        if (err instanceof SessionExpiredError) onSessionExpired();
-      });
+      .catch(() => {});
   }
 
   useEffect(() => {
@@ -700,9 +696,7 @@ export function ChatPage({
     });
 
     source.onerror = () => {
-      if (source.readyState === EventSource.CLOSED) {
-        onSessionExpired();
-      }
+      if (source.readyState === EventSource.CLOSED) expireSession();
     };
 
     return () => source.close();
@@ -740,10 +734,6 @@ export function ChatPage({
     const previous = title;
     onRenamed?.(next);
     renameThread(threadId, next).catch((err) => {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       onRenamed?.(previous);
       setError(errorMessage(err, "Could not rename chat"));
     });
@@ -768,10 +758,6 @@ export function ChatPage({
       }
       await sendChatMessage(target, text, quote ? { text: quote.text, own_message: quote.ownMessage } : null, uploads);
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Failed to send"));
     }
   }
@@ -795,10 +781,6 @@ export function ChatPage({
     try {
       await stopChatTurn(threadId);
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Could not stop the reply"));
     }
   }
@@ -810,10 +792,6 @@ export function ChatPage({
     try {
       await approveChatDecision(approvalId, approved);
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Failed to record decision"));
     }
   }
@@ -1012,7 +990,6 @@ export function ChatPage({
         onSend={handleSend}
         onStop={handleStop}
         running={typing}
-        onSessionExpired={onSessionExpired}
         quote={quote}
         onClearQuote={() => setQuote(null)}
         draftKey={threadId ?? "new"}

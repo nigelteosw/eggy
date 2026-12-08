@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
+import { errorMessage } from "../../lib/utils";
 import { Button } from "../../components/ui/button";
 import { ErrorBanner } from "../../components/ui/error-banner";
 import { Input } from "../../components/ui/input";
 import { Select } from "../../components/ui/select";
-import { getSourcesConfig, handleFailure, saveSourcesConfig, SourceConfig } from "./marketplace";
+import { getSourcesConfig, saveSourcesConfig, SourceConfig } from "./marketplace";
 
 // Sources are the catalogs the owner reads. Saving validates them on the server,
 // which refuses the whole list if any row is wrong.
-export function SourcesCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function SourcesCard() {
   const [rows, setRows] = useState<SourceConfig[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -15,8 +16,8 @@ export function SourcesCard({ onSessionExpired }: { onSessionExpired: () => void
   useEffect(() => {
     getSourcesConfig()
       .then((result) => setRows(result.sources))
-      .catch((err) => handleFailure(err, onSessionExpired, setError, "Could not read sources"));
-  }, [onSessionExpired]);
+      .catch((err) => setError(errorMessage(err, "Could not read sources")));
+  }, []);
 
   function update(index: number, patch: Partial<SourceConfig>) {
     setRows(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -29,7 +30,7 @@ export function SourcesCard({ onSessionExpired }: { onSessionExpired: () => void
       await saveSourcesConfig(rows);
       setSaved(true);
     } catch (err) {
-      handleFailure(err, onSessionExpired, setError, "Could not save sources");
+      setError(errorMessage(err, "Could not save sources"));
     }
   }
 

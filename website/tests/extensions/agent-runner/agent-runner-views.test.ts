@@ -102,12 +102,12 @@ test("the add-repository form refuses an empty name or URL before sending", () =
 // finance page does it with this wrapper; without it, content is clipped.
 test("the Agent Runner page owns its scrolling, as the finance page does", async () => {
   // PageShell is the scroller; rendered, the window's root must be one.
-  const markup = renderToStaticMarkup(createElement(AgentRunnerPage, { onClose: () => {}, onSessionExpired: () => {} }));
+  const markup = renderToStaticMarkup(createElement(AgentRunnerPage, { onClose: () => {} }));
   expect(markup).toMatch(/^<div class="[^"]*h-full min-h-0[^"]*overflow-y-auto/);
 });
 
 test("the Agent Runner window opens on its start tab, with the previous runs tab beside it", () => {
-  const markup = renderToStaticMarkup(createElement(AgentRunnerPage, { onClose: () => {}, onSessionExpired: () => {} }));
+  const markup = renderToStaticMarkup(createElement(AgentRunnerPage, { onClose: () => {} }));
   expect(markup).toContain('role="tablist"');
   expect(markup).toContain("Previous runs");
   expect(markup).toContain("Start a run");

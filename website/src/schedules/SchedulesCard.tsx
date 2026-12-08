@@ -2,7 +2,7 @@ import { CACHE, recall, remember } from "../lib/cache";
 import { relativeTime } from "../lib/time";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "../components/ui/confirm";
-import { CommandResult, SessionExpiredError, cancelSchedule, listSchedules } from "../lib/api";
+import { CommandResult, cancelSchedule, listSchedules } from "../lib/api";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { errorMessage } from "../lib/utils";
 import { EmptyNote } from "../components/ui/voice";
@@ -26,7 +26,7 @@ export const WHEN = 6;
  * removing the one that was a mistake, so this card is a list and a cancel
  * button rather than full CRUD.
  */
-export function SchedulesCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function SchedulesCard() {
   const [result, setResult] = useState<CommandResult | null>(() => recall<CommandResult>(CACHE.schedules) ?? null);
   const [confirm, confirmDialog] = useConfirm();
   const [error, setError] = useState<string | null>(null);
@@ -36,13 +36,9 @@ export function SchedulesCard({ onSessionExpired }: { onSessionExpired: () => vo
     listSchedules()
       .then((next) => setResult(remember(CACHE.schedules, next)))
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setError(errorMessage(err, "Failed to load"));
       });
-  }, [onSessionExpired]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -56,10 +52,6 @@ export function SchedulesCard({ onSessionExpired }: { onSessionExpired: () => vo
       await cancelSchedule(row[ID]);
       load();
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Could not cancel schedule"));
     } finally {
       setCancelling(null);

@@ -83,7 +83,6 @@ test("the Models section leaves restarting to the bar at the top", () => {
     createElement(ConfigPage, {
       theme: "dark",
       onThemeChange: () => {},
-      onSessionExpired: () => {},
       initialSection: "models",
     }),
   );

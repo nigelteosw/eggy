@@ -87,13 +87,11 @@ export function sectionMatches(section: Section, query: string): boolean {
 export function ConfigPage({
   theme,
   onThemeChange,
-  onSessionExpired,
   initialSection = "personal",
   onOpenSidebar,
 }: {
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
-  onSessionExpired: () => void;
   initialSection?: SectionId;
   // Opens the rail from the phone's header row, as every work-area page does.
   onOpenSidebar?: () => void;
@@ -223,31 +221,31 @@ export function ConfigPage({
           </header>
           {active === "personal" && (
             <>
-              <PersonalSettingsCard onSessionExpired={onSessionExpired} />
-              <AppearanceCard theme={theme} onThemeChange={onThemeChange} onSessionExpired={onSessionExpired} />
+              <PersonalSettingsCard />
+              <AppearanceCard theme={theme} onThemeChange={onThemeChange} />
             </>
           )}
           {active === "models" && (
             <>
-              <ProvidersCard onSessionExpired={onSessionExpired} />
-              <ModelsCard onSessionExpired={onSessionExpired} />
+              <ProvidersCard />
+              <ModelsCard />
             </>
           )}
-          {active === "tools" && <ToolsCard onSessionExpired={onSessionExpired} />}
-          {active === "soul" && <SoulCard onSessionExpired={onSessionExpired} />}
+          {active === "tools" && <ToolsCard />}
+          {active === "soul" && <SoulCard />}
           {active === "automation" && (
             <>
-              <CheckinsToggleCard onSessionExpired={onSessionExpired} />
-              <WatchCard onSessionExpired={onSessionExpired} />
-              <HeartbeatCard onSessionExpired={onSessionExpired} />
+              <CheckinsToggleCard />
+              <WatchCard />
+              <HeartbeatCard />
             </>
           )}
-          {active === "permissions" && <ApprovalsCard onSessionExpired={onSessionExpired} />}
-          {active === "accounts" && <AccountsCard onSessionExpired={onSessionExpired} />}
+          {active === "permissions" && <ApprovalsCard />}
+          {active === "accounts" && <AccountsCard />}
           {active === "advanced" && (
             <>
-              <TracingCard onSessionExpired={onSessionExpired} />
-              <AdvancedCard onSessionExpired={onSessionExpired} />
+              <TracingCard />
+              <AdvancedCard />
             </>
           )}
         </div>

@@ -11,8 +11,8 @@ import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { FIELD } from "../components/ui/form";
 
-export function ProvidersCard({ onSessionExpired }: { onSessionExpired: () => void }) {
-  const { result, error, saving, save } = useConfigSection("providers", onSessionExpired);
+export function ProvidersCard() {
+  const { result, error, saving, save } = useConfigSection("providers");
   const [name, setName] = useState("");
   const [adapter, setAdapter] = useState("openai_compatible");
   const [baseUrl, setBaseUrl] = useState("");

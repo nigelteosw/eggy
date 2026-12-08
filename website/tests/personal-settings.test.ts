@@ -31,7 +31,7 @@ test("settings are grouped into my settings, people, and shared deployment, with
 });
 
 test("the settings page opens on my settings and lists every group in the mobile navigation", () => {
-  const html = renderToStaticMarkup(createElement(ConfigPage, { theme: "dark", onThemeChange: () => {}, onSessionExpired: () => {} }));
+  const html = renderToStaticMarkup(createElement(ConfigPage, { theme: "dark", onThemeChange: () => {} }));
   expect(html).toContain("My settings");
   expect(html).toContain("My settings");
   expect(html).toContain(">People<");
@@ -42,7 +42,7 @@ test("the settings page opens on my settings and lists every group in the mobile
 test("the personal settings card explains its scope and offers the personal controls", async () => {
   globalThis.fetch = (async () =>
     new Response(JSON.stringify({ models: ["shared-default", "other"], model: "shared-default", efforts: ["low", "high"], effort: "high", show_thinking: true, approval_mode: "normal" }), { status: 200 })) as typeof fetch;
-  const html = renderToStaticMarkup(createElement(PersonalSettingsCard, { onSessionExpired: () => {} }));
+  const html = renderToStaticMarkup(createElement(PersonalSettingsCard, {}));
   expect(html).toContain("Model and when Eggy asks");
   expect(html).toContain("yours alone");
   expect(html).not.toContain("api_key");

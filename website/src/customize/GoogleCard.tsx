@@ -106,8 +106,8 @@ function list(result: CommandResult | null, label: string): string[] {
   return field(result, label).split(",").filter(Boolean);
 }
 
-export function GoogleCard({ onSessionExpired }: { onSessionExpired: () => void }) {
-  const { result, error, saving, save } = useConfigSection("google", onSessionExpired);
+export function GoogleCard() {
+  const { result, error, saving, save } = useConfigSection("google");
   const [clientId, setClientId] = useState("");
   const [clientSecretEnv, setClientSecretEnv] = useState("GOOGLE_CLIENT_SECRET");
   const [clientType, setClientType] = useState("desktop");

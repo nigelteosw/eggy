@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CommandResult, SessionExpiredError, listTools } from "../lib/api";
+import { CommandResult, listTools } from "../lib/api";
 import { Input } from "../components/ui/input";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
@@ -10,7 +10,7 @@ const NAME = 0;
 const SOURCE = 1;
 const DESCRIPTION = 2;
 
-export function ToolsCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function ToolsCard() {
   const [result, setResult] = useState<CommandResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
@@ -19,13 +19,9 @@ export function ToolsCard({ onSessionExpired }: { onSessionExpired: () => void }
     listTools()
       .then(setResult)
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setError(errorMessage(err, "Failed to load"));
       });
-  }, [onSessionExpired]);
+  }, []);
 
   const rows = result?.table_rows ?? [];
 

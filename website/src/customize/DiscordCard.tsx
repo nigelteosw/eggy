@@ -1,6 +1,6 @@
 import { SaveBar } from "../components/ui/save-bar";
 import { useCallback, useEffect, useState } from "react";
-import { SessionExpiredError, clearDiscordToken, getDiscord, setDiscord, type DiscordView } from "../lib/api";
+import { clearDiscordToken, getDiscord, setDiscord, type DiscordView } from "../lib/api";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Switch } from "../components/ui/switch";
@@ -25,7 +25,7 @@ export function describeDiscord(view: DiscordView): { tone: StatusTone; label: s
   return { tone: "on", label: "Running", detail };
 }
 
-export function DiscordCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function DiscordCard() {
   const [view, setView] = useState<DiscordView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -42,10 +42,9 @@ export function DiscordCard({ onSessionExpired }: { onSessionExpired: () => void
         setApplicationId(loaded.application_id);
       })
       .catch((err) => {
-        if (err instanceof SessionExpiredError) return onSessionExpired();
         setError(errorMessage(err, "Failed to load"));
       });
-  }, [onSessionExpired]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -61,7 +60,6 @@ export function DiscordCard({ onSessionExpired }: { onSessionExpired: () => void
       setBotToken("");
       load();
     } catch (err) {
-      if (err instanceof SessionExpiredError) return onSessionExpired();
       setError(errorMessage(err, "Failed to save"));
     } finally {
       setSaving(false);

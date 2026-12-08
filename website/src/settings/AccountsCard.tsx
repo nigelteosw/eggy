@@ -2,28 +2,7 @@ import { StatusLine } from "../components/ui/status-line";
 import { Select } from "../components/ui/select";
 import { SaveBar } from "../components/ui/save-bar";
 import { useCallback, useEffect, useState } from "react";
-import {
-  AccountInput,
-  AccountRow,
-  AccountsView,
-  PendingAccountError,
-  SessionExpiredError,
-  addAccount,
-  convertToAccounts,
-  editAccount,
-  getAccounts,
-  removeAccount,
-  revokeAccountSessions,
-  setAccountPassword,
-  setExpectedGoogleEmail,
-  createTelegramPairing,
-  unlinkTelegram,
-  setTelegramEnabled,
-  createDiscordLink,
-  unlinkDiscord,
-  type TelegramPairing,
-  type DiscordLink,
-} from "../lib/api";
+import { AccountInput, AccountRow, AccountsView, PendingAccountError, addAccount, convertToAccounts, editAccount, getAccounts, removeAccount, revokeAccountSessions, setAccountPassword, setExpectedGoogleEmail, createTelegramPairing, unlinkTelegram, setTelegramEnabled, createDiscordLink, unlinkDiscord, type TelegramPairing, type DiscordLink, expireSession } from "../lib/api";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { cn, errorMessage } from "../lib/utils";
@@ -588,12 +567,10 @@ export function ConvertForm({
   legacyOwner,
   legacyTelegramId,
   onConverted,
-  onSessionExpired,
 }: {
   legacyOwner: string;
   legacyTelegramId?: number;
   onConverted: () => void;
-  onSessionExpired: () => void;
 }) {
   const [accounts, setAccounts] = useState<AccountInput[]>([
     { id: legacyTelegramId ? "owner" : legacyOwner || "owner", telegram_user_id: legacyTelegramId ?? 0 },
@@ -615,10 +592,6 @@ export function ConvertForm({
       await convertToAccounts({ accounts, migration_owner_id: migrationOwner, password_account_id: passwordAccount });
       onConverted();
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Conversion failed"));
     } finally {
       setSaving(false);
@@ -696,7 +669,7 @@ export function ConvertForm({
   );
 }
 
-export function AccountsCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function AccountsCard() {
   const [view, setView] = useState<AccountsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -722,13 +695,9 @@ export function AccountsCard({ onSessionExpired }: { onSessionExpired: () => voi
         }
       })
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setError(errorMessage(err, "Failed to load accounts"));
       });
-  }, [onSessionExpired, seeded]);
+  }, [seeded]);
 
   useEffect(() => {
     load();
@@ -744,10 +713,6 @@ export function AccountsCard({ onSessionExpired }: { onSessionExpired: () => voi
       load();
       return true;
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return false;
-      }
       setError(errorMessage(err, "Request failed"));
       return false;
     } finally {
@@ -796,7 +761,6 @@ export function AccountsCard({ onSessionExpired }: { onSessionExpired: () => voi
             setNotice("Converted. Restart Eggy, then set each new person's password from the list.");
             load();
           }}
-          onSessionExpired={onSessionExpired}
         />
       ) : (
         <>
@@ -844,9 +808,9 @@ export function AccountsCard({ onSessionExpired }: { onSessionExpired: () => voi
                 const ok = await run(() => setAccountPassword(changingPassword.id, password, current));
                 if (ok) {
                   setChangingPassword(null);
-                  // Your own change ended your session; the next request
-                  // finds it gone and returns you to the login page.
-                  if (changingPassword.self) onSessionExpired();
+                  // Your own change ended your session, so you go back to
+                  // the login page now rather than at the next request.
+                  if (changingPassword.self) expireSession();
                 }
                 return ok;
               }}
@@ -859,7 +823,7 @@ export function AccountsCard({ onSessionExpired }: { onSessionExpired: () => voi
               onConfirm={async () => {
                 if (await run(() => revokeAccountSessions(revoking.id))) {
                   setRevoking(null);
-                  if (revoking.self) onSessionExpired();
+                  if (revoking.self) expireSession();
                 }
               }}
               onCancel={() => setRevoking(null)}
@@ -896,10 +860,6 @@ export function AccountsCard({ onSessionExpired }: { onSessionExpired: () => voi
                     setNotice([result.title, result.detail].filter(Boolean).join(" "));
                     setSteps(input.id);
                   } catch (err) {
-                    if (err instanceof SessionExpiredError) {
-                      onSessionExpired();
-                      return;
-                    }
                     if (err instanceof PendingAccountError) {
                       // Membership exists, the password does not: the row
                       // is listed as pending with "Retry password setup".

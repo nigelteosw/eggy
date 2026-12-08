@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { CommandResult, ConfigSection, SessionExpiredError, getConfig, setConfig } from "../lib/api";
+import { CommandResult, ConfigSection, getConfig, setConfig } from "../lib/api";
 
-export function useConfigSection(section: ConfigSection, onSessionExpired: () => void) {
+export function useConfigSection(section: ConfigSection) {
   const [result, setResult] = useState<CommandResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -10,13 +10,9 @@ export function useConfigSection(section: ConfigSection, onSessionExpired: () =>
     getConfig(section)
       .then(setResult)
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setError(err instanceof Error ? err.message : "Failed to load");
       });
-  }, [section, onSessionExpired]);
+  }, [section]);
 
   useEffect(() => {
     load();
@@ -32,17 +28,13 @@ export function useConfigSection(section: ConfigSection, onSessionExpired: () =>
         load();
         return saved;
       } catch (err) {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return null;
-        }
         setError(err instanceof Error ? err.message : "Failed to save");
         return null;
       } finally {
         setSaving(false);
       }
     },
-    [section, load, onSessionExpired],
+    [section, load],
   );
 
   return { result, error, saving, save, load };

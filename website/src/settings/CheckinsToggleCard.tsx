@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SessionExpiredError, getAgent, setAgentHeartbeat } from "../lib/api";
+import { getAgent, setAgentHeartbeat } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { Switch } from "../components/ui/switch";
@@ -8,7 +8,7 @@ import { errorMessage } from "../lib/utils";
 // The person's own half of check-ins: whether Eggy checks in on them at all.
 // It sits beside the watch list and the cadence, so check-ins are one place,
 // and it is the same switch /heartbeat flips in Telegram.
-export function CheckinsToggleCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function CheckinsToggleCard() {
   const [on, setOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -16,8 +16,8 @@ export function CheckinsToggleCard({ onSessionExpired }: { onSessionExpired: () 
   useEffect(() => {
     getAgent()
       .then((selection) => setOn(selection.heartbeat === true))
-      .catch((err) => (err instanceof SessionExpiredError ? onSessionExpired() : setError(errorMessage(err, "Could not load your check-ins"))));
-  }, [onSessionExpired]);
+      .catch((err) => setError(errorMessage(err, "Could not load your check-ins")));
+  }, []);
 
   async function change(next: boolean) {
     setBusy(true);
@@ -25,7 +25,6 @@ export function CheckinsToggleCard({ onSessionExpired }: { onSessionExpired: () 
     try {
       setOn((await setAgentHeartbeat(next)).heartbeat === true);
     } catch (err) {
-      if (err instanceof SessionExpiredError) return onSessionExpired();
       setError(errorMessage(err, "Could not change your check-ins"));
     } finally {
       setBusy(false);

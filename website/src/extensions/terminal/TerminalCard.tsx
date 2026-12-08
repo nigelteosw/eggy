@@ -57,8 +57,8 @@ export function TerminalSettingsView({
   );
 }
 
-export function TerminalCard({ onSessionExpired, running }: { onSessionExpired: () => void; running: boolean }) {
-  const { result, error, saving, save } = useConfigSection("terminal", onSessionExpired);
+export function TerminalCard({ running }: { running: boolean }) {
+  const { result, error, saving, save } = useConfigSection("terminal");
   const [draft, setDraft] = useState<boolean | null>(null);
   const saved = (result?.fields ?? []).find((field) => field.label === "enabled")?.value === "true";
   return (

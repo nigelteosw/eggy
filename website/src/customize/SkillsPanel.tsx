@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { SessionExpiredError, getSkill, listSkills, updateSkill, type SkillRow } from "../lib/api";
+import { getSkill, listSkills, updateSkill, type SkillRow } from "../lib/api";
 import { cn, errorMessage } from "../lib/utils";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { Switch } from "../components/ui/switch";
@@ -11,11 +11,9 @@ import { EmptyNote } from "../components/ui/voice";
 export function SkillsPanel({
   query,
   onOpen,
-  onSessionExpired,
 }: {
   query: string;
   onOpen: (name: string) => void;
-  onSessionExpired: () => void;
 }) {
   const [rows, setRows] = useState<SkillRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,10 +23,9 @@ export function SkillsPanel({
       setRows(await listSkills());
       setError(null);
     } catch (err) {
-      if (err instanceof SessionExpiredError) return onSessionExpired();
       setError(errorMessage(err, "Could not load skills."));
     }
-  }, [onSessionExpired]);
+  }, []);
 
   useEffect(() => {
     void reload();
@@ -50,7 +47,6 @@ export function SkillsPanel({
       await updateSkill(row.name, { description: skill.description, body: skill.body, disabled: !row.disabled });
       await reload();
     } catch (err) {
-      if (err instanceof SessionExpiredError) return onSessionExpired();
       setError(errorMessage(err, "Could not change this skill."));
     }
   }

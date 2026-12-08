@@ -3,25 +3,7 @@ import { SaveBar } from "../../components/ui/save-bar";
 import { PageHeader } from "../../components/ui/page-header";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "../../lib/utils";
-import {
-  SessionExpiredError,
-  addAgentRepository,
-  answerAgentRun,
-  deleteAgentRun,
-  cancelAgentRun,
-  getAgentStatus,
-  listAgentRepos,
-  listAgentRunSteps,
-  listAgentRuns,
-  removeAgentRepository,
-  setAgentRepoEnabled,
-  setRepositoryChecks,
-  startAgentRun,
-  type AgentRepository,
-  type AgentRun,
-  type AgentRunStep,
-  type AgentStatus,
-} from "../../lib/api";
+import { addAgentRepository, answerAgentRun, deleteAgentRun, cancelAgentRun, getAgentStatus, listAgentRepos, listAgentRunSteps, listAgentRuns, removeAgentRepository, setAgentRepoEnabled, setRepositoryChecks, startAgentRun, type AgentRepository, type AgentRun, type AgentRunStep, type AgentStatus } from "../../lib/api";
 import { CloseIcon } from "../../components/ui/icons";
 import { FIELD } from "../../components/ui/form";
 import { buttonVariants } from "../../components/ui/button";
@@ -369,11 +351,9 @@ const RECENT_RUNS = 3;
 export function AgentRunnerPage({
   onClose,
   onOpenSidebar,
-  onSessionExpired,
 }: {
   onClose: () => void;
   onOpenSidebar?: () => void;
-  onSessionExpired: () => void;
 }) {
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [repos, setRepos] = useState<AgentRepository[] | null>(null);
@@ -398,16 +378,12 @@ export function AgentRunnerPage({
 
   const fail = useCallback(
     (err: unknown) => {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setMessage({
         tone: "error",
         text: err instanceof Error ? err.message : "Something went wrong.",
       });
     },
-    [onSessionExpired],
+    [],
   );
 
   const refresh = useCallback(() => {

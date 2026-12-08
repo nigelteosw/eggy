@@ -94,8 +94,8 @@ export function AgentRunnerSettingsView({
   );
 }
 
-export function AgentRunnerCard({ onSessionExpired, running }: { onSessionExpired: () => void; running: boolean }) {
-  const { result, error, saving, save } = useConfigSection("agent_runner", onSessionExpired);
+export function AgentRunnerCard({ running }: { running: boolean }) {
+  const { result, error, saving, save } = useConfigSection("agent_runner");
   const [draftEnabled, setDraftEnabled] = useState<boolean | null>(null);
   const [draftModel, setDraftModel] = useState<string | null>(null);
   const [draftSkills, setDraftSkills] = useState<Record<string, boolean> | null>(null);

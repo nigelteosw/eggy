@@ -44,7 +44,6 @@ test("a new chat draft can render before a server thread exists", () => {
       threadId: null,
       title: "New chat",
       sidebarOpen: true,
-      onSessionExpired: () => {},
       onThreadCreated: () => {},
     }),
   );

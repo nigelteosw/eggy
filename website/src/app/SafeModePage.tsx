@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getRawConfig, getStartupFailure, saveRawConfig, SessionExpiredError } from "../lib/api";
+import { getRawConfig, getStartupFailure, saveRawConfig } from "../lib/api";
 import { Button } from "../components/ui/button";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
@@ -14,7 +14,7 @@ import { CodeEditor } from "../components/ui/code-editor";
 //
 // A save that Eggy accepts restarts it, which is why the reload is delayed
 // rather than immediate: the new process needs a moment to bind the port.
-export function SafeModePage({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function SafeModePage() {
   const [failure, setFailure] = useState<string | null>(null);
   const [config, setConfig] = useState("");
   const [loading, setLoading] = useState(true);
@@ -29,14 +29,10 @@ export function SafeModePage({ onSessionExpired }: { onSessionExpired: () => voi
         setConfig(body);
       })
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setFailure(errorMessage(err, "Eggy did not start."));
       })
       .finally(() => setLoading(false));
-  }, [onSessionExpired]);
+  }, []);
 
   async function handleSave() {
     setSaving(true);
@@ -46,10 +42,6 @@ export function SafeModePage({ onSessionExpired }: { onSessionExpired: () => voi
       setSaved(true);
       window.setTimeout(() => window.location.reload(), 3000);
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setRejection(errorMessage(err, "Eggy refused the config"));
       setSaving(false);
     }

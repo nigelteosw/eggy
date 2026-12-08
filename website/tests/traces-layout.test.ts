@@ -63,7 +63,6 @@ test("trace selection is exposed through keyboard controls", () => {
     createElement(TraceBrowser, {
       traces: [trace],
       titles: { "thread-1": "Deploy Eggy" },
-      onSessionExpired: () => {},
     }),
   );
 

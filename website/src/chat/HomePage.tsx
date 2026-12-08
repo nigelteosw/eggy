@@ -3,18 +3,7 @@ import { SkeletonRows } from "../components/ui/skeleton";
 import { PageShell } from "../components/ui/page-shell";
 import { EmptyNote, greeting } from "../components/ui/voice";
 import { useCallback, useEffect, useState } from "react";
-import {
-  SessionExpiredError,
-  cancelSchedule,
-  getAgent,
-  getWatchList,
-  listSchedules,
-  listThreads,
-  saveWatchList,
-  type AgentSelection,
-  type CommandResult,
-  type Thread,
-} from "../lib/api";
+import { cancelSchedule, getAgent, getWatchList, listSchedules, listThreads, saveWatchList, type AgentSelection, type CommandResult, type Thread } from "../lib/api";
 import { ApprovalsCard } from "../settings/ApprovalsCard";
 import { ID, INSTRUCTION, NEXT_RUN, NEXT_RUN_AT } from "../schedules/SchedulesCard";
 import { relativeTime } from "../lib/time";
@@ -45,7 +34,6 @@ const TRASH_BUTTON =
   "flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-neutral-700 transition-colors hover:bg-tomato-soft hover:text-tomato disabled:pointer-events-none disabled:opacity-50";
 
 export function HomePage({
-  onSessionExpired,
   onNavigate,
   onOpenSettings,
   onNewChat,
@@ -60,7 +48,6 @@ export function HomePage({
   onOpenSidebar?: () => void;
   // The signed-in person's name, for the greeting.
   name?: string;
-  onSessionExpired: () => void;
   onNavigate: (view: "scheduled" | "chat") => void;
   onOpenSettings: (section: "automation") => void;
   onNewChat: () => void;
@@ -80,10 +67,9 @@ export function HomePage({
 
   const fail = useCallback(
     (fallback: string) => (err: unknown) => {
-      if (err instanceof SessionExpiredError) onSessionExpired();
-      else setError(errorMessage(err, fallback));
+      setError(errorMessage(err, fallback));
     },
-    [onSessionExpired],
+    [],
   );
   const loadSchedules = useCallback(
     () => listSchedules().then((result) => setSchedules(remember(CACHE.schedules, result).table_rows ?? [])).catch(fail("Some of Home could not load")),
@@ -165,7 +151,7 @@ export function HomePage({
       {/* Home's header is the weather card, so it starts a little lower than
           a title row would; on a wide screen the page widens and the sections
           below the sky sit side by side. */}
-        <WeatherCard onSessionExpired={onSessionExpired} heading={{ title: greeting(new Date().getHours(), name), onOpenSidebar }} />
+        <WeatherCard heading={{ title: greeting(new Date().getHours(), name), onOpenSidebar }} />
 
         {error && <p className="rounded-control bg-tomato-soft px-3 py-2 text-small text-tomato" role="alert">{error}</p>}
 
@@ -184,8 +170,8 @@ export function HomePage({
         )}
 
         <section aria-label="Needs you" className="flex flex-col gap-3">
-          {onOpenExtension && <NeedsYouCard features={features} onOpenExtension={onOpenExtension} onSessionExpired={onSessionExpired} />}
-          <ApprovalsCard onSessionExpired={onSessionExpired} />
+          {onOpenExtension && <NeedsYouCard features={features} onOpenExtension={onOpenExtension} />}
+          <ApprovalsCard />
         </section>
 
         <section aria-labelledby="home-coming-up" className="flex flex-col gap-3">

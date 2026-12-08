@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SessionExpiredError, getSoul, saveSoul } from "../lib/api";
+import { getSoul, saveSoul } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { buttonVariants } from "../components/ui/button";
@@ -11,7 +11,7 @@ import { CodeEditor } from "../components/ui/code-editor";
 // is shared: every turn for every person starts from it. Eggy rewrites it too
 // when someone asks it to change how it behaves, so the textarea is seeded on
 // load and written back only on Save.
-export function SoulCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function SoulCard() {
   const [soul, setSoul] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -29,14 +29,10 @@ export function SoulCard({ onSessionExpired }: { onSessionExpired: () => void })
         setSavedSoul(loaded);
       })
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setError(errorMessage(err, "Could not read the soul"));
       })
       .finally(() => setLoading(false));
-  }, [onSessionExpired]);
+  }, []);
 
   async function save(content: string) {
     setSaving(true);
@@ -55,10 +51,6 @@ export function SoulCard({ onSessionExpired }: { onSessionExpired: () => void })
       }
       setStatus(result.detail ?? "Saved. The next message uses it — no restart needed.");
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Could not save the soul"));
     } finally {
       setSaving(false);

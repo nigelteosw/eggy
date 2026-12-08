@@ -8,8 +8,8 @@ import { Switch } from "../../components/ui/switch";
 
 // The settings card for marketplace.enabled. Like finance, it applies on
 // restart, which the restart bar offers once for the whole panel.
-export function MarketplaceCard({ onSessionExpired, running }: { onSessionExpired: () => void; running: boolean }) {
-  const { result, error, saving, save } = useConfigSection("marketplace", onSessionExpired);
+export function MarketplaceCard({ running }: { running: boolean }) {
+  const { result, error, saving, save } = useConfigSection("marketplace");
   const [draft, setDraft] = useState<boolean | null>(null);
   const fields = Object.fromEntries((result?.fields ?? []).map((field) => [field.label, field.value]));
   const savedEnabled = fields.enabled === "true";

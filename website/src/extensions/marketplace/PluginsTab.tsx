@@ -9,7 +9,7 @@ const LABELS: Record<PluginTab, string> = { discover: "Discover", installed: "In
 
 // The Plugins tab: browse what sources offer, see what is installed, and edit
 // the sources themselves. It is mounted only when the marketplace runs.
-export function PluginsTab({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function PluginsTab() {
   const [tab, setTab] = useState<PluginTab>("discover");
   const [installedVersion, setInstalledVersion] = useState(0);
 
@@ -31,15 +31,14 @@ export function PluginsTab({ onSessionExpired }: { onSessionExpired: () => void 
       </div>
       {tab === "discover" && (
         <DiscoverView
-          onSessionExpired={onSessionExpired}
           onInstalled={() => {
             setInstalledVersion((v) => v + 1);
             setTab("installed");
           }}
         />
       )}
-      {tab === "installed" && <InstalledView key={installedVersion} onSessionExpired={onSessionExpired} />}
-      {tab === "sources" && <SourcesCard onSessionExpired={onSessionExpired} />}
+      {tab === "installed" && <InstalledView key={installedVersion} />}
+      {tab === "sources" && <SourcesCard />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { SessionExpiredError, listAgentRuns } from "../lib/api";
+import { listAgentRuns } from "../lib/api";
 import { relativeTime } from "../lib/time";
 import { needsYouItems, type NeedsYouItem } from "./needs-you";
 import { listNeedsYou } from "./terminal/terminal";
@@ -15,11 +15,9 @@ const REFRESH_MS = 30_000;
 export function NeedsYouCard({
   features,
   onOpenExtension,
-  onSessionExpired,
 }: {
   features: string[];
   onOpenExtension: (id: NeedsYouItem["extension"]) => void;
-  onSessionExpired: () => void;
 }) {
   const [items, setItems] = useState<NeedsYouItem[]>([]);
   const terminal = features.includes("terminal");
@@ -28,14 +26,8 @@ export function NeedsYouCard({
   const refresh = useCallback(async () => {
     // One source failing must not hide the other's items.
     const [terminals, runs] = await Promise.allSettled([terminal ? listNeedsYou() : Promise.resolve([]), runner ? listAgentRuns() : Promise.resolve([])]);
-    for (const r of [terminals, runs]) {
-      if (r.status === "rejected" && r.reason instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
-    }
     setItems(needsYouItems(terminals.status === "fulfilled" ? terminals.value : [], runs.status === "fulfilled" ? runs.value : []));
-  }, [terminal, runner, onSessionExpired]);
+  }, [terminal, runner]);
 
   useEffect(() => {
     if (!terminal && !runner) return;

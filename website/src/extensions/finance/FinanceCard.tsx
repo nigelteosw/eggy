@@ -81,8 +81,8 @@ export function FinanceSettingsView({
   );
 }
 
-export function FinanceCard({ onSessionExpired, running }: { onSessionExpired: () => void; running: boolean }) {
-  const { result, error, saving, save } = useConfigSection("finance", onSessionExpired);
+export function FinanceCard({ running }: { running: boolean }) {
+  const { result, error, saving, save } = useConfigSection("finance");
   const [draftEnabled, setDraftEnabled] = useState<boolean | null>(null);
   const [draftCurrency, setDraftCurrency] = useState<string | null>(null);
 

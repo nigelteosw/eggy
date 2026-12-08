@@ -1,7 +1,7 @@
 import { Field } from "../components/ui/field";
 import { SaveBar } from "../components/ui/save-bar";
 import { useCallback, useEffect, useState } from "react";
-import { CommandResult, MCPServerInput, SessionExpiredError, listMCPServers, removeMCPServer, setMCPServer } from "../lib/api";
+import { CommandResult, MCPServerInput, listMCPServers, removeMCPServer, setMCPServer } from "../lib/api";
 import { errorMessage } from "../lib/utils";
 import { Button } from "../components/ui/button";
 import { DataTable } from "../components/ui/data-table";
@@ -21,7 +21,7 @@ const AUTH = 3;
 const ENABLED = 4;
 const TRANSPORT = 1;
 
-export function McpCard({ onSessionExpired }: { onSessionExpired: () => void }) {
+export function McpCard() {
   const [result, setResult] = useState<CommandResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -41,13 +41,9 @@ export function McpCard({ onSessionExpired }: { onSessionExpired: () => void }) 
     listMCPServers()
       .then(setResult)
       .catch((err) => {
-        if (err instanceof SessionExpiredError) {
-          onSessionExpired();
-          return;
-        }
         setError(errorMessage(err, "Failed to load"));
       });
-  }, [onSessionExpired]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -78,10 +74,6 @@ export function McpCard({ onSessionExpired }: { onSessionExpired: () => void }) 
       setEnabled(true);
       load();
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Failed to save"));
     } finally {
       setSaving(false);
@@ -94,10 +86,6 @@ export function McpCard({ onSessionExpired }: { onSessionExpired: () => void }) 
       await removeMCPServer(serverName);
       load();
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setError(errorMessage(err, "Failed to remove"));
     }
   }
@@ -148,7 +136,6 @@ export function McpCard({ onSessionExpired }: { onSessionExpired: () => void }) 
             onClose={() => setReviewing(null)}
             // The dialog stays open on its saved notice; Close dismisses it.
             onEnabled={load}
-            onSessionExpired={onSessionExpired}
           />
         )}
         <details className={GROUP_DISCLOSURE}>

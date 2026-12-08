@@ -3,7 +3,7 @@ import { SaveBar } from "../components/ui/save-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "../components/ui/confirm";
 import { useConfigSection } from "./useConfigSection";
-import { CommandResult, SessionExpiredError, discoverModels, removeModelAlias } from "../lib/api";
+import { CommandResult, discoverModels, removeModelAlias } from "../lib/api";
 import { cn, errorMessage } from "../lib/utils";
 import { Button } from "../components/ui/button";
 import { GROUP_DISCLOSURE, Group } from "../components/ui/group";
@@ -135,8 +135,8 @@ export function ModelRowActions({
   );
 }
 
-export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void }) {
-  const { result, error, saving, save, load } = useConfigSection("models", onSessionExpired);
+export function ModelsCard() {
+  const { result, error, saving, save, load } = useConfigSection("models");
   const [confirm, confirmDialog] = useConfirm();
   const [alias, setAlias] = useState("");
   const [provider, setProvider] = useState("");
@@ -198,10 +198,6 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
     try {
       setCatalog(await catalogFor(browseProvider));
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setCatalog(null);
       setBrowseError(errorMessage(err, "Could not reach the provider"));
     } finally {
@@ -234,9 +230,8 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
       const efforts = catalogEffortsFor(await catalogFor(name), model);
       if (efforts === null) setCatalogEfforts(null);
       else applyCatalogEfforts(efforts);
-    } catch (err) {
-      if (err instanceof SessionExpiredError) onSessionExpired();
-      // Any other failure just leaves the field editable, as it was.
+    } catch {
+      // A failure just leaves the field editable, as it was.
     }
   }
 
@@ -299,10 +294,6 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
       setRestartRequired(true);
       load();
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        onSessionExpired();
-        return;
-      }
       setActionError(errorMessage(err, "Could not remove model"));
     } finally {
       setRemovingAlias(null);

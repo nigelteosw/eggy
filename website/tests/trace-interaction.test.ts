@@ -52,7 +52,7 @@ async function click(label: string) {
 async function render(rows = traces) {
   await act(async () =>
     root.render(
-      createElement(TraceBrowser, { traces: rows, titles: { a: "Alpha", b: "Beta" }, onSessionExpired: noop }),
+      createElement(TraceBrowser, { traces: rows, titles: { a: "Alpha", b: "Beta" } }),
     ),
   );
 }

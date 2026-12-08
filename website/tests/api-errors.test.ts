@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { RequestError, getAgentPAT } from "../src/lib/api";
+import { RequestError, SessionExpiredError, getAgentPAT, getRawConfig, sessionEvents } from "../src/lib/api";
 
 const realFetch = globalThis.fetch;
 
@@ -29,4 +29,22 @@ test("a non-JSON failure never shows the raw body as its message", async () => {
   expect(failure).toBeInstanceOf(RequestError);
   expect((failure as RequestError).status).toBe(502);
   expect((failure as Error).message).toBe("Request failed");
+});
+
+// No page checks for an expired session: the request that finds out tells the
+// app, which returns to sign-in. Both the shared request path and a route read
+// outside it must announce it.
+test("a 401 announces the expired session once, whichever request found it", async () => {
+  let announced = 0;
+  const count = () => announced++;
+  sessionEvents.addEventListener("expired", count);
+  try {
+    stubFetch(JSON.stringify({ title: "Not authenticated" }), { status: 401 });
+    expect(await getAgentPAT().catch((err: unknown) => err)).toBeInstanceOf(SessionExpiredError);
+    expect(announced).toBe(1);
+    expect(await getRawConfig().catch((err: unknown) => err)).toBeInstanceOf(SessionExpiredError);
+    expect(announced).toBe(2);
+  } finally {
+    sessionEvents.removeEventListener("expired", count);
+  }
 });

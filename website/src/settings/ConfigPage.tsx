@@ -65,7 +65,7 @@ export const SCOPE_LABEL: Record<GroupId, string> = {
 };
 
 export const SECTIONS: Section[] = [
-  { id: "personal", group: "personal", label: "Model & when Eggy asks", title: "My settings", description: "Your model, reasoning effort, whether you see thinking, and when Eggy asks. In Telegram and on the web.", terms: ["Model", "Reasoning effort", "Show thinking", "Thinking", "When Eggy asks", "Approval mode", "GitHub token", "Theme", "Light", "Dark", "Match system", "Themes", "Look", "Font", "Code font"], icon: <CpuIcon /> },
+  { id: "personal", group: "personal", label: "Preferences", title: "Preferences", description: "Your model, reasoning effort, whether you see thinking, and when Eggy asks. In Telegram and on the web.", terms: ["My settings", "Model", "Reasoning effort", "Show thinking", "Thinking", "When Eggy asks", "Approval mode", "GitHub token", "Theme", "Light", "Dark", "Match system", "Themes", "Look", "Font", "Code font"], icon: <CpuIcon /> },
   { id: "automation", group: "personal", label: "Check-ins", title: "Check-ins", description: "Whether Eggy checks in on you, what it keeps an eye on, and how often. Schedules are on the Scheduled page.", terms: ["Heartbeat", "Check in on me", "Your check-ins", "Watch list", "How often I check", "How often", "Interval", "Only between certain hours", "Active from", "Active hours", "Instruction"], icon: <ClockIcon /> },
   { id: "permissions", group: "personal", label: "Pending approvals", title: "Pending approvals", description: "Actions waiting on you.", terms: ["Waiting on you", "Approve", "Decline", "Approval"], icon: <CheckShieldIcon /> },
   { id: "accounts", group: "people", label: "People", title: "People", description: "Who can use this Eggy, how each signs in, and which Google account Eggy itself is.", terms: ["Accounts", "Username", "Name", "Password", "Telegram user ID", "Email", "Environment login", "Migration", "Current password"], icon: <UsersIcon /> },
@@ -144,7 +144,7 @@ export function ConfigPage({
             <p className="px-1 pb-2 text-small text-neutral-700" title={group.note}>
               {group.heading}
             </p>
-            <div className="flex flex-col overflow-hidden rounded-card bg-neutral-100">
+            <div className="flex flex-col overflow-hidden rounded-control bg-neutral-100">
               {SECTIONS.filter((candidate) => candidate.group === group.id).map((candidate) => (
                 <button
                   key={candidate.id}
@@ -179,14 +179,13 @@ export function ConfigPage({
             />
           </label>
         </div>
-        <div className="shrink-0 px-4 pb-1 pt-3 text-small text-neutral-700">Settings</div>
         <div className="scrollbar-slim fade-y min-h-0 flex-1 overflow-y-auto px-3 pb-3">
           {GROUPS.map((group) => {
             const matches = SECTIONS.filter((candidate) => candidate.group === group.id && sectionMatches(candidate, query));
             if (matches.length === 0) return null;
             return (
-              <div key={group.id} className="mb-3">
-                <p className="px-3 pb-1 pt-3 text-small text-neutral-700" title={group.note}>
+              <div key={group.id} className="mb-4 flex flex-col gap-1">
+                <p className="px-3 pb-1 pt-3 text-caption font-medium text-neutral-700" title={group.note}>
                   {group.heading}
                 </p>
                 {matches.map((candidate) => (
@@ -196,7 +195,7 @@ export function ConfigPage({
                     aria-current={candidate.id === active ? "page" : undefined}
                     onClick={() => setActive(candidate.id)}
                     className={cn(
-                      "mb-0.5 flex min-h-[36px] w-full items-center gap-3 rounded-control px-3 py-1.5 text-left text-small text-foreground transition-colors",
+                      "flex min-h-9 w-full items-center gap-3 rounded-control px-3 py-1.5 text-left text-small text-foreground transition-colors",
                       candidate.id === active ? "bg-neutral-200/70 font-medium" : "font-normal hover:bg-neutral-200/40",
                     )}
                   >
@@ -214,13 +213,13 @@ export function ConfigPage({
       </div>
 
       <div className={`app-canvas scrollbar-slim min-h-0 min-w-0 flex-1 overflow-y-auto shadow-[inset_1px_0_0_var(--hairline)] ${opened ? "" : "hidden"} md:block`}>
-        <div className="mx-auto flex max-w-[860px] flex-col gap-6 px-5 pb-11 pt-6 sm:px-7 lg:max-w-[960px] lg:px-10 lg:pt-8">
+        <div className="mx-auto flex max-w-[860px] flex-col gap-10 px-5 pb-11 pt-6 sm:px-7 lg:max-w-[960px] lg:px-10 lg:pt-8">
           <header className="flex flex-col gap-1.5 pb-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <h1 className="text-title font-semibold tracking-tight">{section.title}</h1>
               <span className="rounded-full bg-neutral-200/70 px-2.5 py-0.5 text-caption text-neutral-700">{SCOPE_LABEL[section.group]}</span>
             </div>
-            <p className="max-w-2xl text-small leading-6 text-neutral-700">{section.description}</p>
+            <p className="max-w-2xl text-small text-neutral-700">{section.description}</p>
           </header>
           {active === "personal" && (
             <>

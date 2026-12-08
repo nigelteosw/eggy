@@ -114,7 +114,8 @@ export function WeatherView({
   const note = umbrellaNote(report);
   const temperature = current?.temperature;
   const outlook = report.outlook ?? [];
-  const [next, ...later] = outlook;
+  const periods = (report.periods ?? []).slice(0, 3);
+  const steady = periods.length > 1 && periods.every((period) => shown(period.forecast) === shown(periods[0].forecast));
   const refresh = onRefresh && (
     <button
       type="button"
@@ -166,7 +167,7 @@ export function WeatherView({
             <WeatherGlyph glyph={glyph} size={136} animated className="weather-glyph-main -mr-2 shrink-0" />
           </div>
 
-          <ul className="mt-auto grid grid-cols-3 gap-2" aria-label="Readings">
+          <ul className="mt-auto weather-rule grid grid-cols-3 gap-3 pt-3" aria-label="Readings">
             <Reading
               icon="wind"
               label="Wind"
@@ -192,32 +193,35 @@ export function WeatherView({
           )}
         </div>
 
-        <div className="weather-glass-strong flex min-w-0 flex-col gap-4 rounded-card p-4">
-          {report.periods && report.periods.length > 0 && (
+        <div className="weather-side mx-1 flex min-w-0 flex-col gap-5">
+          {/* The rest of today is worth a row only when it changes: three
+              columns all saying "Partly Cloudy" told the owner nothing. */}
+          {periods.length > 0 && !steady && (
             <div>
               <h3 className="text-small font-semibold">Today</h3>
-              <ul className="mt-3 grid grid-cols-3 gap-2">
-                {report.periods.slice(0, 3).map((period) => (
-                  <li key={period.start} className="flex flex-col items-center gap-1.5 text-center" title={period.text}>
-                    <span className="wx-period-bubble weather-glass flex h-14 w-14 items-center justify-center rounded-full">
-                      <WeatherGlyph glyph={glyphFor(period.forecast, periodIsNight(period))} size={40} />
+              <ul className="mt-2 grid grid-cols-3 gap-3">
+                {periods.map((period) => (
+                  <li key={period.start} className="flex min-w-0 items-center gap-2" title={period.text}>
+                    <WeatherGlyph glyph={glyphFor(period.forecast, periodIsNight(period))} size={32} className="shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block text-caption font-semibold">{period.label}</span>
+                      <span className="weather-soft line-clamp-2 block text-caption">{shown(period.forecast)}</span>
                     </span>
-                    <span className="text-caption font-semibold">{period.label}</span>
-                    <span className="weather-soft line-clamp-2 text-caption">{shown(period.forecast)}</span>
                   </li>
                 ))}
               </ul>
             </div>
           )}
 
-          {next && <NextDay day={next} label={outlookLabel(next, now)} />}
-
-          {later.length > 0 && (
-            <ul className="flex flex-col" aria-label="Coming days">
-              {later.map((day) => (
-                <OutlookRow key={day.date} day={day} days={outlook} />
-              ))}
-            </ul>
+          {outlook.length > 0 && (
+            <div>
+              <h3 className="text-small font-semibold">Coming days</h3>
+              <ul className="mt-1 flex flex-col" aria-label="Coming days">
+                {outlook.map((day, index) => (
+                  <OutlookRow key={day.date} day={day} days={outlook} label={index === 0 ? outlookLabel(day, now) : day.day} summary={index === 0 ? day.summary || shown(day.forecast) : undefined} />
+                ))}
+              </ul>
+            </div>
           )}
 
           {!report.periods?.length && !outlook.length && <p className="weather-soft text-small">The forecast is not available right now.</p>}
@@ -250,46 +254,31 @@ function Greeting({ heading, action }: { heading: WeatherHeading; action?: React
         <h1 className="min-w-0 flex-1 self-center font-voice text-display font-normal tracking-tight">{heading.title}</h1>
         {action}
       </div>
-      {heading.description && <p className="weather-soft max-w-2xl text-small leading-6">{heading.description}</p>}
+      {heading.description && <p className="weather-soft max-w-2xl text-small">{heading.description}</p>}
     </header>
   );
 }
 
 function Reading({ icon, label, value, detail }: { icon: "wind" | "humidity" | "clock"; label: string; value: string; detail?: string }) {
   return (
-    <li className="wx-reading weather-glass flex min-w-0 flex-col items-center gap-1 rounded-card px-1.5 py-3 text-center">
-      <ReadingIcon kind={icon} className="wx-reading-icon weather-soft" />
-      <span className="weather-soft text-caption">{label}</span>
+    <li className="flex min-w-0 flex-col gap-0.5">
+      <span className="weather-soft flex items-center gap-1.5 text-caption">
+        <ReadingIcon kind={icon} className="wx-reading-icon h-3.5 w-3.5 shrink-0" />
+        {label}
+      </span>
       <span className="line-clamp-2 text-small font-semibold tabular-nums">{value}</span>
       {detail && <span className="weather-soft hidden truncate text-caption sm:block">{detail}</span>}
     </li>
   );
 }
 
-// Tomorrow gets the highlighted bar, as the reference apps give it: it is the
-// day someone opening Eggy in the evening is actually planning.
-function NextDay({ day, label }: { day: WeatherOutlook; label: string }) {
-  return (
-    <div className="weather-accent flex items-center gap-3 rounded-card py-2.5 pl-2.5 pr-4">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/90">
-        <WeatherGlyph glyph={glyphFor(day.forecast, false)} size={32} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-small font-semibold">{label}</span>
-        <span className="line-clamp-2 block text-caption opacity-90">{day.summary || shown(day.forecast)}</span>
-      </span>
-      <span className="shrink-0 text-small font-semibold tabular-nums">
-        <span aria-label={`high ${day.high} degrees`}>↑{day.high}°</span> <span aria-label={`low ${day.low} degrees`}>↓{day.low}°</span>
-      </span>
-    </div>
-  );
-}
-
-function OutlookRow({ day, days }: { day: WeatherOutlook; days: WeatherOutlook[] }) {
+// Tomorrow is the first row, named "Tomorrow" and carrying its summary: it is
+// the day someone opening Eggy in the evening is planning.
+function OutlookRow({ day, days, label, summary }: { day: WeatherOutlook; days: WeatherOutlook[]; label: string; summary?: string }) {
   const bar = rangeBar(day, days);
   return (
-    <li className="grid grid-cols-[4.75rem_32px_minmax(0,1fr)] items-center gap-2 py-1.5" title={day.summary || day.forecast}>
-      <span className="text-small font-medium">{day.day}</span>
+    <li className="grid grid-cols-[5.5rem_32px_minmax(0,1fr)] items-center gap-x-2 py-1.5" title={day.summary || day.forecast}>
+      <span className="text-small font-medium">{label}</span>
       <WeatherGlyph glyph={glyphFor(day.forecast, false)} size={30} />
       <span className="flex items-center gap-2 text-small tabular-nums">
         <span className="weather-soft w-7 text-right">{day.low}°</span>
@@ -298,6 +287,7 @@ function OutlookRow({ day, days }: { day: WeatherOutlook; days: WeatherOutlook[]
         </span>
         <span className="w-7 font-semibold">{day.high}°</span>
       </span>
+      {summary && <span className="weather-soft col-span-3 -mt-0.5 text-caption">{summary}</span>}
     </li>
   );
 }

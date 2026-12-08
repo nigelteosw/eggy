@@ -18,7 +18,9 @@ import {
 import { ApprovalsCard } from "../settings/ApprovalsCard";
 import { ID, INSTRUCTION, NEXT_RUN, NEXT_RUN_AT } from "../schedules/SchedulesCard";
 import { relativeTime } from "../lib/time";
-import { errorMessage } from "../lib/utils";
+import { cn, errorMessage } from "../lib/utils";
+import { buttonVariants } from "../components/ui/button";
+import { GROUP_ROW } from "../components/ui/group";
 import { useConfirm } from "../components/ui/confirm";
 import { TrashIcon } from "../components/ui/icons";
 import { FIELD_COMPACT } from "../components/ui/form";
@@ -178,9 +180,9 @@ export function HomePage({
         <div className="flex min-w-0 flex-col gap-8">
 
         {!checklistDone && loaded && (
-          <section aria-label="Getting started" className="flex flex-col gap-2 rounded-card bg-neutral-100 p-5">
-            <h2 className="text-small font-semibold">Getting started</h2>
-            <ul className="flex flex-col gap-1">
+          <section aria-label="Getting started" className="flex flex-col gap-3">
+            <h2 className={SECTION_HEADING}>Getting started</h2>
+            <ul className="flex flex-col overflow-hidden rounded-control bg-neutral-100">
               <ChecklistRow done={checklist.chatted} label="Ask Eggy something" action="Start a chat" onAction={onNewChat} />
               <ChecklistRow done={checklist.watching} label="Add something to keep an eye on" action="Add one" onAction={() => editWatch(true)} />
               <ChecklistRow done={checklist.checkins} label="Turn on check-ins, so Eggy can tell you when something needs you" action="Open check-ins" onAction={() => onOpenSettings("automation")} />
@@ -196,7 +198,7 @@ export function HomePage({
         <section aria-labelledby="home-coming-up" className="flex flex-col gap-3">
           {confirmDialog}
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id="home-coming-up" className="text-small font-semibold">Coming up</h2>
+            <h2 id="home-coming-up" className={SECTION_HEADING}>Coming up</h2>
             <span className="flex items-baseline gap-4">
               {upcoming.length > 0 && (
                 <button type="button" onClick={() => setEditingSchedules((editing) => !editing)} className={HEADER_BUTTON}>
@@ -243,7 +245,7 @@ export function HomePage({
 
         <section aria-labelledby="home-watching" className="flex min-w-0 flex-col gap-3">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id="home-watching" className="text-small font-semibold">Watching</h2>
+            <h2 id="home-watching" className={SECTION_HEADING}>Watching</h2>
             {watchDraft === null ? (
               <button type="button" onClick={() => editWatch(false)} disabled={watch === null} className={HEADER_BUTTON}>
                 Edit
@@ -322,9 +324,13 @@ export function HomePage({
   );
 }
 
+// Home's section headings match CardHeader's, so "Waiting on you" -- drawn by
+// ApprovalsCard -- and the sections around it read as one set.
+const SECTION_HEADING = "text-body font-semibold tracking-tight";
+
 function ChecklistRow({ done, label, action, onAction }: { done: boolean; label: string; action: string; onAction: () => void }) {
   return (
-    <li className="flex min-h-11 items-center gap-3 text-small">
+    <li className={cn(GROUP_ROW, "text-small")}>
       <span
         aria-hidden="true"
         className={done ? "flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-caption text-primary-foreground" : "h-5 w-5 shrink-0 rounded-full border border-neutral-400"}
@@ -333,7 +339,7 @@ function ChecklistRow({ done, label, action, onAction }: { done: boolean; label:
       </span>
       <span className={done ? "min-w-0 flex-1 text-neutral-700 line-through" : "min-w-0 flex-1"}>{label}</span>
       {!done && (
-        <button type="button" onClick={onAction} className="shrink-0 text-caption font-medium underline-offset-2 hover:underline">
+        <button type="button" onClick={onAction} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-mr-2 shrink-0 text-foreground")}>
           {action}
         </button>
       )}

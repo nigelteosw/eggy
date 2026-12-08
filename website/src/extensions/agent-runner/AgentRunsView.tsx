@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { AgentRun, AgentRunStep } from "../../lib/api";
-import { FIELD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../components/ui/form";
+import { FIELD } from "../../components/ui/form";
+import { buttonVariants } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import {
   RUN_FILTERS,
@@ -56,7 +57,7 @@ export function AgentRunRow({ run, onOpen }: { run: AgentRun; onOpen: (id: strin
       <button
         type="button"
         onClick={() => onOpen(run.id)}
-        className="flex w-full flex-col gap-2 rounded-card bg-neutral-100 px-4 py-3 text-left transition-colors hover:bg-neutral-200/60 sm:flex-row sm:items-center sm:gap-4"
+        className="flex w-full flex-col gap-2 rounded-control bg-neutral-100 px-4 py-3 text-left transition-colors hover:bg-neutral-200/60 sm:flex-row sm:items-center sm:gap-4"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-2">
@@ -112,7 +113,7 @@ export function AgentRunsList({
         })}
       </div>
       {shown.length === 0 ? (
-        <p className="rounded-card bg-neutral-100 px-4 py-3 text-small text-neutral-700">{emptyRunsCopy(runs.length, filter)}</p>
+        <p className="rounded-control bg-neutral-100 px-4 py-3 text-small text-neutral-700">{emptyRunsCopy(runs.length, filter)}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {shown.map((run) => (
@@ -162,26 +163,26 @@ export function AgentRunDetailView({
   return (
     <div className="flex flex-col gap-5" aria-label="Run">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button type="button" onClick={onBack} className={SECONDARY_BUTTON}>
+        <button type="button" onClick={onBack} className={buttonVariants({ variant: "ghost" })}>
           All runs
         </button>
         {canCancel(run.state) && (
-          <button type="button" disabled={busy} onClick={onCancel} className={SECONDARY_BUTTON}>
+          <button type="button" disabled={busy} onClick={onCancel} className={buttonVariants({ variant: "ghost" })}>
             Cancel run
           </button>
         )}
         {onDelete && canDelete(run.state) && !confirming && (
-          <button type="button" onClick={() => setConfirming(true)} className={SECONDARY_BUTTON}>
+          <button type="button" onClick={() => setConfirming(true)} className={buttonVariants({ variant: "ghost" })}>
             Delete run
           </button>
         )}
         {onDelete && canDelete(run.state) && confirming && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-small text-neutral-700">Delete this run and its steps? A pull request it opened stays on GitHub.</span>
-            <button type="button" disabled={busy} onClick={onDelete} className={SECONDARY_BUTTON}>
+            <button type="button" disabled={busy} onClick={onDelete} className={buttonVariants({ variant: "ghost" })}>
               Yes, delete
             </button>
-            <button type="button" onClick={() => setConfirming(false)} className={SECONDARY_BUTTON}>
+            <button type="button" onClick={() => setConfirming(false)} className={buttonVariants({ variant: "ghost" })}>
               Keep it
             </button>
           </div>
@@ -194,7 +195,7 @@ export function AgentRunDetailView({
           <Badge tone={runTone(run.state)}>{stateLabel(run.state)}</Badge>
         </div>
         {run.brief && (
-          <div className="flex flex-col gap-1 rounded-card bg-neutral-100 p-4">
+          <div className="flex flex-col gap-1 rounded-control bg-neutral-100 p-4">
             <h4 className="text-caption font-medium text-neutral-700">Task</h4>
             <p className="whitespace-pre-wrap break-words text-small text-foreground">{run.brief}</p>
           </div>
@@ -225,7 +226,7 @@ export function AgentRunDetailView({
           <p className="text-small text-neutral-700">{run.question}</p>
           <Input className={FIELD} value={answer} onChange={(event) => setAnswer(event.target.value)} aria-label="Your answer" />
           <div>
-            <button type="submit" disabled={busy || answer.trim() === ""} className={PRIMARY_BUTTON}>
+            <button type="submit" disabled={busy || answer.trim() === ""} className={buttonVariants()}>
               Send answer
             </button>
           </div>
@@ -233,7 +234,7 @@ export function AgentRunDetailView({
       )}
 
       {run.pr_url && (
-        <div className="flex flex-col gap-1 rounded-card bg-neutral-100 p-4">
+        <div className="flex flex-col gap-1 rounded-control bg-neutral-100 p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="text-small font-medium text-foreground">{run.draft ? "Draft pull request" : "Pull request"}</h4>
             {run.draft && <Badge>Draft</Badge>}
@@ -246,7 +247,7 @@ export function AgentRunDetailView({
       )}
 
       {isStopped(run.state) && (
-        <div className="flex flex-col gap-1 rounded-card bg-neutral-100 p-4">
+        <div className="flex flex-col gap-1 rounded-control bg-neutral-100 p-4">
           <h4 className="text-small font-medium text-foreground">Why it stopped</h4>
           <p className="text-small text-neutral-700">{run.failure || "No reason was recorded for this run."}</p>
           {run.stage && <p className="text-caption text-neutral-700">Stopped at: {stageLabel(run.stage)}</p>}
@@ -254,7 +255,7 @@ export function AgentRunDetailView({
       )}
 
       {showProgress && (
-        <div className="flex flex-col gap-2 rounded-card bg-neutral-100 p-4">
+        <div className="flex flex-col gap-2 rounded-control bg-neutral-100 p-4">
           <h4 className="text-small font-medium text-foreground">Progress</h4>
           <ol className="flex flex-wrap gap-x-5 gap-y-1.5">
             {publishProgress(run.stage ?? "").map((checkpoint) => (
@@ -267,7 +268,7 @@ export function AgentRunDetailView({
         </div>
       )}
 
-      <div className="flex flex-col gap-2 rounded-card bg-neutral-100 p-4">
+      <div className="flex flex-col gap-2 rounded-control bg-neutral-100 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-small font-medium text-foreground">What happened</h4>
           {modelCalls > 0 && (
@@ -295,7 +296,7 @@ export function AgentRunDetailView({
       </div>
 
       {run.output && (
-        <details className="rounded-card bg-neutral-100 p-4">
+        <details className="rounded-control bg-neutral-100 px-4 open:pb-4">
           <summary className="cursor-pointer text-small font-medium text-foreground">What the run produced</summary>
           <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-caption text-neutral-700">{run.output}</pre>
         </details>

@@ -48,7 +48,7 @@ export function SpaceMenu({
           setConfirmDelete(false);
           setOpen((v) => !v);
         }}
-        className="flex h-7 w-7 items-center justify-center rounded-mark text-base text-neutral-700 hover:bg-neutral-100 disabled:opacity-40"
+        className="flex h-7 w-7 items-center justify-center rounded-mark text-body text-neutral-700 hover:bg-neutral-100 disabled:opacity-40"
       >
         +
       </button>

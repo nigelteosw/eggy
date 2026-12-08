@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowsUpDownIcon, ChevronDownIcon, PlusIcon, SearchIcon, SlidersIcon } from "../../components/ui/icons";
-import { FIELD_COMPACT, FIELD_LABEL, PRIMARY_BUTTON } from "../../components/ui/form";
+import { FIELD_COMPACT, FIELD_LABEL } from "../../components/ui/form";
+import { buttonVariants } from "../../components/ui/button";
 import { Select } from "../../components/ui/select";
 import { KIND_LABEL, KINDS } from "./finance";
 import { SEARCH_DEBOUNCE_MS, SORTS, SORT_KEYS, chooseSort, filterCount, isFiltered, type EntryView } from "./finance-list";
@@ -147,7 +148,7 @@ export function FinanceToolbar({
         )}
       </div>
 
-      <button type="button" onClick={onAdd} className={cn(PRIMARY_BUTTON, "flex h-11 items-center gap-1.5")}>
+      <button type="button" onClick={onAdd} className={cn(buttonVariants(), "flex h-11 items-center gap-1.5")}>
         <PlusIcon className="h-4 w-4" />
         <span className="hidden sm:inline">Add</span>
         <ChevronDownIcon className="h-3.5 w-3.5" />

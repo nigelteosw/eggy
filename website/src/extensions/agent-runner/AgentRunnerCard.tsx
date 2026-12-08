@@ -3,9 +3,12 @@ import { useState } from "react";
 import { useConfigSection } from "../../settings/useConfigSection";
 import { CardHeader } from "../../components/ui/card-header";
 import { ErrorBanner } from "../../components/ui/error-banner";
-import { FIELD_LABEL, PRIMARY_BUTTON, FIELD } from "../../components/ui/form";
+import { FIELD_LABEL, FIELD } from "../../components/ui/form";
+import { buttonVariants } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
+import { Group, GroupRow } from "../../components/ui/group";
 import { Switch } from "../../components/ui/switch";
+import { cn } from "../../lib/utils";
 import { AGENT_SKILLS, EXTENSION_COPY, skillsFromField, skillsToField } from "./agent-runner";
 
 // The presentational half, so the copy can be tested without a server. running
@@ -52,9 +55,11 @@ export function AgentRunnerSettingsView({
           event.preventDefault();
           onSave();
         }}
-        className="flex flex-col gap-3 rounded-card bg-neutral-100 p-4"
+        className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4"
       >
         <Switch checked={enabled} onCheckedChange={onEnabledChange} label="Enable Agent Runner" />
+        {/* What follows only matters once the runner is on, so it waits for the switch. */}
+        <fieldset disabled={!enabled} className="flex flex-col gap-3 disabled:opacity-50">
         <label className="flex max-w-md flex-col gap-1.5 text-caption text-neutral-700">
           Coding model
           <Input
@@ -62,18 +67,23 @@ export function AgentRunnerSettingsView({
             value={model}
             onChange={(event) => onModelChange(event.target.value)}
             aria-label="Coding model"
-            placeholder="a models: alias from config.yaml"
+            placeholder="A model from Settings → Models"
           />
         </label>
         <p className={FIELD_LABEL}>Coding runs always use this model, whatever you chose for chat.</p>
-        <fieldset className="flex flex-col gap-2">
-          <legend className={FIELD_LABEL}>Skills for coding runs</legend>
-          {AGENT_SKILLS.map((skill) => (
-            <Switch key={skill} checked={skills[skill] ?? true} onCheckedChange={(on) => onSkillChange(skill, on)} label={skill} />
-          ))}
+        <fieldset className="mt-2">
+          <legend className={cn(FIELD_LABEL, "pb-1.5")}>Skills for coding runs</legend>
+          <Group className="bg-background">
+            {AGENT_SKILLS.map((skill) => (
+              <GroupRow key={skill} className="min-h-11 py-0">
+                <Switch trailing checked={skills[skill] ?? true} onCheckedChange={(on) => onSkillChange(skill, on)} label={skill} />
+              </GroupRow>
+            ))}
+          </Group>
+        </fieldset>
         </fieldset>
         <div>
-          <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={saving} className={buttonVariants()}>
             {saving ? "Saving..." : "Save"}
           </button>
         </div>

@@ -177,7 +177,7 @@ function Prompt({ request }: { request: string }) {
                 <span className="font-normal normal-case">{count(message.tool_calls.length, "tool call")}</span>
               )}
             </div>
-            <pre className="scrollbar-slim max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-caption leading-relaxed text-foreground/90">
+            <pre className="scrollbar-slim max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-caption text-foreground/90">
               {message.content ||
                 (Array.isArray(message.tool_calls) ? JSON.stringify(message.tool_calls, null, 2) : "")}
             </pre>
@@ -724,7 +724,7 @@ export function TraceBrowser({
               }}
               className={`w-full rounded-control px-3 py-2.5 text-left transition-colors ${selected?.id === trace.id ? "bg-neutral-200" : "hover:bg-neutral-200/60"}`}
             >
-              <span className="line-clamp-2 break-words text-small leading-5">{trace.input || "Unprompted turn"}</span>
+              <span className="line-clamp-2 break-words text-small">{trace.input || "Unprompted turn"}</span>
               <span className="mt-1 flex items-center gap-1.5 text-caption tabular-nums text-neutral-700">
                 <span className="truncate">
                   {formatShortTime(trace.started_at)} · {formatDuration(trace.duration_ms)} · {count(trace.spans, "step")}

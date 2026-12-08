@@ -61,7 +61,7 @@ export function ConfirmDialog({ title, body, confirmLabel, destructive = false, 
             {title}
           </h2>
           {body && (
-            <p id="confirm-body" className="whitespace-pre-line text-small leading-relaxed text-neutral-700">
+            <p id="confirm-body" className="whitespace-pre-line text-small text-neutral-700">
               {body}
             </p>
           )}

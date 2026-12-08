@@ -29,7 +29,8 @@ import { Label } from "../components/ui/label";
 import { cn, errorMessage } from "../lib/utils";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
-import { FIELD_COMPACT, FIELD_LABEL, PRIMARY_BUTTON } from "../components/ui/form";
+import { FIELD_COMPACT, FIELD_LABEL } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
 
 // The People card is the whole of who-may-use-Eggy, operated from here and
 // nowhere else: the list, each person's password and chat links, and the
@@ -46,7 +47,7 @@ const textActionClass =
   "min-h-8 whitespace-nowrap rounded-control px-2.5 text-small text-foreground transition-colors hover:bg-neutral-100 disabled:pointer-events-none disabled:opacity-50";
 const destructiveTextActionClass =
   "min-h-8 whitespace-nowrap rounded-control px-2.5 text-small text-tomato transition-colors hover:bg-tomato-soft disabled:pointer-events-none disabled:opacity-50";
-const panelClass = "rounded-card bg-neutral-100 p-4";
+const panelClass = "rounded-control bg-neutral-100 p-4";
 
 export function TelegramEnableControl({
   enabled,
@@ -220,7 +221,7 @@ export function TelegramLinkControl({ account, available, onError }: { account: 
           <li>Come back here — your row updates when it&apos;s done.</li>
         </ol>
         <div className="flex flex-wrap items-center gap-2">
-          <a href={pairing.url} target="_blank" rel="noreferrer" className={cn(PRIMARY_BUTTON, "inline-flex items-center")}>
+          <a href={pairing.url} target="_blank" rel="noreferrer" className={cn(buttonVariants(), "inline-flex items-center")}>
             Open Telegram
           </a>
           <CopyButton text={pairing.url} label="Copy link" />
@@ -286,7 +287,7 @@ export function DiscordLinkControl({ account, available, onError }: { account: A
         <div className="flex flex-wrap items-center gap-2">
           <CopyButton text={link.command} label="Copy command" />
           {link.dm_url && (
-            <a href={link.dm_url} target="_blank" rel="noreferrer" className={cn(PRIMARY_BUTTON, "inline-flex items-center")}>
+            <a href={link.dm_url} target="_blank" rel="noreferrer" className={cn(buttonVariants(), "inline-flex items-center")}>
               Open Discord
             </a>
           )}
@@ -458,7 +459,7 @@ export function PasswordForm({ account, saving, onSubmit, onCancel }: { account:
         <Input id="new-password" type="password" autoComplete="new-password" minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} required className={FIELD_COMPACT} />
       </div>
       <div className="flex gap-2">
-        <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
+        <button type="submit" disabled={saving} className={buttonVariants()}>
           {saving ? "Saving..." : account.self ? "Change password" : "Set password"}
         </button>
         <button type="button" onClick={onCancel} className={ghostButtonClass}>
@@ -563,7 +564,7 @@ function AccountForm({
         </div>
       </div>
       <div className="flex gap-2">
-        <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
+        <button type="submit" disabled={saving} className={buttonVariants()}>
           {saving ? "Saving..." : initial ? "Save account" : "Add account"}
         </button>
         {onCancel && (
@@ -687,7 +688,7 @@ export function ConvertForm({
           {error}
         </ErrorBanner>
       )}
-      <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
+      <button type="submit" disabled={saving} className={buttonVariants()}>
         {saving ? "Converting..." : "Convert to accounts"}
       </button>
       <SaveBar label="Save" />
@@ -923,7 +924,7 @@ export function AccountsCard({ onSessionExpired }: { onSessionExpired: () => voi
         above.
       </p>
 
-      <details className="rounded-card bg-neutral-100 p-4">
+      <details className="rounded-control bg-neutral-100 px-4 open:pb-4">
         <summary className="cursor-pointer text-small font-medium">Expected Google account</summary>
         <form
           onSubmit={(event) => {
@@ -940,7 +941,7 @@ export function AccountsCard({ onSessionExpired }: { onSessionExpired: () => voi
             <Label htmlFor="expected-email" className={FIELD_LABEL}>Email</Label>
             <Input id="expected-email" type="email" value={expected} onChange={(e) => setExpected(e.target.value)} placeholder="eggy@yourdomain" className={FIELD_COMPACT} />
           </div>
-          <button type="submit" disabled={saving} className={cn(PRIMARY_BUTTON, "self-start")}>
+          <button type="submit" disabled={saving} className={cn(buttonVariants(), "self-start")}>
             {saving ? "Saving..." : "Save expected account"}
           </button>
           <SaveBar label="Save expected account" />

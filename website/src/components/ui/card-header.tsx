@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "../../lib/utils";
+
 
 // The heading every settings card and setup section opens with. One place
 // for the type scale, so the cards stay a set rather than nineteen copies.
@@ -13,9 +13,9 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("mx-0.5", className)}>
+    <div className={className}>
       <h3 className="text-body font-semibold tracking-tight">{title}</h3>
-      {description && <p className="mt-1.5 max-w-[620px] text-small leading-relaxed text-neutral-700">{description}</p>}
+      {description && <p className="mt-1 max-w-[620px] text-small text-neutral-700">{description}</p>}
     </div>
   );
 }

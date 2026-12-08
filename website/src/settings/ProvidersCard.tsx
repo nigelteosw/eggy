@@ -40,7 +40,7 @@ export function ProvidersCard({ onSessionExpired }: { onSessionExpired: () => vo
       <CardHeader title="Providers" description="Model endpoints Eggy can talk to." />
       <div className="flex flex-col gap-3">
         <DataTable headers={result?.table_headers} rows={result?.table_rows} empty="No providers configured yet." />
-        <details className="rounded-card bg-neutral-100 p-4">
+        <details className="rounded-control bg-neutral-100 px-4 open:pb-4">
           <summary className="cursor-pointer text-small font-medium">Add provider</summary>
           <form onSubmit={handleSubmit} className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <Field label="Name" configKey="providers.<name>">
@@ -72,7 +72,7 @@ export function ProvidersCard({ onSessionExpired }: { onSessionExpired: () => vo
             <SaveBar label="Add provider" />
           </form>
         </details>
-        {result?.detail && <p className="mx-0.5 text-small text-neutral-700">{result.detail}</p>}
+        {result?.detail && <p className="text-small text-neutral-700">{result.detail}</p>}
         {error && (
           <ErrorBanner>
             {error}

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useConfigSection } from "../../settings/useConfigSection";
 import { CardHeader } from "../../components/ui/card-header";
 import { ErrorBanner } from "../../components/ui/error-banner";
-import { PRIMARY_BUTTON } from "../../components/ui/form";
+import { buttonVariants } from "../../components/ui/button";
 import { Select } from "../../components/ui/select";
 import { Switch } from "../../components/ui/switch";
 
@@ -53,9 +53,10 @@ export function FinanceSettingsView({
           event.preventDefault();
           onSave();
         }}
-        className="flex flex-col gap-3 rounded-card bg-neutral-100 p-4"
+        className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4"
       >
         <Switch checked={enabled} onCheckedChange={onEnabledChange} label="Enable finance" />
+        <fieldset disabled={!enabled} className="flex flex-col gap-3 disabled:opacity-50">
         <label className="flex max-w-xs flex-col gap-1.5 text-caption text-neutral-700">
           Default currency
           <Select value={currency} onChange={(event) => onCurrencyChange(event.target.value)} aria-label="Default currency">
@@ -67,8 +68,9 @@ export function FinanceSettingsView({
           </Select>
         </label>
         <p className="text-caption text-neutral-700">Entries can still use any listed currency; this is what an entry takes when none is said.</p>
+        </fieldset>
         <div>
-          <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={saving} className={buttonVariants()}>
             {saving ? "Saving..." : "Save"}
           </button>
         </div>

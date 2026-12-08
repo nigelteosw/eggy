@@ -36,7 +36,7 @@ export function CheckinsToggleCard({ onSessionExpired }: { onSessionExpired: () 
     <div className="flex flex-col gap-3">
       <CardHeader title="Your check-ins" description="When they're on, Eggy looks at your watch list and messages you on Telegram only when something needs you. Off until you turn them on." />
       {on !== null && (
-        <div className="rounded-card bg-neutral-100 px-4 py-1">
+        <div className="rounded-control bg-neutral-100 px-4 py-1">
           <Switch label="Check in on me" checked={on} disabled={busy} onCheckedChange={change} />
         </div>
       )}

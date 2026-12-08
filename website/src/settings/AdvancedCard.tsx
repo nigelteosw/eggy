@@ -46,7 +46,7 @@ export function AdvancedCard({ onSessionExpired }: { onSessionExpired: () => voi
   return (
     <div className="mb-2">
       <CardHeader title="config.yaml" className="mb-3" description="Everything the forms above cover, plus the settings they do not. Saved only if Eggy can load it." />
-      <details className="rounded-card bg-neutral-100 p-4">
+      <details className="rounded-control bg-neutral-100 px-4 open:pb-4">
         <summary className="cursor-pointer text-small font-medium">Edit config.yaml</summary>
         <div className="mt-3 flex flex-col gap-3">
           <CodeEditor

@@ -136,7 +136,7 @@ function ModelMenu({
                   {sub === "effort" ? "Effort" : "More models"}
                 </button>
                 {sub === "effort" && (
-                  <p className="px-3 pb-1.5 pt-2 text-caption leading-5 text-muted-foreground">Higher effort means more thorough replies, but they take longer.</p>
+                  <p className="px-3 pb-1.5 pt-2 text-caption text-muted-foreground">Higher effort means more thorough replies, but they take longer.</p>
                 )}
                 {(sub === "effort" ? agent.efforts : others).map((choice) => {
                   const current = sub === "effort" ? choice === agent.effort : false;
@@ -217,7 +217,7 @@ function ModeMenu({
               >
                 <span className="min-w-0">
                   <span className="block">{choice.label}</span>
-                  <span className="block text-caption leading-5 text-muted-foreground">{summaries?.[choice.value] ?? choice.hint}</span>
+                  <span className="block text-caption text-muted-foreground">{summaries?.[choice.value] ?? choice.hint}</span>
                 </span>
                 {choice.value === mode && <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent-700" />}
               </button>
@@ -551,7 +551,7 @@ export function Composer({
             <div className="flex items-start gap-2 px-3 pt-3">
               <div className="flex min-w-0 flex-1 items-start rounded-control bg-neutral-100 px-3 py-2">
                 <span aria-hidden="true" className="mr-2.5 mt-0.5 w-0.5 shrink-0 self-stretch rounded-full bg-muted-foreground/50" />
-                <p className="line-clamp-3 min-w-0 whitespace-pre-line break-words text-caption leading-5 text-foreground/85">{quote.text}</p>
+                <p className="line-clamp-3 min-w-0 whitespace-pre-line break-words text-caption text-foreground/85">{quote.text}</p>
               </div>
               <button
                 type="button"

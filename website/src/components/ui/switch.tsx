@@ -10,17 +10,32 @@ export function Switch({
   checked,
   onCheckedChange,
   label,
+  description,
+  trailing = false,
   className,
   disabled,
 }: {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   label: React.ReactNode;
+  // A line under the label, aligned with the label's text rather than the
+  // track, as a settings row reads.
+  description?: React.ReactNode;
+  // In a settings row the switch sits at the end and the words fill the row.
+  trailing?: boolean;
   className?: string;
   disabled?: boolean;
 }) {
   return (
-    <label className={cn("group inline-flex min-h-11 cursor-pointer items-center gap-3 text-small text-foreground", className)}>
+    <label
+      className={cn(
+        "group inline-flex min-h-11 cursor-pointer gap-3 text-small text-foreground",
+        description && "py-2.5",
+        description && !trailing ? "items-start" : "items-center",
+        trailing && "w-full flex-row-reverse justify-between gap-6",
+        className,
+      )}
+    >
       <span className="relative inline-flex h-[22px] w-[38px] shrink-0 items-center">
         <input
           type="checkbox"
@@ -43,7 +58,14 @@ export function Switch({
           )}
         />
       </span>
-      <span className="select-none">{label}</span>
+      {description ? (
+        <span className="flex select-none flex-col gap-0.5 pt-0.5">
+          <span>{label}</span>
+          <span className="text-caption text-neutral-700">{description}</span>
+        </span>
+      ) : (
+        <span className="select-none">{label}</span>
+      )}
     </label>
   );
 }

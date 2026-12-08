@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useConfigSection } from "../../settings/useConfigSection";
 import { CardHeader } from "../../components/ui/card-header";
 import { ErrorBanner } from "../../components/ui/error-banner";
-import { PRIMARY_BUTTON } from "../../components/ui/form";
+import { buttonVariants } from "../../components/ui/button";
 import { Switch } from "../../components/ui/switch";
 
 // The settings card for marketplace.enabled. Like finance, it applies on
@@ -36,11 +36,11 @@ export function MarketplaceCard({ onSessionExpired, running }: { onSessionExpire
           event.preventDefault();
           handleSave();
         }}
-        className="flex flex-col gap-3 rounded-card bg-neutral-100 p-4"
+        className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4"
       >
         <Switch checked={draft ?? savedEnabled} onCheckedChange={setDraft} label="Enable the marketplace" />
         <div>
-          <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={saving} className={buttonVariants()}>
             {saving ? "Saving..." : "Save"}
           </button>
         </div>

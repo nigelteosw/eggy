@@ -15,7 +15,7 @@ const DOT: Record<StatusTone, string> = {
 // none of them shows a raw config value ("disabled", an empty cell) as status.
 export function StatusLine({ tone, label, detail, action, className }: { tone: StatusTone; label: string; detail?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card bg-neutral-100 px-4 py-3", className)} role="status">
+    <div className={cn("flex min-h-[52px] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-control bg-neutral-100 px-4 py-3", className)} role="status">
       <div className="flex min-w-0 items-start gap-2.5">
         <span aria-hidden="true" className={cn("mt-[7px] h-2 w-2 shrink-0 rounded-full", DOT[tone])} />
         <div className="min-w-0">

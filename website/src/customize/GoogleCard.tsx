@@ -6,6 +6,7 @@ import { useConfigSection } from "../settings/useConfigSection";
 import type { CommandResult } from "../lib/api";
 import { cn } from "../lib/utils";
 import { Button } from "../components/ui/button";
+import { GROUP_DISCLOSURE, GROUP_ROW, Group } from "../components/ui/group";
 import { StatusLine, type StatusTone } from "../components/ui/status-line";
 import { Input } from "../components/ui/input";
 import { Switch } from "../components/ui/switch";
@@ -51,17 +52,17 @@ export function GoogleIdentity({
       );
     }
     return (
-      <p className="mx-0.5 text-small text-neutral-700">
+      <p className="text-small text-neutral-700">
         Not connected.{expected ? ` Connect as ${expected} with /google login in chat.` : ""}
       </p>
     );
   }
   const mismatch = expected !== "" && connected !== expected && connected !== "unverified";
   return (
-    <div className={`rounded-card px-[18px] py-3.5 text-small ${mismatch ? "bg-tomato-soft" : "bg-accent-100"}`}>
-      <p className={`flex flex-wrap items-center gap-2.5 ${mismatch ? "text-tomato" : "text-accent-900"}`}>
+    <div className="py-1 text-small">
+      <p className={`flex flex-wrap items-center gap-2.5 ${mismatch ? "text-tomato" : "text-foreground"}`}>
         Connected as <strong>{connected === "unverified" ? "an unverified account" : connected}</strong>
-        <SharedLabel className="bg-background" />
+        <SharedLabel />
       </p>
       {mismatch && (
         <p className="mt-1.5 text-tomato" role="alert">
@@ -180,24 +181,26 @@ export function GoogleCard({ onSessionExpired }: { onSessionExpired: () => void 
           </>
         }
       />
-      <div className="flex flex-col gap-3">
-        {result && <StatusLine {...describeGoogle(result.table_rows?.[0])} />}
+      <Group>
+        {result && <StatusLine {...describeGoogle(result.table_rows?.[0])} className="rounded-none bg-transparent" />}
         {/* Who it is connected as only means something once there is a
             client to connect with; before that the status line says so. */}
         {result?.table_rows?.[0]?.[CLIENT_ID] && (
-          <GoogleIdentity
-            connected={result.table_rows[0][CONNECTED_AS] ?? ""}
-            expected={result.table_rows[0][EXPECTED_EMAIL] ?? ""}
-            connectUrl={field(result, "connect_url")}
-          />
+          <div className={GROUP_ROW}>
+            <GoogleIdentity
+              connected={result.table_rows[0][CONNECTED_AS] ?? ""}
+              expected={result.table_rows[0][EXPECTED_EMAIL] ?? ""}
+              connectUrl={field(result, "connect_url")}
+            />
+          </div>
         )}
-        <details className="rounded-card bg-neutral-100 p-4">
+        <details className={GROUP_DISCLOSURE}>
           <summary className="cursor-pointer text-small font-medium">Configure Google Workspace</summary>
           <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-3">
             <Field label="OAuth client ID" configKey="google.client_id">
               <Input placeholder="xxxx.apps.googleusercontent.com" value={clientId} onChange={(e) => setClientId(e.target.value)} required className={FIELD} />
             </Field>
-            <fieldset className="flex flex-col gap-2 rounded-card bg-background p-3.5">
+            <fieldset className="flex flex-col gap-2 rounded-control bg-background p-3.5">
               <legend className="px-0.5 pb-2.5 text-small font-medium">OAuth client type</legend>
               {(
                 [
@@ -226,7 +229,7 @@ export function GoogleCard({ onSessionExpired }: { onSessionExpired: () => void 
                 </p>
               )}
             </fieldset>
-            <fieldset className="rounded-card bg-background p-3.5">
+            <fieldset className="rounded-control bg-background p-3.5">
               <legend className="px-0.5 pb-2.5 text-small font-medium">Products</legend>
               <div className="flex flex-wrap gap-1.5">
                 {PRODUCTS.map((product) => {
@@ -255,11 +258,10 @@ export function GoogleCard({ onSessionExpired }: { onSessionExpired: () => void 
                 <Field label="Client secret, read from the environment variable" configKey="google.client_secret_env">
                   <Input placeholder="GOOGLE_CLIENT_SECRET" value={clientSecretEnv} onChange={(e) => setClientSecretEnv(e.target.value)} className={FIELD} />
                 </Field>
-                <div className="flex flex-col gap-3 rounded-card bg-background p-3.5">
-                  <Switch checked={useDefaults} onCheckedChange={chooseDefaults} label="Ask before anything that writes" />
-                  <p className="text-caption text-neutral-700">
-                    New write actions are gated automatically. Turn this off to choose action by action.
-                  </p>
+                <div className="flex flex-col gap-3 rounded-control bg-background p-3.5">
+                  <Switch checked={useDefaults} onCheckedChange={chooseDefaults} label="Ask before anything that writes"
+                    description="New write actions are gated automatically. Turn this off to choose action by action."
+                  />
                   {!useDefaults &&
                     products.map((product) => {
                       const actions = list(result, `actions.${product}`);
@@ -301,17 +303,17 @@ export function GoogleCard({ onSessionExpired }: { onSessionExpired: () => void 
             <SaveBar label="Save Google" />
           </form>
         </details>
-        <p className="mx-0.5 text-caption leading-relaxed text-neutral-700">
+        </Group>
+        <p className="text-caption text-neutral-700">
           The client secret itself is never stored here — name the environment variable that holds it. After saving,
           restart Eggy, then connect: with the Connect button for a Web client, or <code>/google login</code> in chat.
         </p>
-        {result?.detail && <p className="mx-0.5 text-caption text-neutral-700">{result.detail}</p>}
+        {result?.detail && <p className="text-caption text-neutral-700">{result.detail}</p>}
         {error && (
           <ErrorBanner>
             {error}
           </ErrorBanner>
         )}
-      </div>
     </section>
   );
 }

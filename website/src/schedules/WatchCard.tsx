@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { SessionExpiredError, getWatchList, saveWatchList } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
-import { PRIMARY_BUTTON } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
 import { errorMessage } from "../lib/utils";
 import { CodeEditor } from "../components/ui/code-editor";
 
@@ -93,18 +93,18 @@ export function WatchCard({ onSessionExpired }: { onSessionExpired: () => void }
           type="button"
           onClick={handleSave}
           disabled={loading || saving}
-          className={PRIMARY_BUTTON}
+          className={buttonVariants()}
         >
           {saving ? "Saving..." : "Save watch list"}
         </button>
       </div>
       {saved && !detail && (
-        <p className="mt-3 text-caption leading-relaxed text-neutral-700" role="status">
+        <p className="mt-3 text-caption text-neutral-700" role="status">
           Saved. The next check-in reads it — no restart needed.
         </p>
       )}
       {detail && (
-        <p className="mt-3 text-caption leading-relaxed text-neutral-700" role="status">
+        <p className="mt-3 text-caption text-neutral-700" role="status">
           {detail}
         </p>
       )}

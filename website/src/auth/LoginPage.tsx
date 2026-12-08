@@ -84,7 +84,7 @@ export function LoginPage({ login: loginKind, onLoggedIn }: { login: Login; onLo
           )}
         </div>
 
-        <p className="text-center text-caption leading-relaxed text-neutral-700">
+        <p className="text-center text-caption text-neutral-700">
           On a phone, send /web to Eggy in Telegram for a one-tap sign-in link.
         </p>
       </div>

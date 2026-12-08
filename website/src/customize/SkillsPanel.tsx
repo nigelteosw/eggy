@@ -93,7 +93,7 @@ export function SkillsPanel({
                     </span>
                   )}
                 </span>
-                <span className="line-clamp-2 text-small leading-5 text-neutral-700">{row.invalid ? `Could not load: ${row.invalid}` : row.description}</span>
+                <span className="line-clamp-2 text-small text-neutral-700">{row.invalid ? `Could not load: ${row.invalid}` : row.description}</span>
               </span>
             </button>
             {!row.invalid && (

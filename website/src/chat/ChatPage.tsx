@@ -490,7 +490,7 @@ export function ApprovalCard({ approval, onDecide }: { approval: PendingApproval
             <ChevronDownIcon className={cn("h-3.5 w-3.5 transition-transform", showDetails && "rotate-180")} />
           </button>
           {showDetails && (
-            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control bg-background/70 p-3 font-mono text-caption leading-relaxed text-foreground">
+            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control bg-background/70 p-3 font-mono text-caption text-foreground">
               {approval.details}
             </pre>
           )}
@@ -913,7 +913,7 @@ export function ChatPage({
                     {quoted !== null && (
                       <div className="mb-2.5 flex items-start rounded-control bg-black/5 px-3 py-2">
                         <span aria-hidden="true" className="mr-2.5 w-0.5 shrink-0 self-stretch rounded-full bg-muted-foreground/50" />
-                        <p className="line-clamp-4 whitespace-pre-line break-words text-caption leading-5 text-foreground/75">{quoted}</p>
+                        <p className="line-clamp-4 whitespace-pre-line break-words text-caption text-foreground/75">{quoted}</p>
                       </div>
                     )}
                     {attachments.length > 0 && (

@@ -8,7 +8,7 @@ import { SkillsPanel } from "./SkillsPanel";
 import { SkillDetail } from "./SkillDetail";
 import { Input } from "../components/ui/input";
 import { Select } from "../components/ui/select";
-import { PRIMARY_BUTTON } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
 import { SearchIcon } from "../components/ui/icons";
 import { PluginsTab } from "../extensions/marketplace/PluginsTab";
 import { FinanceCard } from "../extensions/finance/FinanceCard";
@@ -122,7 +122,7 @@ export function CustomizePage({ onSessionExpired, features, onOpenSidebar }: { o
                   ))}
                 </Select>
               </div>
-              <div role="tablist" aria-label="Customize" className="scrollbar-none fade-x -mx-1 hidden max-w-full gap-1 overflow-x-auto rounded-card bg-neutral-100 p-1.5 sm:flex">
+              <div role="tablist" aria-label="Customize" className="scrollbar-none fade-x -mx-1 hidden max-w-full gap-1 overflow-x-auto rounded-control bg-neutral-100 p-1.5 sm:flex">
                 {tabsFor(features).map((item) => (
                   <button
                     key={item.id}
@@ -156,7 +156,7 @@ export function CustomizePage({ onSessionExpired, features, onOpenSidebar }: { o
                       className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-field shadow-none focus-visible:ring-0 sm:h-9 sm:text-small"
                     />
                   </label>
-                  <button type="button" onClick={() => go({ tab: "skills", skill: "new" })} className={cn(PRIMARY_BUTTON, "min-h-11 shrink-0 sm:min-h-10")}>
+                  <button type="button" onClick={() => go({ tab: "skills", skill: "new" })} className={cn(buttonVariants(), "min-h-11 shrink-0 sm:min-h-10")}>
                     + Add skill
                   </button>
                 </div>

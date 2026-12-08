@@ -3,7 +3,6 @@ import { relativeTime } from "../lib/time";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "../components/ui/confirm";
 import { CommandResult, SessionExpiredError, cancelSchedule, listSchedules } from "../lib/api";
-import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { errorMessage } from "../lib/utils";
 import { EmptyNote } from "../components/ui/voice";
@@ -72,15 +71,6 @@ export function SchedulesCard({ onSessionExpired }: { onSessionExpired: () => vo
   return (
     <div className="mb-2">
       {confirmDialog}
-      <CardHeader
-        title="Schedules"
-        className="mb-3"
-        description={
-          <>
-            Everything Eggy will do on a timer, soonest first. Ask in chat to create one; cancel it here.
-          </>
-        }
-      />
       {rows.length === 0 ? (
         <EmptyNote className="text-center">Nothing is scheduled.</EmptyNote>
       ) : (
@@ -97,7 +87,7 @@ export function SchedulesCard({ onSessionExpired }: { onSessionExpired: () => vo
                     {row[KIND]}
                   </span>
                 </span>
-                <span title={row[EXPRESSION]} className="mt-1 block break-words text-caption leading-relaxed text-neutral-700">
+                <span title={row[EXPRESSION]} className="mt-1 block break-words text-caption text-neutral-700">
                   {row[WHEN] || row[EXPRESSION]}
                 </span>
               </span>

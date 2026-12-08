@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { SessionExpiredError, getSoul, saveSoul } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
-import { PRIMARY_BUTTON } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
 import { SaveBar } from "../components/ui/save-bar";
 import { errorMessage } from "../lib/utils";
 import { CodeEditor } from "../components/ui/code-editor";
@@ -92,7 +92,7 @@ export function SoulCard({ onSessionExpired }: { onSessionExpired: () => void })
         disabled={loading}
       />
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => save(soul)} disabled={loading || saving} className={PRIMARY_BUTTON}>
+        <button type="button" onClick={() => save(soul)} disabled={loading || saving} className={buttonVariants()}>
           {saving ? "Saving..." : "Save soul"}
         </button>
         <button
@@ -106,7 +106,7 @@ export function SoulCard({ onSessionExpired }: { onSessionExpired: () => void })
       </div>
       <SaveBar dirty={!loading && soul !== savedSoul} saving={saving} label="Save soul" onSave={() => save(soul)} />
       {status && (
-        <p className="mt-3 text-caption leading-relaxed text-neutral-700" role="status">
+        <p className="mt-3 text-caption text-neutral-700" role="status">
           {status}
         </p>
       )}

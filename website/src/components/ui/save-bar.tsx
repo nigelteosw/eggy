@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PRIMARY_BUTTON } from "./form";
+import { buttonVariants } from "./button";
 
 // SaveBar is a form's primary action on a phone. The Save button at the foot of
 // a long form is out of thumb reach, so once the form has changes the action
@@ -48,7 +48,7 @@ export function SaveBar({
       {watching && <span ref={anchor} hidden />}
       {show && (
         <div className="fixed inset-x-0 bottom-0 z-30 flex justify-end border-t border-border bg-card px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:hidden">
-          <button type={onSave ? "button" : "submit"} onClick={onSave} disabled={saving} className={PRIMARY_BUTTON}>
+          <button type={onSave ? "button" : "submit"} onClick={onSave} disabled={saving} className={buttonVariants()}>
             {saving ? "Saving..." : label}
           </button>
         </div>

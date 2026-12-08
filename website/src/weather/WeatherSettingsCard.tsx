@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { SessionExpiredError, clearWeatherKey, getWeatherSettings, setWeatherSettings, type WeatherSettings } from "../lib/api";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
-import { FIELD_COMPACT, FIELD_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../components/ui/form";
+import { FIELD_COMPACT, FIELD_LABEL } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { SaveBar } from "../components/ui/save-bar";
@@ -65,7 +66,7 @@ export function WeatherSettingsCard({ onSessionExpired }: { onSessionExpired: ()
           event.preventDefault();
           run(() => setWeatherSettings({ area, api_key: apiKey }));
         }}
-        className="flex flex-col gap-4 rounded-card bg-neutral-100 p-4"
+        className="flex flex-col gap-4 rounded-control bg-neutral-100 p-4"
       >
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
@@ -102,11 +103,11 @@ export function WeatherSettingsCard({ onSessionExpired }: { onSessionExpired: ()
             : "Get a key by signing in at data.gov.sg. It is stored encrypted on the server and never shown again. Changes apply on the next refresh."}
         </p>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={saving || !view} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={saving || !view} className={buttonVariants()}>
             {saving ? "Saving..." : "Save weather"}
           </button>
           {view?.key_set && (
-            <button type="button" disabled={saving} onClick={() => run(clearWeatherKey)} className={SECONDARY_BUTTON}>
+            <button type="button" disabled={saving} onClick={() => run(clearWeatherKey)} className={buttonVariants({ variant: "ghost" })}>
               Remove API key
             </button>
           )}

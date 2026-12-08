@@ -88,7 +88,7 @@ export function ApprovalsCard({ onSessionExpired }: { onSessionExpired: () => vo
         {result === null && !error ? (
           <SkeletonRows rows={2} rowClassName="h-12" />
         ) : rows.length === 0 ? (
-          <p className="rounded-card bg-neutral-100 px-4 py-6 text-center text-small text-neutral-700">
+          <p className="rounded-control bg-neutral-100 px-4 py-6 text-center text-small text-neutral-700">
             Nothing is waiting on you.
           </p>
         ) : (
@@ -105,7 +105,7 @@ export function ApprovalsCard({ onSessionExpired }: { onSessionExpired: () => vo
                       {row[STATE]}
                     </span>
                   </span>
-                  <span className="mt-1 block break-words text-caption leading-relaxed text-neutral-700">{row[SUMMARY]}</span>
+                  <span className="mt-1 block break-words text-caption text-neutral-700">{row[SUMMARY]}</span>
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5">
                   {row[REQUESTED] && (

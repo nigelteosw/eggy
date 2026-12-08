@@ -6,7 +6,9 @@ import { Label } from "../components/ui/label";
 import { Switch } from "../components/ui/switch";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
-import { FIELD_COMPACT, FIELD_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../components/ui/form";
+import { FIELD_COMPACT, FIELD_LABEL } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
+import { GROUP_DISCLOSURE, Group } from "../components/ui/group";
 import { StatusLine, type StatusTone } from "../components/ui/status-line";
 import { errorMessage } from "../lib/utils";
 
@@ -74,9 +76,10 @@ export function DiscordCard({ onSessionExpired }: { onSessionExpired: () => void
         description="Talk to Eggy in a private Discord DM. Add the bot here; each person links their own Discord from Settings → People."
       />
 
-      {view && <StatusLine {...describeDiscord(view)} className="mb-3" />}
+      <Group>
+      {view && <StatusLine {...describeDiscord(view)} className="rounded-none bg-transparent" />}
 
-      <details className="rounded-card bg-neutral-100 p-4">
+      <details className={GROUP_DISCLOSURE}>
         <summary className="cursor-pointer text-small font-medium">Configure Discord</summary>
         <form
           onSubmit={(event) => {
@@ -113,11 +116,11 @@ export function DiscordCard({ onSessionExpired }: { onSessionExpired: () => void
             server permissions). The token is stored encrypted on the server and never shown again. Message content intent is not required.
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
-            <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
+            <button type="submit" disabled={saving} className={buttonVariants()}>
               {saving ? "Saving..." : "Save Discord"}
             </button>
             {view?.bot_token_source === "stored" && (
-              <button type="button" disabled={saving} onClick={() => run(clearDiscordToken)} className={SECONDARY_BUTTON}>
+              <button type="button" disabled={saving} onClick={() => run(clearDiscordToken)} className={buttonVariants({ variant: "ghost" })}>
                 Remove stored token
               </button>
             )}
@@ -125,6 +128,7 @@ export function DiscordCard({ onSessionExpired }: { onSessionExpired: () => void
           <SaveBar label="Save Discord" />
         </form>
       </details>
+      </Group>
 
       {notice && <p className="mt-2 text-caption text-neutral-700">{notice}</p>}
       {error && <ErrorBanner className="mt-3">{error}</ErrorBanner>}

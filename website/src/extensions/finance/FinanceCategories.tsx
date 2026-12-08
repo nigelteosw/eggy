@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FinanceCategory } from "../../lib/api";
-import { FIELD_COMPACT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../components/ui/form";
+import { FIELD_COMPACT } from "../../components/ui/form";
+import { buttonVariants } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { categoryHex, entriesWord } from "./finance";
 import { cn } from "../../lib/utils";
@@ -38,12 +39,12 @@ export function CategoriesPanel({
 }) {
   if (categories.length === 0) return null;
   return (
-    <details className="rounded-card bg-neutral-100 p-4">
+    <details className="rounded-control bg-neutral-100 px-4 open:pb-4">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-small font-medium">
         Categories
         <span className="text-caption tabular-nums text-neutral-700">{categories.length}</span>
       </summary>
-      <p className="mt-3 text-caption leading-5 text-neutral-700">
+      <p className="mt-3 text-caption text-neutral-700">
         Pick a colour for each. Renaming a category to the name of another merges the two, and keeps the colour of the one you rename into.
       </p>
       <ul className="mt-4 flex flex-col gap-3">
@@ -87,7 +88,7 @@ function CategoryRow({
         <CategoryDot color={category.color} className="h-3 w-3" />
         <span className="min-w-0 flex-1 truncate text-small font-medium">{category.name}</span>
         <span className="text-caption tabular-nums text-neutral-700">{entriesWord(category.count)}</span>
-        <button type="button" aria-expanded={renaming} onClick={() => setRenaming((open) => !open)} className={cn(SECONDARY_BUTTON, "min-h-9 px-3 text-small")}>
+        <button type="button" aria-expanded={renaming} onClick={() => setRenaming((open) => !open)} className={cn(buttonVariants({ variant: "ghost" }), "min-h-9 px-3 text-small")}>
           Rename
         </button>
       </div>
@@ -114,7 +115,7 @@ function CategoryRow({
       {renaming && (
         <form onSubmit={submit} className="flex gap-2">
           <Input aria-label="New name" value={draft} onChange={(event) => setDraft(event.target.value)} className={cn(FIELD_COMPACT, "min-w-0 flex-1")} />
-          <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={busy} className={buttonVariants()}>
             Save
           </button>
         </form>

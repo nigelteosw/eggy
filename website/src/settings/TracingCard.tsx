@@ -6,7 +6,8 @@ import { Label } from "../components/ui/label";
 import { Switch } from "../components/ui/switch";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
-import { FIELD_COMPACT, FIELD_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../components/ui/form";
+import { FIELD_COMPACT, FIELD_LABEL } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
 import { SummaryRows } from "../components/ui/summary-rows";
 
 const RETENTION_PRESETS = ["24h", "72h", "168h", "720h"];
@@ -52,12 +53,12 @@ export function TracingCard({ onSessionExpired }: { onSessionExpired: () => void
       <CardHeader title="Tracing" className="mb-3" description="Choose what the Traces dashboard records and how long it is retained." />
 
       {!row ? (
-        <p className="rounded-card bg-neutral-100 px-4 py-6 text-center text-small text-neutral-700">Tracing is off.</p>
+        <p className="rounded-control bg-neutral-100 px-4 py-6 text-center text-small text-neutral-700">Tracing is off.</p>
       ) : (
         <SummaryRows headers={headers} row={row} />
       )}
 
-      <details className="rounded-card bg-neutral-100 p-4">
+      <details className="rounded-control bg-neutral-100 px-4 open:pb-4">
         <summary className="cursor-pointer text-small font-medium">Configure tracing</summary>
         <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-4">
           <Switch checked={enabled} onCheckedChange={setEnabled} label={enabled ? "Recording turns" : "Not recording turns"} />
@@ -94,7 +95,7 @@ export function TracingCard({ onSessionExpired }: { onSessionExpired: () => void
             <button
               type="submit"
               disabled={saving}
-              className={PRIMARY_BUTTON}
+              className={buttonVariants()}
             >
               {saving ? "Saving..." : "Save tracing"}
             </button>
@@ -102,7 +103,7 @@ export function TracingCard({ onSessionExpired }: { onSessionExpired: () => void
               type="button"
               disabled={saving}
               onClick={handleRestoreDefaults}
-              className={SECONDARY_BUTTON}
+              className={buttonVariants({ variant: "ghost" })}
             >
               Restore defaults
             </button>

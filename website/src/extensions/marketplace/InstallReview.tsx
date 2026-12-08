@@ -116,7 +116,7 @@ export function InstallReview({
       {error && <ErrorBanner>{error}</ErrorBanner>}
       {plan && (
         <>
-          <p className="text-caption leading-relaxed text-neutral-700">
+          <p className="text-caption text-neutral-700">
             From {plan.repo} at <code>{plan.sha.slice(0, 7)}</code>. Skills are shared by every account. Their instructions reach the model on
             any turn where they match.
           </p>
@@ -126,7 +126,7 @@ export function InstallReview({
           </p>
 
           {plan.conflicts.length > 0 && (
-            <div className="flex flex-col gap-2 rounded-card bg-neutral-100 p-3">
+            <div className="flex flex-col gap-2 rounded-control bg-neutral-100 p-3">
               <p className="text-caption font-medium">These names are taken or not valid in Eggy. Rename them to install.</p>
               {plan.conflicts.map((upstream) => (
                 <div key={upstream} className="flex items-center gap-2">
@@ -152,7 +152,7 @@ export function InstallReview({
           <div className="flex flex-col gap-2">
             <h3 className="text-small font-medium">Skills ({plan.skills.length})</h3>
             {plan.skills.map((skill) => (
-              <details key={skill.name} className="rounded-card bg-neutral-100 p-3">
+              <details key={skill.name} className="rounded-control bg-neutral-100 px-3 open:pb-3">
                 <summary className="cursor-pointer text-small">
                   <span className="font-medium">{skill.name}</span>
                   {skill.upstream_name !== skill.name && <span className="text-neutral-700"> (from {skill.upstream_name})</span>}

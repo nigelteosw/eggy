@@ -188,7 +188,7 @@ export function AppearanceCard({
               })}
           </div>
           {look.look === "custom" && (
-            <form onSubmit={saveTheme} className="mt-3 flex flex-col gap-2.5 rounded-card bg-neutral-100 p-3.5">
+            <form onSubmit={saveTheme} className="mt-3 flex flex-col gap-2.5 rounded-control bg-neutral-100 p-3.5">
               <p className="text-small font-medium">Save this theme for everyone</p>
               <p className="text-caption text-neutral-700">Everyone on this Eggy can then choose it, and it stays through redeploys. Only you can delete it.</p>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto]">

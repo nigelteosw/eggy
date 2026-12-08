@@ -146,14 +146,14 @@ export function SetupPage() {
           <p className="mt-2 text-small text-neutral-700">Settings are written to config.yaml. Credential values stay in your deployment environment.</p>
         </header>
 
-        {!authorized && !error && <p className="rounded-card bg-neutral-100 p-3.5 text-small text-neutral-700">Authorizing this setup link…</p>}
+        {!authorized && !error && <p className="rounded-control bg-neutral-100 p-3.5 text-small text-neutral-700">Authorizing this setup link…</p>}
         {sections.map((section) => (
           <section key={section.title} className="flex flex-col gap-3">
             <CardHeader
               title={section.title}
               description={section.description}
             />
-            <div className="grid gap-3 rounded-card bg-neutral-100 p-4 sm:grid-cols-2">
+            <div className="grid gap-3 rounded-control bg-neutral-100 p-4 sm:grid-cols-2">
               {section.presets && (
                 <div className="flex flex-col gap-2 sm:col-span-2">
                   <Label htmlFor="provider-preset">Provider</Label>
@@ -219,7 +219,7 @@ export function SetupPage() {
         {validation && (
           <section className="flex flex-col gap-3">
             <CardHeader title="Deployment variables" />
-            <div className="flex flex-col gap-2 rounded-card bg-neutral-100 p-4 text-small">
+            <div className="flex flex-col gap-2 rounded-control bg-neutral-100 p-4 text-small">
               {Object.entries(validation.variables).map(([name, present]) => (
                 <p key={name} className={present ? "text-neutral-700" : "text-tomato"}>
                   <span className="font-mono">{name}</span>: {present ? "present" : "missing"}

@@ -23,7 +23,8 @@ import {
   type AgentStatus,
 } from "../../lib/api";
 import { CloseIcon } from "../../components/ui/icons";
-import { FIELD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../components/ui/form";
+import { FIELD } from "../../components/ui/form";
+import { buttonVariants } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Select } from "../../components/ui/select";
 import { Switch } from "../../components/ui/switch";
@@ -110,7 +111,7 @@ export function AgentRunStartForm({
   );
   if (startable.length === 0) {
     return (
-      <p className="rounded-card bg-neutral-100 px-4 py-3 text-small text-neutral-700">
+      <p className="rounded-control bg-neutral-100 px-4 py-3 text-small text-neutral-700">
         No repository is ready. Add one under Repositories, restart Eggy if it says so, then
         turn it on for your account.
       </p>
@@ -118,7 +119,7 @@ export function AgentRunStartForm({
   }
   return (
     <form
-      className="flex flex-col gap-3 rounded-card bg-neutral-100 p-4"
+      className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4"
       onSubmit={(event) => {
         event.preventDefault();
         onStart();
@@ -153,7 +154,7 @@ export function AgentRunStartForm({
         <button
           type="submit"
           disabled={busy || !repository || task.trim() === ""}
-          className={PRIMARY_BUTTON}
+          className={buttonVariants()}
         >
           {busy ? "Starting..." : "Start run"}
         </button>
@@ -184,7 +185,7 @@ export function AddRepositoryForm({
 }) {
   return (
     <form
-      className="flex flex-col gap-3 rounded-card bg-neutral-100 p-4"
+      className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4"
       onSubmit={(event) => {
         event.preventDefault();
         onAdd();
@@ -230,11 +231,11 @@ export function AddRepositoryForm({
         <button
           type="submit"
           disabled={busy || name.trim() === "" || cloneURL.trim() === ""}
-          className={PRIMARY_BUTTON}
+          className={buttonVariants()}
         >
           Add repository
         </button>
-        <button type="button" onClick={onCancel} className={SECONDARY_BUTTON}>
+        <button type="button" onClick={onCancel} className={buttonVariants({ variant: "ghost" })}>
           Cancel
         </button>
       </div>
@@ -265,7 +266,7 @@ function RepositoryCard({
   const parsed = parseChecks(checks);
   const waiting = repo.pending || repo.removed;
   return (
-    <div className="flex flex-col gap-3 rounded-card bg-neutral-100 p-4">
+    <div className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-small font-medium text-foreground">{repo.name}</span>
         {repo.enabled && !waiting && <Badge tone="good">On</Badge>}
@@ -284,7 +285,7 @@ function RepositoryCard({
         onCheckedChange={onToggle}
         label="Allow runs on this repository for my account"
       />
-      <details className="group rounded-control bg-neutral-200/30 px-3 py-2">
+      <details className="group rounded-control bg-neutral-200/30 px-3 open:pb-2">
         <summary className="cursor-pointer text-small text-neutral-700">
           Checks ({parsed.length}) · the only commands a run may run
         </summary>
@@ -307,7 +308,7 @@ function RepositoryCard({
               type="button"
               disabled={busy || parsed.length > MAX_CHECKS || repo.removed}
               onClick={() => onSaveChecks(parsed)}
-              className={SECONDARY_BUTTON}
+              className={buttonVariants({ variant: "ghost" })}
             >
               Save checks
             </button>
@@ -324,14 +325,14 @@ function RepositoryCard({
               type="button"
               disabled={busy}
               onClick={onRemove}
-              className={SECONDARY_BUTTON}
+              className={buttonVariants({ variant: "ghost" })}
             >
               Yes, remove
             </button>
             <button
               type="button"
               onClick={() => setConfirming(false)}
-              className={SECONDARY_BUTTON}
+              className={buttonVariants({ variant: "ghost" })}
             >
               Keep it
             </button>
@@ -547,7 +548,7 @@ export function AgentRunnerPage({
                 ? `${waiting[0].repository} is waiting for your answer.`
                 : `${waiting.length} runs are waiting for your answer.`}
             </span>
-            <button type="button" onClick={() => openRun(waiting[0].id)} className={SECONDARY_BUTTON}>
+            <button type="button" onClick={() => openRun(waiting[0].id)} className={buttonVariants({ variant: "ghost" })}>
               Answer
             </button>
           </div>
@@ -567,7 +568,7 @@ export function AgentRunnerPage({
         {notice && <Notice message={{ tone: "info", text: notice }} />}
 
         <div className="flex flex-wrap items-center gap-3">
-          <div role="tablist" aria-label="Agent Runner" className="flex gap-1 rounded-card bg-neutral-100 p-1.5">
+          <div role="tablist" aria-label="Agent Runner" className="flex gap-1 rounded-control bg-neutral-100 p-1.5">
             {TABS.map((item) => (
               <button
                 key={item.id}
@@ -611,7 +612,7 @@ export function AgentRunnerPage({
                 hint="The newest runs. Every run keeps its own page with the reason it stopped."
                 action={
                   runs.length > 0 && (
-                    <button type="button" onClick={() => setTab("runs")} className={SECONDARY_BUTTON}>
+                    <button type="button" onClick={() => setTab("runs")} className={buttonVariants({ variant: "ghost" })}>
                       All runs ({runs.length})
                     </button>
                   )
@@ -633,7 +634,7 @@ export function AgentRunnerPage({
                 hint="The repositories Eggy may change. Each one needs your GitHub token to have push access."
                 action={
                   !adding && (
-                    <button type="button" onClick={() => setAdding(true)} className={SECONDARY_BUTTON}>
+                    <button type="button" onClick={() => setAdding(true)} className={buttonVariants({ variant: "ghost" })}>
                       Add repository
                     </button>
                   )
@@ -651,7 +652,7 @@ export function AgentRunnerPage({
                   />
                 )}
                 {repos !== null && repos.length === 0 && !adding && (
-                  <p className="rounded-card bg-neutral-100 px-4 py-3 text-small text-neutral-700">
+                  <p className="rounded-control bg-neutral-100 px-4 py-3 text-small text-neutral-700">
                     No repositories yet. Add one to let Eggy work on it.
                   </p>
                 )}
@@ -691,7 +692,7 @@ export function AgentRunnerPage({
 
           {tab === "runs" && selectedId && !selected && (
             <Section title="Run" hint="This run is no longer listed.">
-              <button type="button" onClick={() => setSelectedId(null)} className={SECONDARY_BUTTON}>
+              <button type="button" onClick={() => setSelectedId(null)} className={buttonVariants({ variant: "ghost" })}>
                 All runs
               </button>
             </Section>

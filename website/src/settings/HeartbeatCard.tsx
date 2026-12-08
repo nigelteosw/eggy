@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useConfigSection } from "./useConfigSection";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
-import { FIELD_COMPACT, FIELD_LABEL, PRIMARY_BUTTON } from "../components/ui/form";
+import { FIELD_COMPACT, FIELD_LABEL } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
 import { Label } from "../components/ui/label";
 import { SaveBar } from "../components/ui/save-bar";
 import { Select } from "../components/ui/select";
@@ -64,7 +65,7 @@ export function HeartbeatCard({ onSessionExpired }: { onSessionExpired: () => vo
             event.preventDefault();
             void submit();
           }}
-          className="flex flex-col gap-4 rounded-card bg-neutral-100 p-4"
+          className="flex flex-col gap-4 rounded-control bg-neutral-100 p-4"
         >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="checkin-cadence" className={FIELD_LABEL}>
@@ -115,7 +116,7 @@ export function HeartbeatCard({ onSessionExpired }: { onSessionExpired: () => vo
             </div>
           </details>
           <div className="hidden md:block">
-            <button type="submit" disabled={saving || !dirty} className={PRIMARY_BUTTON}>
+            <button type="submit" disabled={saving || !dirty} className={buttonVariants()}>
               {saving ? "Saving..." : "Save"}
             </button>
           </div>

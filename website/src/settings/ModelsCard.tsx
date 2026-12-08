@@ -85,7 +85,7 @@ function ImageModelPicker({
   onChange: (alias: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-card bg-neutral-100 p-4">
+    <div className="flex flex-col gap-2 rounded-control bg-neutral-100 p-4">
       <p className="text-small font-medium">Image model</p>
       <p className="text-caption text-neutral-700">
         When you ask for a picture, whichever model you are chatting with draws it with this one. Pick an OpenRouter
@@ -345,7 +345,7 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
         />
 
         {browsable.length > 0 && (
-          <div className="flex flex-col gap-3 rounded-card bg-neutral-100 p-4">
+          <div className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4">
             <p className="text-small font-medium">Browse a provider</p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto]">
               <Select
@@ -416,7 +416,7 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
           </div>
         )}
 
-        <details ref={form} className="rounded-card bg-neutral-100 p-4">
+        <details ref={form} className="rounded-control bg-neutral-100 px-4 open:pb-4">
           <summary className="cursor-pointer text-small font-medium">{editingAlias ? `Edit ${editingAlias}` : "Add model alias"}</summary>
           <form onSubmit={handleSubmit} className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <Field label="Alias — the name people pick" configKey="models.<alias>">
@@ -509,7 +509,7 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
             Restart Eggy before using these model changes in chat.
           </p>
         )}
-        {result?.detail && <p className="mx-0.5 text-small text-neutral-700">{result.detail}</p>}
+        {result?.detail && <p className="text-small text-neutral-700">{result.detail}</p>}
         {(actionError || error) && (
           <ErrorBanner>
             {actionError || error}

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useConfigSection } from "../../settings/useConfigSection";
 import { CardHeader } from "../../components/ui/card-header";
 import { ErrorBanner } from "../../components/ui/error-banner";
-import { PRIMARY_BUTTON } from "../../components/ui/form";
+import { buttonVariants } from "../../components/ui/button";
 import { SaveBar } from "../../components/ui/save-bar";
 import { Switch } from "../../components/ui/switch";
 
@@ -42,12 +42,11 @@ export function TerminalSettingsView({
           event.preventDefault();
           onSave();
         }}
-        className="flex flex-col gap-3 rounded-card bg-neutral-100 p-4"
+        className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4"
       >
-        <Switch checked={enabled} onCheckedChange={onEnabledChange} label="Enable terminals" />
-        <p className="text-caption text-neutral-700">It needs the same sandbox check as the Agent Runner's bash. If that check fails, the terminal stays off and the server log says why.</p>
+        <Switch checked={enabled} onCheckedChange={onEnabledChange} label="Enable terminals" description={<>It needs the same sandbox check as the Agent Runner's bash. If that check fails, the terminal stays off and the server log says why.</>} />
         <div>
-          <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={saving} className={buttonVariants()}>
             {saving ? "Saving..." : "Save"}
           </button>
         </div>

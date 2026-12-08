@@ -2,7 +2,8 @@ import { SaveBar } from "../components/ui/save-bar";
 import { useEffect, useState } from "react";
 import { RequestError, SessionExpiredError, deleteAgentPAT, getAgentPAT, setAgentPAT, type AgentPAT } from "../lib/api";
 import { ErrorBanner } from "../components/ui/error-banner";
-import { FIELD, FIELD_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../components/ui/form";
+import { FIELD, FIELD_LABEL } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 
 // The presentational half. The token field is never prefilled: a saved value
@@ -28,7 +29,7 @@ export function GitHubTokenView({
     .map(([name, push]) => `${name}: ${push ? "push access" : "no push access"}`)
     .join(", ");
   return (
-    <section className="flex flex-col gap-3 rounded-card bg-neutral-100 p-4">
+    <section className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4">
       <h3 className="text-small font-medium text-foreground">GitHub token for Agent Runner</h3>
       <p className={FIELD_LABEL}>
         A fine-grained token with Contents and Pull requests read and write, for the repositories you allow. Only you see it.
@@ -61,11 +62,11 @@ export function GitHubTokenView({
           />
         </label>
         <div className="flex gap-2">
-          <button type="submit" disabled={saving || draft.trim() === ""} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={saving || draft.trim() === ""} className={buttonVariants()}>
             {saving ? "Verifying..." : "Save token"}
           </button>
           {status.connected && (
-            <button type="button" disabled={saving} onClick={onDisconnect} className={SECONDARY_BUTTON}>
+            <button type="button" disabled={saving} onClick={onDisconnect} className={buttonVariants({ variant: "ghost" })}>
               Disconnect
             </button>
           )}

@@ -19,7 +19,8 @@ import {
 } from "../../lib/api";
 import { CardHeader } from "../../components/ui/card-header";
 import { ErrorBanner } from "../../components/ui/error-banner";
-import { FIELD_COMPACT, FIELD_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../components/ui/form";
+import { FIELD_COMPACT, FIELD_LABEL } from "../../components/ui/form";
+import { buttonVariants } from "../../components/ui/button";
 import { CloseIcon } from "../../components/ui/icons";
 import { Input } from "../../components/ui/input";
 import { Select } from "../../components/ui/select";
@@ -157,7 +158,7 @@ export function AddEntryForm({
   }
 
   return (
-    <details id="finance-add-entry" className="rounded-card bg-neutral-100 p-4" open={open} onToggle={(event) => onOpenChange?.(event.currentTarget.open)}>
+    <details id="finance-add-entry" className="rounded-control bg-neutral-100 px-4 open:pb-4" open={open} onToggle={(event) => onOpenChange?.(event.currentTarget.open)}>
       <summary className="cursor-pointer text-small font-medium">Add an entry</summary>
       <form onSubmit={submit} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">
@@ -188,7 +189,7 @@ export function AddEntryForm({
           <Input value={note} onChange={(e) => setNote(e.target.value)} className={FIELD_COMPACT} />
         </Field>
         <div className="sm:col-span-2">
-          <button type="submit" disabled={busy} className={cn(PRIMARY_BUTTON, "w-full sm:w-auto")}>
+          <button type="submit" disabled={busy} className={cn(buttonVariants(), "w-full sm:w-auto")}>
             {busy ? "Saving..." : "Add entry"}
           </button>
         </div>
@@ -272,10 +273,10 @@ function EntryEditor({
         <Input value={note} onChange={(e) => setNote(e.target.value)} className={FIELD_COMPACT} />
       </Field>
       <div className="flex gap-2 sm:col-span-2">
-        <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
+        <button type="submit" disabled={busy} className={buttonVariants()}>
           Save
         </button>
-        <button type="button" onClick={onCancel} className={SECONDARY_BUTTON}>
+        <button type="button" onClick={onCancel} className={buttonVariants({ variant: "ghost" })}>
           Cancel
         </button>
       </div>
@@ -325,7 +326,7 @@ export function FinanceReport({
   return (
     <>
       {empty ? (
-        <p className="rounded-card bg-neutral-100 px-5 py-8 text-center text-small leading-6 text-neutral-700">
+        <p className="rounded-control bg-neutral-100 px-5 py-8 text-center text-small text-neutral-700">
           {`No money logged in ${monthLabel(summary.month)} yet. Tell Eggy what you spent or earned, or add an entry below.`}
         </p>
       ) : (
@@ -343,10 +344,10 @@ export function FinanceReport({
         <section className="flex flex-col gap-3">
           <CardHeader title="Entries" />
           {listControls}
-          {entries.length === 0 && <p className="rounded-card bg-neutral-100 px-4 py-6 text-center text-small text-neutral-700">No entries match.</p>}
+          {entries.length === 0 && <p className="rounded-control bg-neutral-100 px-4 py-6 text-center text-small text-neutral-700">No entries match.</p>}
           <ul className="flex flex-col gap-2">
             {entries.map((entry) => (
-              <li key={entry.id} className="flex flex-col gap-3 rounded-card bg-neutral-100 px-4 py-3">
+              <li key={entry.id} className="flex flex-col gap-3 rounded-control bg-neutral-100 px-4 py-3">
                 {editingId === entry.id ? (
                   <EntryEditor
                     entry={entry}
@@ -377,10 +378,10 @@ export function FinanceReport({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-caption text-neutral-700">{`via ${entry.source}`}</span>
                       <div className="flex gap-1">
-                        <button type="button" onClick={() => onEdit(entry.id)} className={SECONDARY_BUTTON}>
+                        <button type="button" onClick={() => onEdit(entry.id)} className={buttonVariants({ variant: "ghost" })}>
                           Edit
                         </button>
-                        <button type="button" disabled={busy} onClick={() => onDelete(entry.id)} className={SECONDARY_BUTTON}>
+                        <button type="button" disabled={busy} onClick={() => onDelete(entry.id)} className={buttonVariants({ variant: "ghost" })}>
                           Delete
                         </button>
                       </div>
@@ -425,10 +426,10 @@ export function Pager({ view, total, shown, onChange }: { view: EntryView; total
       </label>
       <div className="flex items-center gap-1">
         <span className="px-2 text-caption tabular-nums text-neutral-700">{`${first}–${last} of ${total}`}</span>
-        <button type="button" aria-label="Previous page" disabled={view.page === 0} onClick={() => onChange({ page: view.page - 1 })} className={SECONDARY_BUTTON}>
+        <button type="button" aria-label="Previous page" disabled={view.page === 0} onClick={() => onChange({ page: view.page - 1 })} className={buttonVariants({ variant: "ghost" })}>
           ‹
         </button>
-        <button type="button" aria-label="Next page" disabled={view.page >= pages - 1} onClick={() => onChange({ page: view.page + 1 })} className={SECONDARY_BUTTON}>
+        <button type="button" aria-label="Next page" disabled={view.page >= pages - 1} onClick={() => onChange({ page: view.page + 1 })} className={buttonVariants({ variant: "ghost" })}>
           ›
         </button>
       </div>
@@ -596,11 +597,11 @@ export function FinancePage({ onSessionExpired, onClose, onOpenSidebar }: { onSe
           />
           {summary && (
             <div className="flex items-center gap-1 self-start">
-              <button type="button" aria-label="Previous month" onClick={() => setMonth(shiftMonth(summary.month, -1))} className={SECONDARY_BUTTON}>
+              <button type="button" aria-label="Previous month" onClick={() => setMonth(shiftMonth(summary.month, -1))} className={buttonVariants({ variant: "ghost" })}>
                 ‹
               </button>
               <span className="min-w-[8.5rem] text-center text-small font-medium">{monthLabel(summary.month)}</span>
-              <button type="button" aria-label="Next month" onClick={() => setMonth(shiftMonth(summary.month, 1))} className={SECONDARY_BUTTON}>
+              <button type="button" aria-label="Next month" onClick={() => setMonth(shiftMonth(summary.month, 1))} className={buttonVariants({ variant: "ghost" })}>
                 ›
               </button>
             </div>

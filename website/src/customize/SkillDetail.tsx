@@ -15,7 +15,8 @@ import { cn, errorMessage } from "../lib/utils";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { Input } from "../components/ui/input";
 import { Switch } from "../components/ui/switch";
-import { FIELD, FIELD_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../components/ui/form";
+import { FIELD, FIELD_LABEL } from "../components/ui/form";
+import { buttonVariants } from "../components/ui/button";
 import { FileCodeIcon } from "../components/ui/icons";
 import { CodeEditor, Highlighted, splitFrontMatter } from "../components/ui/code-editor";
 
@@ -167,19 +168,20 @@ export function SkillDetail({
             <span className={FIELD_LABEL}>Instructions (Markdown)</span>
             <CodeEditor language="markdown" label="Instructions" value={draft.body} onChange={(body) => setDraft({ ...draft, body })} minHeight="21rem" />
           </label>
-          <Switch checked={!draft.disabled} onCheckedChange={(on) => setDraft({ ...draft, disabled: !on })} label="Available to Eggy" />
-          <p className="text-caption text-neutral-700">Skills are shared by everyone on this Eggy. Changes apply to new turns.</p>
+          <Switch checked={!draft.disabled} onCheckedChange={(on) => setDraft({ ...draft, disabled: !on })} label="Available to Eggy"
+            description="Skills are shared by everyone on this Eggy. Changes apply to new turns."
+          />
 
           {notice && <ErrorBanner>{notice}</ErrorBanner>}
 
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
+            <button type="submit" disabled={saving} className={buttonVariants()}>
               {saving ? "Saving…" : "Save skill"}
             </button>
             <button
               type="button"
               onClick={() => (isNew ? onBack() : setEditing(false))}
-              className={SECONDARY_BUTTON}
+              className={buttonVariants({ variant: "ghost" })}
             >
               Cancel
             </button>
@@ -235,12 +237,12 @@ export function SkillDetail({
       </header>
 
       {confirmingDelete && (
-        <div className="flex flex-wrap items-center gap-2 rounded-card bg-neutral-100 p-3 text-small">
+        <div className="flex flex-wrap items-center gap-2 rounded-control bg-neutral-100 p-3 text-small">
           Delete {name} for everyone? This cannot be undone.
           <button type="button" disabled={saving} onClick={() => void remove()} className="min-h-9 rounded-control bg-tomato px-3 font-medium text-on-tomato">
             Delete
           </button>
-          <button type="button" onClick={() => setConfirmingDelete(false)} className={SECONDARY_BUTTON}>
+          <button type="button" onClick={() => setConfirmingDelete(false)} className={buttonVariants({ variant: "ghost" })}>
             Keep
           </button>
         </div>
@@ -279,7 +281,7 @@ export function SkillDetail({
                 <p className="text-body leading-7 text-foreground">{skill.description}</p>
               </div>
               <div>
-                <button type="button" onClick={startEdit} className={SECONDARY_BUTTON}>
+                <button type="button" onClick={startEdit} className={buttonVariants({ variant: "ghost" })}>
                   Edit skill
                 </button>
               </div>
@@ -297,7 +299,7 @@ export function SkillDetail({
               <div className="flex min-w-0 flex-col">
                 <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-4 py-2">
                   <span className="font-mono text-caption text-neutral-700">/SKILL.md</span>
-                  <div role="group" aria-label="View" className="flex rounded-card bg-neutral-100 p-1.5 text-caption">
+                  <div role="group" aria-label="View" className="flex rounded-control bg-neutral-100 p-1.5 text-caption">
                     {(["preview", "source"] as const).map((mode) => (
                       <button
                         key={mode}
@@ -315,7 +317,7 @@ export function SkillDetail({
                   {view === "preview" ? (
                     <SkillPreview body={skill.body} />
                   ) : (
-                    <pre className="whitespace-pre-wrap break-words font-mono text-small leading-6 text-foreground">
+                    <pre className="whitespace-pre-wrap break-words font-mono text-small text-foreground">
                       <Highlighted value={skill.body} language="markdown" />
                     </pre>
                   )}
@@ -336,7 +338,7 @@ function SkillPreview({ body }: { body: string }) {
   return (
     <div className="flex flex-col gap-4">
       {parts.frontMatter !== null && (
-        <pre className="m-0 whitespace-pre-wrap break-words rounded-control bg-neutral-100 px-3 py-2.5 font-mono text-caption leading-5 text-foreground">
+        <pre className="m-0 whitespace-pre-wrap break-words rounded-control bg-neutral-100 px-3 py-2.5 font-mono text-caption text-foreground">
           <Highlighted value={parts.frontMatter} language="yaml" />
         </pre>
       )}

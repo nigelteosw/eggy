@@ -5,8 +5,9 @@ import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { Label } from "../components/ui/label";
 import { Switch } from "../components/ui/switch";
+import { GROUP_ROW, Group, GroupRow } from "../components/ui/group";
 import { FIELD_LABEL } from "../components/ui/form";
-import { errorMessage } from "../lib/utils";
+import { cn, errorMessage } from "../lib/utils";
 import { GitHubTokenField } from "./GitHubTokenField";
 
 // PersonalSettingsCard is the signed-in person's own runtime settings: the
@@ -77,12 +78,12 @@ export function PersonalSettingsCard({ onSessionExpired }: { onSessionExpired: (
   return (
     <div className="flex flex-col gap-5">
       <CardHeader
-        title="Your model and when Eggy asks"
+        title="Model and when Eggy asks"
         description="These are yours alone; nobody else's choices change them. They're the same settings /model and /mode change in Telegram."
       />
       {error && <ErrorBanner>{error}</ErrorBanner>}
       {selection && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-1.5">
             {/* The way back to the default sits on the label's line, beside
                 what it resets, rather than under the field where a finger's
@@ -121,43 +122,49 @@ export function PersonalSettingsCard({ onSessionExpired }: { onSessionExpired: (
               </Select>
             </div>
           )}
-          <div className="flex flex-col gap-1 rounded-card bg-neutral-100 p-4">
-            <Switch
-              label="Show thinking"
-              checked={selection.show_thinking !== false}
-              disabled={busy}
-              onCheckedChange={(checked) => apply(() => setAgentThinking(checked))}
-            />
-            <p className="text-caption text-neutral-700">Deliver the model&apos;s reasoning as a separate message before its reply.</p>
-          </div>
-          <div className="flex flex-col gap-1 rounded-card bg-neutral-100 p-4">
-            <Switch
-              label="Say what Eggy noted"
-              checked={selection.show_memory_notes !== false}
-              disabled={busy}
-              onCheckedChange={(checked) => apply(() => setAgentMemoryNotes(checked))}
-            />
-            <p className="text-caption text-neutral-700">When Eggy saves something about you to memory, end that reply with a short &ldquo;📝 Noted&rdquo; line saying what.</p>
-          </div>
-          <fieldset className="flex flex-col gap-2">
-            <legend className={FIELD_LABEL}>When Eggy asks</legend>
-            {APPROVAL_MODES.map((mode) => (
-              <label key={mode.value} className="flex cursor-pointer items-start gap-3 rounded-card bg-neutral-100 p-3.5 text-small">
-                <input
-                  type="radio"
-                  name="personal-approval-mode"
-                  value={mode.value}
-                  checked={selection.approval_mode === mode.value}
-                  disabled={busy}
-                  onChange={() => chooseMode(mode.value)}
-                  className="mt-1"
-                />
-                <span>
-                  <span className="font-medium">{mode.label}</span>
-                  <span className="block text-caption text-neutral-700">{selection.approval_summaries?.[mode.value] ?? mode.hint}</span>
-                </span>
-              </label>
-            ))}
+          <Group>
+            <GroupRow>
+              <Switch
+                trailing
+                label="Show thinking"
+                description="Deliver the model's reasoning as a separate message before its reply."
+                checked={selection.show_thinking !== false}
+                disabled={busy}
+                onCheckedChange={(checked) => apply(() => setAgentThinking(checked))}
+              />
+            </GroupRow>
+            <GroupRow>
+              <Switch
+                trailing
+                label="Say what Eggy noted"
+                description={<>When Eggy saves something about you to memory, end that reply with a short &ldquo;📝 Noted&rdquo; line saying what.</>}
+                checked={selection.show_memory_notes !== false}
+                disabled={busy}
+                onCheckedChange={(checked) => apply(() => setAgentMemoryNotes(checked))}
+              />
+            </GroupRow>
+          </Group>
+          <fieldset>
+            <legend className={cn(FIELD_LABEL, "pb-1.5")}>When Eggy asks</legend>
+            <Group>
+              {APPROVAL_MODES.map((mode) => (
+                <label key={mode.value} className={cn(GROUP_ROW, "cursor-pointer items-start py-3 text-small")}>
+                  <input
+                    type="radio"
+                    name="personal-approval-mode"
+                    value={mode.value}
+                    checked={selection.approval_mode === mode.value}
+                    disabled={busy}
+                    onChange={() => chooseMode(mode.value)}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-medium">{mode.label}</span>
+                    <span className="text-caption text-neutral-700">{selection.approval_summaries?.[mode.value] ?? mode.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </Group>
           </fieldset>
         </div>
       )}

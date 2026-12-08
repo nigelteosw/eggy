@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils";
 // than labels -- the home greeting, the sign-in line, and an empty state.
 // Never for a control; tests/voice.test.ts holds the list of places.
 export function EmptyNote({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn("rounded-card bg-neutral-100 px-4 py-5 font-voice text-body text-neutral-700", className)}>{children}</p>;
+  return <p className={cn("rounded-control bg-neutral-100 px-4 py-5 font-voice text-body text-neutral-700", className)}>{children}</p>;
 }
 
 // greeting is the home page's first line, by the hour where the reader is. An

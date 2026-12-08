@@ -8,6 +8,7 @@ import { DataTable } from "../components/ui/data-table";
 import { Input } from "../components/ui/input";
 import { Select } from "../components/ui/select";
 import { Switch } from "../components/ui/switch";
+import { GROUP_DISCLOSURE, Group } from "../components/ui/group";
 import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { FIELD } from "../components/ui/form";
@@ -104,11 +105,12 @@ export function McpCard({ onSessionExpired }: { onSessionExpired: () => void }) 
   return (
     <section className="flex flex-col gap-3">
       <CardHeader title="MCP servers" description="External tool servers Eggy can call during a turn." />
-      <div className="flex flex-col gap-3">
+        <Group>
         <DataTable
           headers={result?.table_headers}
           rows={result?.table_rows}
           empty="No MCP servers configured yet."
+          className="rounded-none bg-transparent"
           renderRowAction={(row) => (
             <div className="flex items-center justify-end gap-1">
               {/*
@@ -149,7 +151,7 @@ export function McpCard({ onSessionExpired }: { onSessionExpired: () => void }) 
             onSessionExpired={onSessionExpired}
           />
         )}
-        <details className="rounded-card bg-neutral-100 p-4">
+        <details className={GROUP_DISCLOSURE}>
           <summary className="cursor-pointer text-small font-medium">Add MCP server</summary>
           <form onSubmit={handleSubmit} className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <Field label="Name" configKey="name">
@@ -186,7 +188,7 @@ export function McpCard({ onSessionExpired }: { onSessionExpired: () => void }) 
                     <Field label="Client secret, read from the environment variable (optional)" configKey="oauth_client_secret_env">
                       <Input value={oauthClientSecretEnv} onChange={(e) => setOauthClientSecretEnv(e.target.value)} className={FIELD} />
                     </Field>
-                    <p className="text-caption leading-relaxed text-neutral-700 sm:col-span-2">
+                    <p className="text-caption text-neutral-700 sm:col-span-2">
                       Leave both empty for dynamic registration. Otherwise use callback{" "}
                       <code className="rounded-mark bg-background px-1 py-0.5 text-[0.9em] [overflow-wrap:anywhere]">
                         {typeof window === "undefined" ? "" : window.location.origin}/auth/mcp/{name || "<name>"}/callback
@@ -204,16 +206,16 @@ export function McpCard({ onSessionExpired }: { onSessionExpired: () => void }) 
             <SaveBar label="Add server" />
           </form>
         </details>
-        <p className="mx-0.5 text-caption leading-relaxed text-neutral-700">
+        </Group>
+        <p className="text-caption text-neutral-700">
           An OAuth server needs <strong>Authorize</strong> above once it has connected. Scopes, timeouts, and tool
-          filters stay config.yaml-only.
+          filters are set in the configuration file under Settings → Advanced.
         </p>
         {error && (
           <ErrorBanner>
             {error}
           </ErrorBanner>
         )}
-      </div>
     </section>
   );
 }

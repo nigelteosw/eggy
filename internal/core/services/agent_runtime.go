@@ -33,21 +33,14 @@ var ErrModelPinned = errors.New("model is pinned by an admin")
 type modelPinnedError struct{ admins []string }
 
 func (e modelPinnedError) Error() string {
-	return "Your model is set by an admin: " + joinNames(e.admins) + "."
+	names := ports.JoinNames(e.admins)
+	if names == "" {
+		names = "an admin"
+	}
+	return "Your model is set by an admin: " + names + "."
 }
 
 func (e modelPinnedError) Is(target error) bool { return target == ErrModelPinned }
-
-// joinNames reads "a", "a or b", "a, b or c".
-func joinNames(names []string) string {
-	switch len(names) {
-	case 0:
-		return "an admin"
-	case 1:
-		return names[0]
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
-}
 
 // UseModelPins lets an admin's choice of model override a person's own.
 // adminNames says who to point them at; both read the live configuration.

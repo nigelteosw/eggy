@@ -45,6 +45,13 @@ func (s *CommandService) mcpCommand(ctx context.Context, args []string) (string,
 	if len(args) > 1 && args[0] == "list" {
 		return "Usage: /mcp list", true, nil
 	}
+	// Listing is everyone's; changing or authorizing a shared server is an
+	// admin's.
+	if len(args) > 0 && args[0] != "list" && args[0] != "show" {
+		if refusal, ok := s.requireAdmin(ctx); !ok {
+			return refusal, true, nil
+		}
+	}
 	if s.ConfigPath == "" {
 		return "MCP configuration is unavailable.", true, nil
 	}

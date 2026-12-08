@@ -183,6 +183,13 @@ func (t *approvalGatedTool) DefinitionForActions(actions []string) ports.ToolDef
 func (t *approvalGatedTool) Unwrap() ports.Tool { return t.inner }
 
 func (t *approvalGatedTool) Execute(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+	// A call the tool refuses outright is refused before the mode is read,
+	// so nobody is asked to approve what could only fail.
+	if guard, ok := t.inner.(ports.CallGuard); ok {
+		if err := guard.RefuseCall(ctx, raw); err != nil {
+			return nil, err
+		}
+	}
 	// A nil reader is the permanently-gated case and skips the lookup, so a
 	// caller that wants an unconditional gate gets one without depending on
 	// the state store being readable.

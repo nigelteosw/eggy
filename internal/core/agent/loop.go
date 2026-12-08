@@ -169,7 +169,7 @@ func (l *Loop) Run(ctx context.Context, alias, effort string, input ports.Messag
 	if !ok || target.Model == nil || target.ModelID == "" {
 		return RunResult{}, fmt.Errorf("model alias %q is not configured", alias)
 	}
-	tools, definitions := l.filteredTools(options)
+	tools, definitions := l.filteredTools(ctx, options)
 	messages := append([]ports.Message(nil), history...)
 	if strings.TrimSpace(input.Content) != "" || len(input.Parts) > 0 {
 		input.Role = ports.RoleUser
@@ -329,15 +329,15 @@ func truncatedCallResults(calls []ports.ToolCall) []ports.Message {
 // ToolDefinitions is the exact tool set a turn run with options would send to
 // the model. It is what /capabilities and /context report on, so the manifest
 // stays "only the tools actually available to the current turn".
-func (l *Loop) ToolDefinitions(options RunOptions) []ports.ToolDefinition {
-	_, definitions := l.filteredTools(options)
+func (l *Loop) ToolDefinitions(ctx context.Context, options RunOptions) []ports.ToolDefinition {
+	_, definitions := l.filteredTools(ctx, options)
 	return definitions
 }
 
 // ToolNames returns the tools available for a turn after applying the same
 // allowlist filter used for the model request.
-func (l *Loop) ToolNames(options RunOptions) []string {
-	_, definitions := l.filteredTools(options)
+func (l *Loop) ToolNames(ctx context.Context, options RunOptions) []string {
+	_, definitions := l.filteredTools(ctx, options)
 	names := make([]string, 0, len(definitions))
 	for _, definition := range definitions {
 		names = append(names, definition.Name)
@@ -346,10 +346,28 @@ func (l *Loop) ToolNames(options RunOptions) []string {
 }
 
 // filteredTools is the exact tool set one turn runs on: the live catalog
-// narrowed by the turn's allowlist. Executable tools and the definitions sent
-// to the model come from the same snapshot, so they can never disagree.
-func (l *Loop) filteredTools(options RunOptions) (map[string]ports.Tool, []ports.ToolDefinition) {
+// narrowed by the principal's role and the turn's allowlist. Executable tools
+// and the definitions sent to the model come from the same snapshot, so they
+// can never disagree.
+func (l *Loop) filteredTools(ctx context.Context, options RunOptions) (map[string]ports.Tool, []ports.ToolDefinition) {
 	tools, defs := l.resolve()
+
+	// An admin-only tool is not offered to anyone else, by any allowlist:
+	// neither its schema nor its executable reaches the turn. No principal is
+	// not an admin.
+	if !ports.IsAdmin(ctx) && slices.ContainsFunc(defs, func(d ports.ToolDefinition) bool { return d.AdminOnly }) {
+		kept := make(map[string]ports.Tool, len(tools))
+		for name, tool := range tools {
+			kept[name] = tool
+		}
+		defs = slices.DeleteFunc(slices.Clone(defs), func(d ports.ToolDefinition) bool {
+			if d.AdminOnly {
+				delete(kept, d.Name)
+			}
+			return d.AdminOnly
+		})
+		tools = kept
+	}
 
 	// Without an allowlist the turn runs on the full catalog, which never
 	// includes a tool scoped to another kind of turn.

@@ -149,10 +149,33 @@ func (t settingsTool) DescribeCall(raw json.RawMessage) string {
 	return ""
 }
 
+// adminActions write the shared config.yaml and restart Eggy, so they are an
+// admin's.
+var adminActions = map[string]bool{"add_model": true, "set_checkin_schedule": true}
+
+// RefuseCall turns a user away from an admin's action before the approval
+// gate raises a card they could not grant. Execute asks again, for the paths
+// that reach it without the gate.
+func (t settingsTool) RefuseCall(ctx context.Context, raw json.RawMessage) error {
+	var input struct {
+		Action string `json:"action"`
+	}
+	if json.Unmarshal(raw, &input) != nil || !adminActions[input.Action] {
+		return nil
+	}
+	if refusal, ok := t.s.requireAdmin(ctx); !ok {
+		return errors.New(refusal)
+	}
+	return nil
+}
+
 func (t settingsTool) Execute(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 	var input settingsToolInput
 	if err := json.Unmarshal(raw, &input); err != nil {
 		return nil, fmt.Errorf("decode settings input: %w", err)
+	}
+	if err := t.RefuseCall(ctx, raw); err != nil {
+		return nil, err
 	}
 	if t.s.AgentRuntime == nil {
 		return nil, errors.New("settings are unavailable")
@@ -179,7 +202,7 @@ func (t settingsTool) Execute(ctx context.Context, raw json.RawMessage) (json.Ra
 	case "set_checkins":
 		return t.setCheckins(ctx, input.On)
 	case "set_checkin_schedule":
-		return t.setCheckinSchedule(input)
+		return t.setCheckinSchedule(ctx, input)
 	case "show_theme":
 		return t.showTheme(ctx)
 	case "set_theme":
@@ -334,7 +357,7 @@ func (t settingsTool) add(ctx context.Context, input settingsToolInput) (json.Ra
 		return nil, err
 	}
 	added := fmt.Sprintf("Added %s -> %s %s.", alias, provider, modelID)
-	restart, restarting := Restart(t.s.Restarter, t.s.ConfigPath, t.s.Getenv)
+	restart, restarting := Restart(ctx, t.s.Restarter, t.s.ConfigPath, t.s.Getenv, t.s.AdminNames)
 	if !restarting {
 		return json.Marshal(map[string]string{"result": added + " It becomes selectable after a restart, which did not happen: " + restart})
 	}
@@ -690,7 +713,7 @@ func (t settingsTool) setCheckins(ctx context.Context, on *bool) (json.RawMessag
 // replaces the interval and active hours whole -- a blank interval means off --
 // so every field the call leaves out is filled from the file first; otherwise
 // "check in every hour" would also clear the hours someone set.
-func (t settingsTool) setCheckinSchedule(input settingsToolInput) (json.RawMessage, error) {
+func (t settingsTool) setCheckinSchedule(ctx context.Context, input settingsToolInput) (json.RawMessage, error) {
 	if input.Interval == nil && input.ActiveHours == nil && input.Instruction == nil {
 		return nil, errors.New("set_checkin_schedule needs an interval, active_hours or instruction")
 	}
@@ -732,7 +755,7 @@ func (t settingsTool) setCheckinSchedule(input settingsToolInput) (json.RawMessa
 	if interval == "" {
 		saved = "Check-ins are off for everyone."
 	}
-	restart, restarting := Restart(t.s.Restarter, t.s.ConfigPath, t.s.Getenv)
+	restart, restarting := Restart(ctx, t.s.Restarter, t.s.ConfigPath, t.s.Getenv, t.s.AdminNames)
 	if !restarting {
 		return result(saved + " It applies after a restart, which did not happen: " + restart)
 	}

@@ -87,9 +87,12 @@ func serveAgentRunner(svc AgentRunnerService) *http.ServeMux {
 	return mux
 }
 
+// do calls an agent runner route as an admin, as the session guard in front
+// of every one of them would have it; the guard itself is tested elsewhere.
 func do(t *testing.T, mux *http.ServeMux, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req = req.WithContext(ports.WithPrincipal(req.Context(), ports.Principal{AccountID: "owner", Admin: true}))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)

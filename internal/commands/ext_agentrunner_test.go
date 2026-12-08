@@ -45,7 +45,7 @@ func (f *fakeCode) SetRepositoryEnabled(_ context.Context, name string, enabled 
 }
 
 func telegramCtx() context.Context {
-	return destination.With(context.Background(), destination.Destination{Kind: destination.Telegram})
+	return destination.With(adminCtx(), destination.Destination{Kind: destination.Telegram})
 }
 
 func TestCodeCommandGrammar(t *testing.T) {
@@ -86,7 +86,7 @@ func TestCodeCommandGrammar(t *testing.T) {
 func TestCodeRunRefusedFromDiscord(t *testing.T) {
 	fake := &fakeCode{}
 	svc := New(Options{Code: fake})
-	ctx := destination.With(context.Background(), destination.Destination{Kind: destination.Discord})
+	ctx := destination.With(adminCtx(), destination.Destination{Kind: destination.Discord})
 	out, _, _ := svc.Execute(ctx, "/code run eggy do it")
 	if !strings.Contains(out, "can't be started from Discord") || len(fake.started) != 0 {
 		t.Fatalf("discord run: out=%q started=%v", out, fake.started)

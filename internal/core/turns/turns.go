@@ -105,7 +105,7 @@ func (s *Service) ScheduledTurn(ctx context.Context, text string) error {
 // the tool returns a zero response, which the caller reads as "no decision".
 func (s *Service) HeartbeatTurn(ctx context.Context, text string, includeRecentHistory bool) (services.HeartbeatResponse, error) {
 	ctx, response := services.WithHeartbeatResponse(ctx)
-	err := s.run(ctx, ports.Message{Role: ports.RoleUser, Content: text}, heartbeatTools(), Policy{
+	err := s.run(ctx, ports.Message{Role: ports.RoleUser, Content: text}, HeartbeatTools(), Policy{
 		Extra:                []ports.Message{agent.HeartbeatTurnMessage()},
 		SuppressSilentReply:  true,
 		IncludeWatchDocument: true,

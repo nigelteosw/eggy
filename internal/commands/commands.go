@@ -112,6 +112,9 @@ type Options struct {
 	// the process environment does not carry. /restart pre-flights the config
 	// with it so the check answers the same question startup will.
 	Getenv func(string) string
+	// AdminNames is who a refusal points a user at: the admins' display
+	// names as the configuration has them now. Nil names nobody.
+	AdminNames func() []string
 }
 
 // CommandService embeds Options rather than restating every collaborator as a
@@ -161,6 +164,13 @@ func (s *CommandService) Execute(ctx context.Context, input string) (string, boo
 			return "Usage: /" + name, true, nil
 		}
 	}
+	// An admin-only command is refused here, before it runs, for anyone
+	// else. /code without the agent runner says it is off instead.
+	if commandAdminOnly(name) && s.offered(name) {
+		if refusal, ok := s.requireAdmin(ctx); !ok {
+			return refusal, true, nil
+		}
+	}
 	switch name {
 	case "menu", "settings":
 		panel, err := s.Control(ctx, name)
@@ -174,7 +184,7 @@ func (s *CommandService) Execute(ctx context.Context, input string) (string, boo
 		}
 		return "Hi, I'm Eggy. Send me anything, or use /menu for the controls. /web opens the web panel with a one-tap sign-in link.", true, nil
 	case "help":
-		return s.help(args), true, nil
+		return s.help(ctx, args), true, nil
 	case "status":
 		return s.status(ctx)
 	case "stop":
@@ -204,7 +214,7 @@ func (s *CommandService) Execute(ctx context.Context, input string) (string, boo
 		}
 		return s.modeCommand(ctx, strings.Join(args, " "))
 	case "restart":
-		return s.restartCommand()
+		return s.restartCommand(ctx)
 	case "soul":
 		return s.soulCommand(ctx)
 	case "heartbeat":
@@ -225,8 +235,8 @@ func (s *CommandService) Execute(ctx context.Context, input string) (string, boo
 
 // restartCommand is /restart. The work is in Restart below, which the panel's
 // restart button calls too: one restart authority, two views onto it.
-func (s *CommandService) restartCommand() (string, bool, error) {
-	message, _ := Restart(s.Restarter, s.ConfigPath, s.Getenv)
+func (s *CommandService) restartCommand(ctx context.Context) (string, bool, error) {
+	message, _ := Restart(ctx, s.Restarter, s.ConfigPath, s.Getenv, s.AdminNames)
 	return message, true, nil
 }
 
@@ -244,7 +254,17 @@ const RestartMessage = "Restarting. Config is reloaded from disk; anything runni
 // reason the new file would not have started. getenv is the daemon's own
 // lookup so the check sees .env, exactly as startup will; nil falls back to
 // the process environment.
-func Restart(restarter Restarter, configPath string, getenv func(string) string) (string, bool) {
+//
+// Restarting is an admin's, and the check is here so both surfaces share it:
+// a principal on ctx that is not an admin is refused, naming adminNames.
+func Restart(ctx context.Context, restarter Restarter, configPath string, getenv func(string) string, adminNames func() []string) (string, bool) {
+	if !ports.IsAdmin(ctx) {
+		var names []string
+		if adminNames != nil {
+			names = adminNames()
+		}
+		return ports.AdminRefusal(names), false
+	}
 	if restarter == nil {
 		return "Restarting is unavailable.", false
 	}

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"strings"
 
 	"github.com/nigelteosw/eggy/internal/ports"
@@ -11,22 +12,31 @@ import (
 var telegramCommands = []struct {
 	Name, Description, Group string
 	NoArgs                   bool
+	// AdminOnly refuses the whole command for anyone but an admin, before it
+	// runs, and leaves it out of their /help and slash menu. Every entry
+	// says so explicitly; a test fails on one that does not. A command open
+	// to everyone with some admin-only subcommands (/mcp, /google, /model)
+	// is false here and checks those inside its handler with requireAdmin.
+	AdminOnly bool
 }{
-	{"menu", "Open Eggy's Telegram controls", "Conversation", true},
-	{"settings", "Open your personal settings", "Personal settings", true},
-	{"help", "Show commands or help for a topic", "Conversation", false},
-	{"status", "Show brief operational status", "Conversation", true},
-	{"stop", "Stop the turn in the current conversation", "Conversation", true},
-	{"clear", "Clear recent history; preserve durable memory", "Conversation", true},
-	{"soul", "Show Eggy's soul and how to change it", "Conversation", true},
-	{"model", "Select your model, effort and thinking; browse shared models", "Personal settings", false},
-	{"mcp", "Configure and authorize shared MCP servers", "Shared administration", false},
-	{"web", "Send a one-tap sign-in link to the web panel", "Conversation", true},
-	{"google", "Configure and authorize shared Google Workspace", "Shared administration", false},
-	{"mode", "Set your approval mode: strict, normal or auto", "Personal settings", false},
-	{"heartbeat", "Turn your check-ins on or off", "Personal settings", false},
-	{"plugin", "Add marketplaces and install skills after review", "Shared administration", false},
-	{"restart", "Reload shared config for everyone", "Shared administration", true},
+	{Name: "menu", Description: "Open Eggy's Telegram controls", Group: "Conversation", NoArgs: true, AdminOnly: false},
+	{Name: "settings", Description: "Open your personal settings", Group: "Personal settings", NoArgs: true, AdminOnly: false},
+	{Name: "help", Description: "Show commands or help for a topic", Group: "Conversation", AdminOnly: false},
+	{Name: "status", Description: "Show brief operational status", Group: "Conversation", NoArgs: true, AdminOnly: false},
+	{Name: "stop", Description: "Stop the turn in the current conversation", Group: "Conversation", NoArgs: true, AdminOnly: false},
+	{Name: "clear", Description: "Clear recent history; preserve durable memory", Group: "Conversation", NoArgs: true, AdminOnly: false},
+	{Name: "soul", Description: "Show Eggy's soul and how to change it", Group: "Conversation", NoArgs: true, AdminOnly: false},
+	{Name: "model", Description: "Select your model, effort and thinking; browse shared models", Group: "Personal settings", AdminOnly: false},
+	{Name: "mcp", Description: "Configure and authorize shared MCP servers", Group: "Shared administration", AdminOnly: false},
+	{Name: "web", Description: "Send a one-tap sign-in link to the web panel", Group: "Conversation", NoArgs: true, AdminOnly: false},
+	{Name: "google", Description: "Configure and authorize shared Google Workspace", Group: "Shared administration", AdminOnly: false},
+	{Name: "mode", Description: "Set your approval mode: strict, normal or auto", Group: "Personal settings", AdminOnly: false},
+	{Name: "heartbeat", Description: "Turn your check-ins on or off", Group: "Personal settings", AdminOnly: false},
+	{Name: "plugin", Description: "Add marketplaces and install skills after review", Group: "Shared administration", AdminOnly: false},
+	{Name: "restart", Description: "Reload shared config for everyone", Group: "Shared administration", NoArgs: true, AdminOnly: true},
+	// /code exists only while the agent runner runs; Suggestions, /help and
+	// CommandNames leave it out otherwise.
+	{Name: "code", Description: codeDescription, Group: "Shared administration", AdminOnly: true},
 }
 
 const soulDescription = "Show Eggy's soul and how to change it"
@@ -38,14 +48,50 @@ const modeUsage = "Usage: /mode [strict|normal|auto]"
 // CommandNames is every command Telegram accepts when typed, including /code
 // when the coding extension runs. The menu is a subset of it.
 func CommandNames(code bool) map[string]bool {
-	names := make(map[string]bool, len(telegramCommands)+1)
+	names := make(map[string]bool, len(telegramCommands))
 	for _, command := range telegramCommands {
+		if command.Name == "code" && !code {
+			continue
+		}
 		names[command.Name] = true
 	}
-	if code {
-		names["code"] = true
-	}
 	return names
+}
+
+// commandAdminOnly reports whether the table marks name admin-only.
+func commandAdminOnly(name string) bool {
+	for _, command := range telegramCommands {
+		if command.Name == name {
+			return command.AdminOnly
+		}
+	}
+	return false
+}
+
+// offered reports whether this deployment answers the command at all: /code
+// needs the agent runner and /plugin the marketplace.
+func (s *CommandService) offered(name string) bool {
+	switch name {
+	case "code":
+		return s.Code != nil
+	case "plugin":
+		return s.Marketplace != nil
+	}
+	return true
+}
+
+// requireAdmin is the one role check for a command or subcommand. It returns
+// the refusal to reply with, naming the admins, and false when the principal
+// on ctx is not an admin.
+func (s *CommandService) requireAdmin(ctx context.Context) (string, bool) {
+	if ports.IsAdmin(ctx) {
+		return "", true
+	}
+	var names []string
+	if s.AdminNames != nil {
+		names = s.AdminNames()
+	}
+	return ports.AdminRefusal(names), false
 }
 
 // HelpText is the short overview: what a person does most, in my voice, with
@@ -65,7 +111,7 @@ func HelpText() string {
 	}, "\n")
 }
 
-func (s *CommandService) help(args []string) string {
+func (s *CommandService) help(ctx context.Context, args []string) string {
 	if len(args) == 0 {
 		return HelpText()
 	}
@@ -98,8 +144,9 @@ func (s *CommandService) help(args []string) string {
 		text = heartbeatUsage + "\n\nCheck-ins are personal and off until you turn them on. When they're on, I look at your watch list on the deployment's cadence and message you only when something needs you. How often I check, and between which hours, is shared and set in the web panel (Settings → Check-ins).\nExample: /heartbeat on\nNext: tell me what you're waiting on, and I'll add it to your watch list."
 	case "admin":
 		lines := []string{"These change things for everyone who uses me:", ""}
+		admin := ports.IsAdmin(ctx)
 		for _, command := range telegramCommands {
-			if command.Group == "Shared administration" {
+			if command.Group == "Shared administration" && s.offered(command.Name) && (admin || !command.AdminOnly) {
 				lines = append(lines, "/"+command.Name+" -- "+command.Description)
 			}
 		}

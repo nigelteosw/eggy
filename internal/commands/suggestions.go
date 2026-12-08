@@ -21,19 +21,17 @@ type Suggestion struct {
 	Kind        string `json:"kind"`
 }
 
-// Suggestions is the one slash list: every command this deployment answers,
-// then every enabled skill. Telegram's / menu and the web composer both draw
+// Suggestions is the one slash list: every command this deployment answers
+// that the principal on ctx may run, then every enabled skill. Telegram's / menu and the web composer both draw
 // it, so the two surfaces cannot offer different things.
 func (s *CommandService) Suggestions(ctx context.Context) []Suggestion {
 	out := make([]Suggestion, 0, len(telegramCommands)+2)
+	admin := ports.IsAdmin(ctx)
 	for _, command := range telegramCommands {
-		if command.Name == "plugin" && s.Marketplace == nil {
+		if !s.offered(command.Name) || (command.AdminOnly && !admin) {
 			continue
 		}
 		out = append(out, Suggestion{Name: command.Name, Description: command.Description, Kind: "command"})
-	}
-	if s.Code != nil {
-		out = append(out, Suggestion{Name: "code", Description: codeDescription, Kind: "command"})
 	}
 	for _, skill := range s.enabledSkills(ctx) {
 		description := skill.Description

@@ -256,12 +256,19 @@ func (b *appBuilder) wireModels() error {
 	// An admin's pin of someone's model is read from the config as it is now,
 	// like membership, so it applies without a restart.
 	pins := accountDirectory{configPath: b.options.ConfigPath, initial: b.config}
-	b.app.runtime.UseModelPins(pins.ModelPin, pins.AdminNames)
+	b.app.runtime.UseModelPins(pins.ModelPin, b.adminNames)
 	// One discovery, shared by both surfaces: the panel's browse control and
 	// /model available must not be able to disagree about what a provider
 	// serves or about which providers opted in.
 	b.discovery = newModelDiscovery(cfg, catalog.providers)
 	return nil
+}
+
+// adminNames is who a refusal points a user at: the admins' display names as
+// config.yaml has them now. Every refusal -- model pins, chat commands, tools
+// -- reads this one source.
+func (b *appBuilder) adminNames() []string {
+	return accountDirectory{configPath: b.options.ConfigPath, initial: b.config}.AdminNames()
 }
 
 // registerCoreTools registers the tools every deployment has, then the
@@ -277,7 +284,7 @@ func (b *appBuilder) registerCoreTools() error {
 		services.NewCurrentTimeTool(b.options.Now, app.location, b.config.Agent.Timezone),
 		services.NewRecallConversationTool(b.stores.database, b.secretGuard()),
 	}
-	tools = append(tools, services.NewContextTools(contextStore, b.secretGuard())...)
+	tools = append(tools, services.NewContextTools(contextStore, b.secretGuard(), b.adminNames)...)
 	tools = append(tools, services.NewHeartbeatTools(contextStore, b.secretGuard())...)
 	tools = append(tools, services.NewSkillTools(b.skills)...)
 	if err := b.gate(tools...); err != nil {
@@ -458,6 +465,7 @@ func (b *appBuilder) wireLoop() error {
 func (b *appBuilder) wireCommands() error {
 	app, cfg, options := b.app, b.config, b.options
 	app.commands = commands.New(commands.Options{
+		AdminNames:     b.adminNames,
 		Code:           codeRunnerFor(app.agentRunner),
 		Marketplace:    commandsMarketplaceFor(b.marketplace),
 		Skills:         b.skills,
@@ -588,7 +596,7 @@ func (b *appBuilder) wireHTTP() error {
 		GoogleCallback: b.google.callbackRoute(),
 		Web:            panel.NewWebHandler(b.options.ConfigPath, webConfig),
 	})
-	b.telegram.registerCommands(context.Background(), app.logger, app.commands.Suggestions(context.Background()))
+	b.telegram.registerCommands(context.Background(), app.logger, app.commands)
 	return nil
 }
 

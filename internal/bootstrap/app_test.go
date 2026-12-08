@@ -41,8 +41,8 @@ func TestNewAppRegistersMCPToolsOnlyForDirectOwnerTurns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	direct := app.loop.ToolNames(agent.RunOptions{})
-	scheduled := app.loop.ToolNames(turns.ScheduledTools())
+	direct := app.loop.ToolNames(ownerCtx(), agent.RunOptions{})
+	scheduled := app.loop.ToolNames(ownerCtx(), turns.ScheduledTools())
 	if !slices.Contains(direct, "railway__list_projects") || slices.Contains(scheduled, "railway__list_projects") {
 		t.Fatalf("direct=%v scheduled=%v mcp_status=%#v mcp_tools=%v", direct, scheduled, app.mcp.Statuses(), toolDefinitionNames(app.mcp.Tools()))
 	}
@@ -242,8 +242,8 @@ func TestNewAppOpensDurableMemoryAndRegistersTextRecallWithoutEmbeddings(t *test
 	if app.database == nil {
 		t.Fatal("durable memory store is nil")
 	}
-	if !slices.Contains(app.loop.ToolNames(agent.RunOptions{}), "recall_conversation") {
-		t.Fatalf("registered tools=%v", app.loop.ToolNames(agent.RunOptions{}))
+	if !slices.Contains(app.loop.ToolNames(ownerCtx(), agent.RunOptions{}), "recall_conversation") {
+		t.Fatalf("registered tools=%v", app.loop.ToolNames(ownerCtx(), agent.RunOptions{}))
 	}
 }
 

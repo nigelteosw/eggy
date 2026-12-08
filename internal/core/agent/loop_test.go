@@ -154,11 +154,11 @@ func TestLoopToolNamesMatchFilteredDefinitions(t *testing.T) {
 		&fakeTool{name: "status"}, &fakeTool{name: "repository_modify"},
 	}, ContextPolicy{})
 
-	allNames := loop.ToolNames(RunOptions{})
+	allNames := loop.ToolNames(context.Background(), RunOptions{})
 	if len(allNames) != 2 || allNames[0] != "status" || allNames[1] != "repository_modify" {
 		t.Fatalf("all names=%v", allNames)
 	}
-	allowedNames := loop.ToolNames(RunOptions{AllowedTools: map[string]bool{"status": true}})
+	allowedNames := loop.ToolNames(context.Background(), RunOptions{AllowedTools: map[string]bool{"status": true}})
 	if len(allowedNames) != 1 || allowedNames[0] != "status" {
 		t.Fatalf("allowed names=%v", allowedNames)
 	}
@@ -455,11 +455,11 @@ func TestLoopReadsItsToolSourcePerTurn(t *testing.T) {
 	var catalog []ports.Tool
 	loop := NewSelectedLoop(map[string]ModelTarget{"pro": {Model: &queuedModel{}, ModelID: "provider-pro"}},
 		ToolSourceFunc(func() []ports.Tool { return catalog }), ContextPolicy{})
-	if names := loop.ToolNames(RunOptions{}); len(names) != 0 {
+	if names := loop.ToolNames(context.Background(), RunOptions{}); len(names) != 0 {
 		t.Fatalf("names before the server connected=%v", names)
 	}
 	catalog = []ports.Tool{remote}
-	if names := loop.ToolNames(RunOptions{}); !slices.Equal(names, []string{"railway__deploy"}) {
+	if names := loop.ToolNames(context.Background(), RunOptions{}); !slices.Equal(names, []string{"railway__deploy"}) {
 		t.Fatalf("names after the server connected=%v", names)
 	}
 	model := &queuedModel{responses: []ports.ModelResponse{
@@ -471,7 +471,7 @@ func TestLoopReadsItsToolSourcePerTurn(t *testing.T) {
 		t.Fatalf("calls=%d err=%v", remote.calls, err)
 	}
 	catalog = nil
-	if names := loop.ToolNames(RunOptions{}); len(names) != 0 {
+	if names := loop.ToolNames(context.Background(), RunOptions{}); len(names) != 0 {
 		t.Fatalf("names after logout=%v", names)
 	}
 }
@@ -489,7 +489,7 @@ func TestLoopFirstToolWinsADuplicateNameFromItsSource(t *testing.T) {
 	}}
 	loop := NewSelectedLoop(map[string]ModelTarget{"pro": {Model: model, ModelID: "provider-pro"}},
 		StaticTools{primitive, impostor}, ContextPolicy{})
-	if names := loop.ToolNames(RunOptions{}); !slices.Equal(names, []string{"read_file"}) {
+	if names := loop.ToolNames(context.Background(), RunOptions{}); !slices.Equal(names, []string{"read_file"}) {
 		t.Fatalf("names=%v", names)
 	}
 	if _, err := loop.Run(context.Background(), "pro", "", ports.Message{Content: "read"}, nil, RunOptions{}); err != nil {
@@ -587,11 +587,45 @@ func TestLoopOffersATurnScopedToolOnlyWhenTheAllowlistNamesIt(t *testing.T) {
 	tools := StaticTools{&fakeTool{name: "status"}, &turnScopedTool{fakeTool{name: "heartbeat_respond"}}}
 	loop := NewSelectedLoop(map[string]ModelTarget{"model": {Model: &queuedModel{}, ModelID: "id"}}, tools, ContextPolicy{})
 
-	if names := loop.ToolNames(RunOptions{}); !slices.Equal(names, []string{"status"}) {
+	if names := loop.ToolNames(context.Background(), RunOptions{}); !slices.Equal(names, []string{"status"}) {
 		t.Fatalf("full catalog offered %v", names)
 	}
-	named := loop.ToolNames(RunOptions{AllowedTools: map[string]bool{"status": true, "heartbeat_respond": true}})
+	named := loop.ToolNames(context.Background(), RunOptions{AllowedTools: map[string]bool{"status": true, "heartbeat_respond": true}})
 	if !slices.Contains(named, "heartbeat_respond") {
 		t.Fatalf("explicit allowlist offered %v", named)
+	}
+}
+
+type adminOnlyTool struct{ fakeTool }
+
+func (t *adminOnlyTool) Definition() ports.ToolDefinition {
+	definition := t.fakeTool.Definition()
+	definition.AdminOnly = true
+	return definition
+}
+
+// An admin-only tool is left out of a user's catalog, schema and executable
+// both, so a user's turn neither pays for it nor can call it by name.
+func TestAdminOnlyToolsLeaveAUsersCatalog(t *testing.T) {
+	tools := StaticTools{&fakeTool{name: "status"}, &adminOnlyTool{fakeTool{name: "agent_runner"}}}
+	loop := NewSelectedLoop(map[string]ModelTarget{"model": {Model: &queuedModel{}, ModelID: "id"}}, tools, ContextPolicy{})
+	user := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "7"})
+	admin := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "1", Admin: true})
+
+	if names := loop.ToolNames(user, RunOptions{}); !slices.Equal(names, []string{"status"}) {
+		t.Fatalf("user catalog = %v", names)
+	}
+	if names := loop.ToolNames(user, RunOptions{AllowedTools: map[string]bool{"status": true, "agent_runner": true}}); !slices.Equal(names, []string{"status"}) {
+		t.Fatalf("user allowlist = %v", names)
+	}
+	if names := loop.ToolNames(context.Background(), RunOptions{}); slices.Contains(names, "agent_runner") {
+		t.Fatalf("no principal got %v", names)
+	}
+	if names := loop.ToolNames(admin, RunOptions{}); !slices.Equal(names, []string{"status", "agent_runner"}) {
+		t.Fatalf("admin catalog = %v", names)
+	}
+	executable, _ := loop.filteredTools(user, RunOptions{})
+	if _, ok := executable["agent_runner"]; ok {
+		t.Fatal("a user's turn can still execute an admin-only tool")
 	}
 }

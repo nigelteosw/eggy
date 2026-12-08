@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/nigelteosw/eggy/internal/config"
@@ -35,7 +36,7 @@ func TestAgentRunnerDisabledRegistersNothing(t *testing.T) {
 	if app.agentRunner != nil {
 		t.Fatal("a disabled agent runner built a service")
 	}
-	direct := app.loop.ToolNames(agent.RunOptions{})
+	direct := app.loop.ToolNames(ownerCtx(), agent.RunOptions{})
 	if slices.Contains(direct, "agent_runner") {
 		t.Fatalf("disabled agent runner advertised its tool: %v", direct)
 	}
@@ -49,7 +50,7 @@ func TestAgentRunnerEnabledOffersStatusToolOnlyToOwnerTurns(t *testing.T) {
 	if app.agentRunner == nil || app.commands.Code == nil {
 		t.Fatal("enabled agent runner is not wired")
 	}
-	direct := app.loop.ToolNames(agent.RunOptions{})
+	direct := app.loop.ToolNames(ownerCtx(), agent.RunOptions{})
 	if !slices.Contains(direct, "agent_runner") {
 		t.Fatalf("owner turns lack agent_runner: %v", direct)
 	}
@@ -58,9 +59,58 @@ func TestAgentRunnerEnabledOffersStatusToolOnlyToOwnerTurns(t *testing.T) {
 			t.Fatalf("coding tool %q is in the owner catalog: %v", name, direct)
 		}
 	}
-	scheduled := app.loop.ToolNames(turns.ScheduledTools())
+	scheduled := app.loop.ToolNames(ownerCtx(), turns.ScheduledTools())
 	if slices.Contains(scheduled, "agent_runner") {
 		t.Fatalf("unprompted turns can reach agent_runner: %v", scheduled)
+	}
+}
+
+// The agent runner is an admin's: an admin's turn is offered agent_runner, a
+// user's catalog leaves it out and pays nothing for its schema.
+func TestAdminTurnCatalogKeepsAgentRunner(t *testing.T) {
+	app := appWithAgentRunner(t, true)
+	admin := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42", Admin: true})
+	user := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "7"})
+	if names := app.loop.ToolNames(admin, agent.RunOptions{}); !slices.Contains(names, "agent_runner") {
+		t.Fatalf("admin catalog lacks agent_runner: %v", names)
+	}
+	userNames := app.loop.ToolNames(user, agent.RunOptions{})
+	if slices.Contains(userNames, "agent_runner") {
+		t.Fatalf("user catalog offers agent_runner: %v", userNames)
+	}
+	if !slices.Contains(userNames, "memory") || !slices.Contains(userNames, "settings") {
+		t.Fatalf("user catalog lost ordinary tools: %v", userNames)
+	}
+}
+
+// A scheduled turn carries its owner's real role, so an admin's schedule runs
+// as an admin. What keeps an unprompted turn away from admin-only tools is
+// its allowlist, which must name none of them -- checked against every tool
+// an admin's turn could be offered.
+func TestScheduledAndHeartbeatAllowlistsHoldNoAdminOnlyTool(t *testing.T) {
+	app := appWithAgentRunner(t, true)
+	admin := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42", Admin: true})
+	adminOnly := map[string]bool{}
+	for _, definition := range app.loop.ToolDefinitions(admin, agent.RunOptions{}) {
+		if definition.AdminOnly {
+			adminOnly[definition.Name] = true
+		}
+	}
+	if !adminOnly["agent_runner"] {
+		t.Fatalf("agent_runner is not declared admin-only: %v", adminOnly)
+	}
+	for kind, options := range map[string]agent.RunOptions{"scheduled": turns.ScheduledTools(), "heartbeat": turns.HeartbeatTools(), "read-only": turns.ReadOnlyTools()} {
+		for name := range options.AllowedTools {
+			tool, _, _ := strings.Cut(name, ":")
+			if adminOnly[tool] {
+				t.Fatalf("%s allowlist names admin-only tool %q", kind, name)
+			}
+		}
+		for _, name := range app.loop.ToolNames(admin, options) {
+			if adminOnly[name] {
+				t.Fatalf("%s turn for an admin offers admin-only %q", kind, name)
+			}
+		}
 	}
 }
 

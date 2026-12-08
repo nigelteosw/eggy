@@ -18,9 +18,9 @@ const restartToApply = "Restart Eggy for this to take effect: use Advanced -> Re
 // the pre-flight that refuses a config which would not load -- lives in
 // internal/commands, so the button and the command cannot disagree about when
 // a restart is safe.
-func newRestartHandler(restarter commands.Restarter, configPath string, getenv func(string) string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		message, restarting := commands.Restart(restarter, configPath, getenv)
+func newRestartHandler(restarter commands.Restarter, configPath string, getenv func(string) string, accounts AccountDirectory) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		message, restarting := commands.Restart(r.Context(), restarter, configPath, getenv, func() []string { return adminNames(accounts) })
 		if !restarting {
 			// A rejected restart is the useful one: the body is why the
 			// config would not have started, which is what the owner edits

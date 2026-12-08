@@ -97,3 +97,18 @@ func TestMCPListLabelsServersFromAPlugin(t *testing.T) {
 		t.Fatalf("headers = %v, want no From column with the marketplace off", plain.TableHeaders)
 	}
 }
+
+// A user's plan with an MCP server is refused as an admin action, naming who
+// can install it, not as a server error.
+func TestMarketplaceRefusalForAUserNamesTheAdmins(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeMarketplaceRefusal(rec, ports.ErrAdminOnly, nil)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "That needs an Eggy admin.") {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	writeMarketplaceRefusal(rec, ErrMarketplaceDigest, nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("other failures changed: %d", rec.Code)
+	}
+}

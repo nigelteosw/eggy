@@ -274,7 +274,7 @@ func newHarness(t *testing.T) harness {
 		skills:   &fakeSkills{skills: map[string]*fakeSkill{}},
 		mcp:      &fakeMCP{servers: map[string]fakeServer{}},
 		installs: &fakeInstalls{rows: map[string]ports.MarketplaceInstall{}},
-		ctx:      ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "a"}),
+		ctx:      ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "a", Admin: true}),
 	}
 	svc, err := New(Options{
 		Sources: func() ([]Source, error) {
@@ -586,5 +586,66 @@ func TestOwnerOfMCPServer(t *testing.T) {
 	}
 	if got := h.svc.OwnerOf("hand-added"); got != "" {
 		t.Fatalf("OwnerOf hand-added = %q, want empty", got)
+	}
+}
+
+// A plan that brings an MCP server changes what Eggy can reach for everyone,
+// so a user is refused it at install, at update and at re-enable -- at the
+// executor, whatever the review showed -- and nothing is written.
+func TestUserCannotInstallAPlanWithAnMCPServer(t *testing.T) {
+	h := newHarness(t)
+	user := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "u"})
+	if _, err := h.svc.Install(user, h.approve(t, deployReq())); !errors.Is(err, ports.ErrAdminOnly) {
+		t.Fatalf("install err = %v", err)
+	}
+	if len(h.skills.skills) != 0 || len(h.mcp.servers) != 0 || len(h.installs.rows) != 0 {
+		t.Fatal("a refused install wrote something")
+	}
+
+	inst, err := h.svc.Install(h.ctx, h.approve(t, deployReq()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.fetch.refs["o/team@main"] = sha2Commit
+	h.fetch.trees["o/team@"+sha2Commit] = deployRepo("Fill forms v2.")
+	req := ApproveRequest{PlanRequest: PlanRequest{Source: "team", Item: "deploy-tools", InstallID: inst.ID}}
+	plan, err := h.svc.Plan(h.ctx, req.PlanRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.SHA, req.Digest = plan.CatalogSHA, plan.Digest
+	if _, err := h.svc.Update(user, inst.ID, req, nil); !errors.Is(err, ports.ErrAdminOnly) {
+		t.Fatalf("update err = %v", err)
+	}
+	if h.skills.skills["pdf"].body == "Fill forms v2." {
+		t.Fatal("a refused update wrote the skill")
+	}
+
+	// Disabling is anyone's -- it only turns things off -- but turning an
+	// install with an MCP server back on is an admin's.
+	if err := h.svc.SetDisabled(user, inst.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.SetDisabled(user, inst.ID, false); !errors.Is(err, ports.ErrAdminOnly) {
+		t.Fatalf("re-enable err = %v", err)
+	}
+	if !h.skills.skills["pdf"].disabled {
+		t.Fatal("a refused re-enable restored skills")
+	}
+	if err := h.svc.SetDisabled(h.ctx, inst.ID, false); err != nil {
+		t.Fatalf("admin re-enable: %v", err)
+	}
+}
+
+// A user may install a plan of skills alone.
+func TestUserInstallsASkillsOnlyPlan(t *testing.T) {
+	h := newHarness(t)
+	h.fetch.trees["o/team@"+sha1Commit] = memTree(map[string]string{
+		".claude-plugin/marketplace.json":    `{"name":"team","plugins":[{"name":"deploy-tools","source":"./plugins/deploy"}]}`,
+		"plugins/deploy/skills/pdf/SKILL.md": "---\nname: pdf\ndescription: Fill PDF forms\n---\n\nFill forms.\n",
+	})
+	user := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "u"})
+	if _, err := h.svc.Install(user, h.approve(t, deployReq())); err != nil {
+		t.Fatal(err)
 	}
 }

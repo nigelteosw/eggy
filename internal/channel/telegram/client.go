@@ -203,12 +203,26 @@ type BotCommand struct {
 }
 
 func (c *Client) SetCommands(ctx context.Context, commands []BotCommand) error {
-	payloadCommands := make([]map[string]string, 0, len(commands))
-	for _, command := range commands {
-		payloadCommands = append(payloadCommands, map[string]string{"command": command.Name, "description": command.Description})
-	}
-	_, err := c.call(ctx, "setMyCommands", map[string]any{"commands": payloadCommands})
+	_, err := c.call(ctx, "setMyCommands", map[string]any{"commands": commandPayload(commands)})
 	return err
+}
+
+// SetChatCommands sets the / menu for one private chat, overriding the
+// default list there: an admin's chat offers the admin's commands.
+func (c *Client) SetChatCommands(ctx context.Context, chatID int64, commands []BotCommand) error {
+	_, err := c.call(ctx, "setMyCommands", map[string]any{
+		"commands": commandPayload(commands),
+		"scope":    map[string]any{"type": "chat", "chat_id": chatID},
+	})
+	return err
+}
+
+func commandPayload(commands []BotCommand) []map[string]string {
+	out := make([]map[string]string, 0, len(commands))
+	for _, command := range commands {
+		out = append(out, map[string]string{"command": command.Name, "description": command.Description})
+	}
+	return out
 }
 
 func (c *Client) GetMe(ctx context.Context) (string, error) {

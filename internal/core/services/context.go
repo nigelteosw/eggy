@@ -80,17 +80,36 @@ var memoryToolSchema = json.RawMessage(`{"type":"object","properties":{"action":
 type memoryTool struct {
 	store ports.ContextStore
 	guard *SecretGuard
+	// adminNames names who to ask when a user tries to rewrite SOUL.md.
+	adminNames func() []string
 }
 
 // NewContextTools returns the agent's durable-memory tool surface: one tool
 // over the context documents. USER.md, MEMORY.md and WATCH.md are edited an
 // entry at a time; SOUL.md is rewritten whole, when the owner asks for a
-// change in how Eggy behaves.
-func NewContextTools(store ports.ContextStore, guard *SecretGuard) []ports.Tool {
+// change in how Eggy behaves -- by an admin only, since it is shared.
+// adminNames says who a user is pointed at; nil names nobody.
+func NewContextTools(store ports.ContextStore, guard *SecretGuard, adminNames func() []string) []ports.Tool {
 	if guard == nil {
 		guard = NewSecretGuard(nil)
 	}
-	return []ports.Tool{memoryTool{store: store, guard: guard}}
+	return []ports.Tool{memoryTool{store: store, guard: guard, adminNames: adminNames}}
+}
+
+// RefuseCall refuses a user's rewrite of SOUL.md, before the approval gate
+// could ask anyone about it. Every other file is the caller's own.
+func (t memoryTool) RefuseCall(ctx context.Context, raw json.RawMessage) error {
+	var input struct {
+		File string `json:"file"`
+	}
+	if json.Unmarshal(raw, &input) != nil || input.File != "soul" || ports.IsAdmin(ctx) {
+		return nil
+	}
+	var names []string
+	if t.adminNames != nil {
+		names = t.adminNames()
+	}
+	return errors.New(ports.AdminRefusal(names))
 }
 
 func (t memoryTool) Definition() ports.ToolDefinition {
@@ -100,9 +119,10 @@ func (t memoryTool) Definition() ports.ToolDefinition {
 	// directly, and nowhere else. That is ports.InternalTool: normal mode lets
 	// it through and strict still asks.
 	//
-	// SOUL.md is shared, so other accounts see a rewrite -- but every account
-	// can already edit it directly in the panel, the policy has the agent
-	// announce the change, and unprompted turns cannot reach this tool. See
+	// SOUL.md is shared, so other accounts see a rewrite -- but only an admin
+	// may make one (RefuseCall turns a user away before any approval), every
+	// admin can already edit it directly in the panel, the policy has the
+	// agent announce the change, and unprompted turns cannot reach it. See
 	// AGENTS.md.
 	return ports.ToolDefinition{Name: "memory", Description: memoryToolDescription, Schema: memoryToolSchema, Effect: ports.InternalTool()}
 }
@@ -141,6 +161,9 @@ func (t memoryTool) Execute(ctx context.Context, raw json.RawMessage) (json.RawM
 		return nil, err
 	}
 	if document == ports.ContextSoul {
+		if err := t.RefuseCall(ctx, raw); err != nil {
+			return nil, err
+		}
 		return t.rewriteSoul(ctx, input.Action, input.OldText, input.Text)
 	}
 	if input.Action != "remove" {

@@ -131,19 +131,39 @@ func (w telegramWiring) webhook(cfg config.Config, secrets config.Secrets, sink 
 }
 
 // registerCommands publishes the slash list (commands.Suggestions) as the
-// suggestions Telegram shows in its composer. Skills installed later appear
-// after the next restart. A failure is logged, not fatal: refusing to boot over a
-// cosmetic API call would turn a Telegram outage into an Eggy outage.
-func (w telegramWiring) registerCommands(ctx context.Context, logger *slog.Logger, list []commands.Suggestion) {
+// suggestions Telegram shows in its composer. The default list is a user's:
+// only what anyone can run. Every linked account's private chat then gets
+// its own list for its role, so an admin sees the admin commands and a
+// demoted admin stops seeing them at the next restart. Skills installed
+// later appear after the next restart. A failure is logged, not fatal:
+// refusing to boot over a cosmetic API call would turn a Telegram outage
+// into an Eggy outage.
+func (w telegramWiring) registerCommands(ctx context.Context, logger *slog.Logger, service *commands.CommandService) {
 	if w.client == nil {
 		return
 	}
-	menu := commands.TelegramMenu(list)
-	suggestions := make([]telegram.BotCommand, 0, len(menu))
-	for _, command := range menu {
-		suggestions = append(suggestions, telegram.BotCommand{Name: command.Name, Description: command.Description})
+	menu := func(admin bool) []telegram.BotCommand {
+		principal := ports.WithPrincipal(ctx, ports.Principal{AccountID: "menu", Admin: admin})
+		list := commands.TelegramMenu(service.Suggestions(principal))
+		out := make([]telegram.BotCommand, 0, len(list))
+		for _, command := range list {
+			out = append(out, telegram.BotCommand{Name: command.Name, Description: command.Description})
+		}
+		return out
 	}
-	if err := w.client.SetCommands(ctx, suggestions); err != nil {
+	if err := w.client.SetCommands(ctx, menu(false)); err != nil {
 		logger.Warn("failed to register Telegram command suggestions", "error", err)
+		return
+	}
+	if w.accounts == nil {
+		return
+	}
+	for _, account := range w.accounts.Accounts() {
+		if account.TelegramUserID == 0 {
+			continue
+		}
+		if err := w.client.SetChatCommands(ctx, account.TelegramUserID, menu(account.Admin)); err != nil {
+			logger.Warn("failed to register Telegram command suggestions for a chat", "account", account.ID, "error", err)
+		}
 	}
 }

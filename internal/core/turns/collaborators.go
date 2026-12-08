@@ -55,7 +55,7 @@ type SkillIndex interface {
 // Loop is the tool-calling loop itself.
 type Loop interface {
 	Run(ctx context.Context, alias, effort string, input ports.Message, history []ports.Message, options agent.RunOptions) (agent.RunResult, error)
-	ToolNames(options agent.RunOptions) []string
+	ToolNames(ctx context.Context, options agent.RunOptions) []string
 }
 
 // ThreadTitler auto-titles a web thread from its first message.

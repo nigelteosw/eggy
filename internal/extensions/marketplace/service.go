@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -222,6 +223,9 @@ func (s *Service) Install(ctx context.Context, req ApproveRequest) (ports.Market
 	if plan.Digest != req.Digest {
 		return ports.MarketplaceInstall{}, ErrDigestMismatch
 	}
+	if err := refuseMCPForUser(principal, plan); err != nil {
+		return ports.MarketplaceInstall{}, err
+	}
 	if len(plan.Conflicts) > 0 {
 		return ports.MarketplaceInstall{}, ConflictError{Conflicts: plan.Conflicts}
 	}
@@ -267,6 +271,16 @@ func (s *Service) Install(ctx context.Context, req ApproveRequest) (ports.Market
 		return fail(err)
 	}
 	return install, nil
+}
+
+// refuseMCPForUser is the executor's role check: a plan that brings an MCP
+// server changes what Eggy can reach for everyone, so only an admin may write
+// one, whatever the review showed. Skills alone are anyone's.
+func refuseMCPForUser(principal ports.Principal, plan Plan) error {
+	if len(plan.MCP) > 0 && !principal.Admin {
+		return ports.ErrAdminOnly
+	}
+	return nil
 }
 
 // Installs lists every install. It makes no network call, so Status is unknown
@@ -336,6 +350,13 @@ func (s *Service) Update(ctx context.Context, id string, req ApproveRequest, rep
 	scope := scopeOf(install, states)
 	plan, err := s.reviewedPlan(ctx, req, scope)
 	if err != nil {
+		return ports.MarketplaceInstall{}, err
+	}
+	principal, err := ports.PrincipalFromContext(ctx)
+	if err != nil {
+		return ports.MarketplaceInstall{}, err
+	}
+	if err := refuseMCPForUser(principal, plan); err != nil {
 		return ports.MarketplaceInstall{}, err
 	}
 	u := &update{
@@ -535,6 +556,13 @@ func (s *Service) SetDisabled(ctx context.Context, id string, disabled bool) err
 	install, err := s.opts.Store.GetInstall(ctx, id)
 	if err != nil {
 		return err
+	}
+	// Turning an install with an MCP server back on is an admin's, as
+	// installing it was. Turning one off is anyone's.
+	if !disabled && !ports.IsAdmin(ctx) && slices.ContainsFunc(install.Files, func(f ports.MarketplaceFile) bool {
+		return f.Kind == "mcp_server" && f.ContentHash != tombstoneHash
+	}) {
+		return ports.ErrAdminOnly
 	}
 	for _, f := range install.Files {
 		if f.ContentHash == tombstoneHash {

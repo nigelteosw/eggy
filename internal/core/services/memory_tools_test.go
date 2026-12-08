@@ -97,7 +97,7 @@ func TestRecallConversationRejectsInvalidInput(t *testing.T) {
 // A turn granted only memory:add is shown only add, and only the documents an
 // entry can be appended to: SOUL.md is rewritten whole, never appended.
 func TestMemoryDefinitionForAddOnlyOffersAppending(t *testing.T) {
-	scoped, ok := NewContextTools(nil, nil)[0].(interface {
+	scoped, ok := NewContextTools(nil, nil, nil)[0].(interface {
 		DefinitionForActions([]string) ports.ToolDefinition
 	})
 	if !ok {
@@ -116,7 +116,7 @@ func TestMemoryDefinitionForAddOnlyOffersAppending(t *testing.T) {
 // The gate wraps every native tool, so a narrowed definition has to pass
 // through it, or a restricted turn is shown actions it would then be refused.
 func TestApprovalGateForwardsANarrowedDefinition(t *testing.T) {
-	inner := NewContextTools(nil, nil)[0]
+	inner := NewContextTools(nil, nil, nil)[0]
 	gated := NewApprovalGatedToolIf(inner, nil, nil, RuleFor(inner.Definition()))
 	scoped, ok := gated.(interface {
 		DefinitionForActions([]string) ports.ToolDefinition

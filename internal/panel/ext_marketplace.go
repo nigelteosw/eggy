@@ -161,17 +161,17 @@ type marketplaceSourceJSON struct {
 // The sources live under their own path: /api/config/marketplace itself is the
 // generic settings section (marketplace.enabled), registered whether or not the
 // extension is running, and two handlers on one pattern panic at boot.
-func registerMarketplaceRoutes(mount mounter, svc MarketplaceService, configPath string) {
+func registerMarketplaceRoutes(mount mounter, svc MarketplaceService, configPath string, accounts AccountDirectory) {
 	mount("GET /api/config/marketplace/sources", admin, marketplaceSourcesGetRoute(configPath))
 	mount("PUT /api/config/marketplace/sources", admin, marketplaceSourcesSetRoute(configPath))
 	mount("GET /api/marketplace/sources", personal, marketplaceSourcesRoute(svc))
 	mount("GET /api/marketplace/items", personal, marketplaceItemsRoute(svc))
 	mount("POST /api/marketplace/plan", personal, marketplacePlanRoute(svc))
-	mount("POST /api/marketplace/installs", personal, marketplaceInstallRoute(svc))
+	mount("POST /api/marketplace/installs", personal, marketplaceInstallRoute(svc, accounts))
 	mount("GET /api/marketplace/installs", personal, marketplaceInstallsRoute(svc))
 	mount("POST /api/marketplace/installs/{id}/check", personal, marketplaceCheckRoute(svc))
-	mount("PUT /api/marketplace/installs/{id}", personal, marketplaceUpdateRoute(svc))
-	mount("POST /api/marketplace/installs/{id}/disabled", personal, marketplaceDisabledRoute(svc))
+	mount("PUT /api/marketplace/installs/{id}", personal, marketplaceUpdateRoute(svc, accounts))
+	mount("POST /api/marketplace/installs/{id}/disabled", personal, marketplaceDisabledRoute(svc, accounts))
 	mount("DELETE /api/marketplace/installs/{id}", personal, marketplaceRemoveRoute(svc))
 }
 
@@ -250,7 +250,7 @@ func marketplacePlanRoute(svc MarketplaceService) http.HandlerFunc {
 	}
 }
 
-func marketplaceInstallRoute(svc MarketplaceService) http.HandlerFunc {
+func marketplaceInstallRoute(svc MarketplaceService, accounts AccountDirectory) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body MarketplaceApproval
 		if err := decodeMarketplaceBody(w, r, &body); err != nil {
@@ -259,7 +259,7 @@ func marketplaceInstallRoute(svc MarketplaceService) http.HandlerFunc {
 		}
 		install, err := svc.Install(r.Context(), body)
 		if err != nil {
-			writeMarketplaceFailure(w, err)
+			writeMarketplaceRefusal(w, err, accounts)
 			return
 		}
 		writeJSON(w, install)
@@ -288,7 +288,7 @@ func marketplaceCheckRoute(svc MarketplaceService) http.HandlerFunc {
 	}
 }
 
-func marketplaceUpdateRoute(svc MarketplaceService) http.HandlerFunc {
+func marketplaceUpdateRoute(svc MarketplaceService, accounts AccountDirectory) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			MarketplaceApproval
@@ -300,14 +300,14 @@ func marketplaceUpdateRoute(svc MarketplaceService) http.HandlerFunc {
 		}
 		install, err := svc.Update(r.Context(), r.PathValue("id"), body.MarketplaceApproval, body.ReplaceEdited)
 		if err != nil {
-			writeMarketplaceFailure(w, err)
+			writeMarketplaceRefusal(w, err, accounts)
 			return
 		}
 		writeJSON(w, install)
 	}
 }
 
-func marketplaceDisabledRoute(svc MarketplaceService) http.HandlerFunc {
+func marketplaceDisabledRoute(svc MarketplaceService, accounts AccountDirectory) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Disabled bool `json:"disabled"`
@@ -317,7 +317,7 @@ func marketplaceDisabledRoute(svc MarketplaceService) http.HandlerFunc {
 			return
 		}
 		if err := svc.SetDisabled(r.Context(), r.PathValue("id"), body.Disabled); err != nil {
-			writeMarketplaceFailure(w, err)
+			writeMarketplaceRefusal(w, err, accounts)
 			return
 		}
 		writeJSON(w, map[string]any{"disabled": body.Disabled})
@@ -345,6 +345,17 @@ func marketplaceRemoveRoute(svc MarketplaceService) http.HandlerFunc {
 
 func decodeMarketplaceBody(w http.ResponseWriter, r *http.Request, into any) error {
 	return json.NewDecoder(http.MaxBytesReader(w, r.Body, marketplaceRequestMaxBytes)).Decode(into)
+}
+
+// writeMarketplaceRefusal is writeMarketplaceFailure for the routes that can
+// write an MCP server: a user's plan carrying one is refused with the admin
+// refusal, naming who can install it.
+func writeMarketplaceRefusal(w http.ResponseWriter, err error, accounts AccountDirectory) {
+	if errors.Is(err, ports.ErrAdminOnly) {
+		writeAdminOnly(w, accounts)
+		return
+	}
+	writeMarketplaceFailure(w, err)
 }
 
 // writeMarketplaceFailure says whose fault a refusal was: a stale review or an

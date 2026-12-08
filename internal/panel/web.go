@@ -321,7 +321,7 @@ func mountWebRoutes(configPath string, webConfig WebUIConfig, mux routeMux) webR
 	r.mountChat()
 	r.mountAgent()
 	r.mountFeatures()
-	r.mount("POST /api/restart", admin, newRestartHandler(webConfig.Restarter, configPath, webConfig.Getenv))
+	r.mount("POST /api/restart", admin, newRestartHandler(webConfig.Restarter, configPath, webConfig.Getenv, webConfig.Accounts))
 	return r
 }
 
@@ -531,7 +531,7 @@ func (r webRoutes) mountFeatures() {
 		r.mount("GET /api/weather", personal, newWeatherHandler(web.Weather))
 	}
 	if web.Marketplace != nil {
-		registerMarketplaceRoutes(r.mount, web.Marketplace, r.configPath)
+		registerMarketplaceRoutes(r.mount, web.Marketplace, r.configPath, web.Accounts)
 	}
 	if web.Terminal != nil {
 		mountTerminalRoutes(r.mount, web, web.Terminal, sessionRevalidator(web, r.now))

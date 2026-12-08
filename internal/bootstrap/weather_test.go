@@ -18,8 +18,8 @@ func TestWeatherToolIsAlwaysRegisteredAndReachableUnprompted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	direct := app.loop.ToolNames(agent.RunOptions{})
-	scheduled := app.loop.ToolNames(turns.ScheduledTools())
+	direct := app.loop.ToolNames(ownerCtx(), agent.RunOptions{})
+	scheduled := app.loop.ToolNames(ownerCtx(), turns.ScheduledTools())
 	if !slices.Contains(direct, weather.ToolName) || !slices.Contains(scheduled, weather.ToolName) {
 		t.Fatalf("direct=%v scheduled=%v", direct, scheduled)
 	}

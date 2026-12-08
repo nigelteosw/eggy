@@ -43,6 +43,13 @@ func (s *CommandService) model(ctx context.Context, args []string) (string, bool
 		}
 		return fmt.Sprintf("**Active model:** %s\n**Effort:** %s\n**Available:** %s\nSettings: /model effort, /model thinking", selected, effort, strings.Join(s.ModelAliases, ", ")), true, nil
 	}
+	// Adding or removing a shared model is an admin's; choosing among them
+	// is everyone's.
+	if args[0] == "add" || args[0] == "remove" {
+		if refusal, ok := s.requireAdmin(ctx); !ok {
+			return refusal, true, nil
+		}
+	}
 	// The subcommand words are reserved as alias names (config refuses to
 	// write one), so /model effort is always the setting -- one grammar.
 	switch args[0] {

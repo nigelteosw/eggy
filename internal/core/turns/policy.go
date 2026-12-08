@@ -89,10 +89,10 @@ func ScheduledTools() agent.RunOptions {
 	return options
 }
 
-// heartbeatTools is the read-only floor plus the heartbeat's own reply
+// HeartbeatTools is the read-only floor plus the heartbeat's own reply
 // channel. heartbeat_respond stays out of ReadOnlyTools because a scheduled
 // turn has no beat to end and must always deliver.
-func heartbeatTools() agent.RunOptions {
+func HeartbeatTools() agent.RunOptions {
 	options := ReadOnlyTools()
 	options.AllowedTools[services.HeartbeatRespondToolName] = true
 	return options

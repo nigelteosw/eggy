@@ -21,6 +21,19 @@ type ToolDefinition struct {
 	// to one kind of turn -- heartbeat_respond -- costs every other turn
 	// nothing.
 	TurnScoped bool `json:"turn_scoped,omitempty"`
+	// AdminOnly offers the tool only to a turn whose principal is an admin. A
+	// user's catalog leaves it out, so they neither pay its schema nor meet a
+	// tool that could only refuse them.
+	AdminOnly bool `json:"admin_only,omitempty"`
+}
+
+// CallGuard is a tool that can refuse a call outright, before anything else
+// sees it. The approval gate asks it first, so nobody is shown an approval
+// card for a call that would only be refused -- an action that needs the
+// admin role, asked for by someone without it. A refusal is not a second
+// approval mechanism: it decides nothing a granted approval could change.
+type CallGuard interface {
+	RefuseCall(ctx context.Context, arguments json.RawMessage) error
 }
 
 // ToolEffect classifies what calling a tool does.

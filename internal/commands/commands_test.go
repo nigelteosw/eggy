@@ -84,14 +84,14 @@ func TestTelegramCommandsAreAdvertised(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	off := names(New(Options{}).Suggestions(t.Context()))
+	off := names(New(Options{}).Suggestions(adminCtx()))
 	if strings.Contains(off, "code") || strings.Contains(off, "plugin") {
 		t.Fatalf("extensions that are off are offered: %s", off)
 	}
 	on := New(Options{Code: &fakeCode{}, Marketplace: &fakeMarketplace{}, Skills: fakeSkillList{
 		{Name: "pdf-tools", Description: "Read PDFs"}, {Name: "off", Disabled: true}, {Name: "bad", Invalid: "x"},
 	}})
-	got := on.Suggestions(t.Context())
+	got := on.Suggestions(adminCtx())
 	all := names(got)
 	for _, want := range []string{"plugin", "code", "pdf-tools"} {
 		if !strings.Contains(all, want) {
@@ -106,11 +106,11 @@ func TestTelegramCommandsAreAdvertised(t *testing.T) {
 	}
 	// /<skill> goes to the model, in either spelling.
 	for _, input := range []string{"/pdf-tools read this", "/pdf_tools"} {
-		if _, handled, _ := on.Execute(t.Context(), input); handled {
+		if _, handled, _ := on.Execute(adminCtx(), input); handled {
 			t.Fatalf("%s was handled as a command", input)
 		}
 	}
-	if _, handled, _ := on.Execute(t.Context(), "/off"); !handled {
+	if _, handled, _ := on.Execute(adminCtx(), "/off"); !handled {
 		t.Fatal("a disabled skill reached the model")
 	}
 }
@@ -121,10 +121,10 @@ func (f fakeSkillList) List(context.Context) ([]ports.SkillSummary, error) { ret
 
 func TestUnknownSlashCommandGetsHelpAndProseFallsThrough(t *testing.T) {
 	service := New(Options{})
-	if output, handled, err := service.Execute(context.Background(), "hello"); err != nil || handled || output != "" {
+	if output, handled, err := service.Execute(adminCtx(), "hello"); err != nil || handled || output != "" {
 		t.Fatalf("prose output=%q handled=%v err=%v", output, handled, err)
 	}
-	output, handled, err := service.Execute(context.Background(), "/repositories")
+	output, handled, err := service.Execute(adminCtx(), "/repositories")
 	if err != nil || !handled || !strings.Contains(output, "/help") {
 		t.Fatalf("command output=%q handled=%v err=%v", output, handled, err)
 	}
@@ -134,7 +134,7 @@ func TestMenuDoesNotRepeatWhatItsButtonsSay(t *testing.T) {
 	// The menu's buttons already name every control; a footer that lists the
 	// same commands again under the buttons is noise on a phone screen.
 	service := New(Options{})
-	output, _, err := service.Execute(context.Background(), "/menu")
+	output, _, err := service.Execute(adminCtx(), "/menu")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestStartGreetsTheOwnerInsteadOfCallingItUnknown(t *testing.T) {
 	// Telegram sends a bare /start the first time anyone opens the bot. It is
 	// the first thing a new owner sends, so it gets a welcome, not an error.
 	service := New(Options{})
-	output, handled, err := service.Execute(context.Background(), "/start")
+	output, handled, err := service.Execute(adminCtx(), "/start")
 	if err != nil || !handled {
 		t.Fatalf("output=%q handled=%v err=%v", output, handled, err)
 	}
@@ -160,10 +160,10 @@ func TestStopAndModelDispatchDirectly(t *testing.T) {
 	turns := &fakeTurns{}
 	models := &fakeModels{selected: "fast"}
 	service := New(Options{Turns: turns, AgentRuntime: models, DefaultModel: "fast", ModelAliases: []string{"fast", "smart"}})
-	if _, handled, err := service.Execute(context.Background(), "/stop"); err != nil || !handled || !turns.stopped {
+	if _, handled, err := service.Execute(adminCtx(), "/stop"); err != nil || !handled || !turns.stopped {
 		t.Fatalf("handled=%v stopped=%v err=%v", handled, turns.stopped, err)
 	}
-	if output, handled, err := service.Execute(context.Background(), "/model smart"); err != nil || !handled || output != "Model set to smart." || models.selected != "smart" {
+	if output, handled, err := service.Execute(adminCtx(), "/model smart"); err != nil || !handled || output != "Model set to smart." || models.selected != "smart" {
 		t.Fatalf("output=%q handled=%v selected=%q err=%v", output, handled, models.selected, err)
 	}
 }
@@ -192,7 +192,7 @@ func (g *fakeApprovalGate) SetMode(_ context.Context, mode ports.ApprovalMode) e
 func TestModeCommandReportsAndSets(t *testing.T) {
 	gate := &fakeApprovalGate{}
 	service := New(Options{Approvals: gate})
-	output, handled, err := service.Execute(context.Background(), "/mode")
+	output, handled, err := service.Execute(adminCtx(), "/mode")
 	if err != nil || !handled {
 		t.Fatalf("handled=%v err=%v", handled, err)
 	}
@@ -200,7 +200,7 @@ func TestModeCommandReportsAndSets(t *testing.T) {
 		t.Fatalf("a bare /mode changed something: output=%q saved=%v", output, gate.saved)
 	}
 
-	output, _, err = service.Execute(context.Background(), "/mode strict")
+	output, _, err = service.Execute(adminCtx(), "/mode strict")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestModeCommandReportsAndSets(t *testing.T) {
 
 	// An unrecognized mode changes nothing and says what the three are, rather
 	// than falling back to one of them.
-	output, _, err = service.Execute(context.Background(), "/mode readonly")
+	output, _, err = service.Execute(adminCtx(), "/mode readonly")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestRestartRefusesAConfigThatWouldNotLoad(t *testing.T) {
 func TestStatusReportsTheApprovalMode(t *testing.T) {
 	gate := &fakeApprovalGate{}
 	service := New(Options{Approvals: gate})
-	output, _, err := service.Execute(context.Background(), "/status")
+	output, _, err := service.Execute(adminCtx(), "/status")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestStatusReportsTheApprovalMode(t *testing.T) {
 		t.Fatalf("status did not name the mode: %q", output)
 	}
 	gate.mode = ports.ModeAuto
-	output, _, err = service.Execute(context.Background(), "/status")
+	output, _, err = service.Execute(adminCtx(), "/status")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestModelAvailableListsAndFiltersACatalog(t *testing.T) {
 	}
 	service, _ := modelBrowseService(t, discovery, []string{"fast"})
 
-	output, handled, err := service.Execute(context.Background(), "/model available openrouter")
+	output, handled, err := service.Execute(adminCtx(), "/model available openrouter")
 	if err != nil || !handled || discovery.asked != "openrouter" {
 		t.Fatalf("output=%q handled=%v asked=%q err=%v", output, handled, discovery.asked, err)
 	}
@@ -334,7 +334,7 @@ func TestModelAvailableListsAndFiltersACatalog(t *testing.T) {
 		}
 	}
 
-	filtered, _, err := service.Execute(context.Background(), "/model available openrouter gpt")
+	filtered, _, err := service.Execute(adminCtx(), "/model available openrouter gpt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestModelAvailableListsAndFiltersACatalog(t *testing.T) {
 // a credential or an outage, and the owner needs to be told which.
 func TestModelAvailableReportsProviderFailure(t *testing.T) {
 	service, _ := modelBrowseService(t, &fakeDiscovery{providers: []string{"openrouter"}, err: errors.New("provider authentication failed (HTTP 401)")}, []string{"fast"})
-	output, _, err := service.Execute(context.Background(), "/model available openrouter")
+	output, _, err := service.Execute(adminCtx(), "/model available openrouter")
 	if err != nil || !strings.Contains(output, "authentication failed") {
 		t.Fatalf("output=%q err=%v", output, err)
 	}
@@ -355,7 +355,7 @@ func TestModelAvailableReportsProviderFailure(t *testing.T) {
 
 func TestModelAddWritesAnAliasAndAsksForARestart(t *testing.T) {
 	service, path := modelBrowseService(t, &fakeDiscovery{providers: []string{"openrouter"}}, []string{"fast"})
-	output, handled, err := service.Execute(context.Background(), "/model add sonnet openrouter anthropic/claude-sonnet-5")
+	output, handled, err := service.Execute(adminCtx(), "/model add sonnet openrouter anthropic/claude-sonnet-5")
 	if err != nil || !handled {
 		t.Fatalf("output=%q handled=%v err=%v", output, handled, err)
 	}
@@ -371,7 +371,7 @@ func TestModelAddWritesAnAliasAndAsksForARestart(t *testing.T) {
 	}
 	// Routing keys follow the positional words and land in the alias's
 	// openrouter block.
-	output, _, err = service.Execute(context.Background(), "/model add routed openrouter anthropic/claude-sonnet-5 low,high openrouter_order=anthropic,amazon-bedrock openrouter_sort=price openrouter_allow_fallbacks=false")
+	output, _, err = service.Execute(adminCtx(), "/model add routed openrouter anthropic/claude-sonnet-5 low,high openrouter_order=anthropic,amazon-bedrock openrouter_sort=price openrouter_allow_fallbacks=false")
 	if err != nil || !strings.Contains(output, "Added **routed**") {
 		t.Fatalf("output=%q err=%v", output, err)
 	}
@@ -381,11 +381,11 @@ func TestModelAddWritesAnAliasAndAsksForARestart(t *testing.T) {
 			t.Fatalf("routing %q was not written:\n%s", want, body)
 		}
 	}
-	if unknown, _, _ := service.Execute(context.Background(), "/model add x openrouter m openrouter_colour=blue"); !strings.Contains(unknown, "unknown field") {
+	if unknown, _, _ := service.Execute(adminCtx(), "/model add x openrouter m openrouter_colour=blue"); !strings.Contains(unknown, "unknown field") {
 		t.Fatalf("output=%q, want an unknown-field rejection", unknown)
 	}
 	// A rejected write must say so rather than report success.
-	rejected, _, err := service.Execute(context.Background(), "/model add nope missing anthropic/claude-sonnet-5")
+	rejected, _, err := service.Execute(adminCtx(), "/model add nope missing anthropic/claude-sonnet-5")
 	if err != nil || !strings.Contains(rejected, "Could not add nope") {
 		t.Fatalf("output=%q err=%v", rejected, err)
 	}
@@ -396,7 +396,7 @@ func TestModelAddWritesAnAliasAndAsksForARestart(t *testing.T) {
 func TestModelSubcommandWordsAreReserved(t *testing.T) {
 	service, _ := modelBrowseService(t, &fakeDiscovery{providers: []string{"openrouter"}}, []string{"fast"})
 	for _, word := range []string{"effort", "thinking", "add", "default"} {
-		output, _, err := service.Execute(context.Background(), "/model add "+word+" openrouter some/model")
+		output, _, err := service.Execute(adminCtx(), "/model add "+word+" openrouter some/model")
 		if err != nil || !strings.Contains(output, "Could not add "+word) {
 			t.Fatalf("%s: output=%q err=%v", word, output, err)
 		}
@@ -405,7 +405,7 @@ func TestModelSubcommandWordsAreReserved(t *testing.T) {
 
 func TestModelProvidersSaysWhichCanBeBrowsed(t *testing.T) {
 	service, _ := modelBrowseService(t, &fakeDiscovery{providers: []string{"openrouter"}}, []string{"fast"})
-	output, _, err := service.Execute(context.Background(), "/model providers")
+	output, _, err := service.Execute(adminCtx(), "/model providers")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,14 +446,14 @@ runner:
 // Without an address there is nothing to send, and saying so beats sending a
 // link to nowhere.
 func TestWebCommandWithoutAPublicAddress(t *testing.T) {
-	reply, handled, err := New(Options{}).Execute(context.Background(), "/web")
+	reply, handled, err := New(Options{}).Execute(adminCtx(), "/web")
 	if err != nil || !handled || !strings.Contains(reply, "public_base_url") {
 		t.Fatalf("reply=%q handled=%v err=%v", reply, handled, err)
 	}
 }
 
 func TestWebCommandWithoutAMinterSendsTheBareAddress(t *testing.T) {
-	reply, _, err := New(Options{PublicBaseURL: "https://eggy.test"}).Execute(WithWebLoginSender(context.Background(), "123"), "/web")
+	reply, _, err := New(Options{PublicBaseURL: "https://eggy.test"}).Execute(WithWebLoginSender(adminCtx(), "123"), "/web")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +470,7 @@ func (f fakeSoul) Load(context.Context) (ports.AgentContext, error) {
 
 func TestSoulCommandShowsTheSoulAndHowToChangeIt(t *testing.T) {
 	service := New(Options{Soul: fakeSoul{soul: "# Eggy Soul\n\nTerse.\n"}})
-	reply, handled, err := service.Execute(context.Background(), "/soul")
+	reply, handled, err := service.Execute(adminCtx(), "/soul")
 	if err != nil || !handled || !strings.Contains(reply, "Terse.") || !strings.Contains(reply, "/web") {
 		t.Fatalf("reply=%q handled=%v err=%v", reply, handled, err)
 	}
@@ -481,7 +481,7 @@ func TestSoulCommandShowsTheSoulAndHowToChangeIt(t *testing.T) {
 func TestHeartbeatCommandSwitchesThePersonalHeartbeat(t *testing.T) {
 	models := &fakeModels{}
 	service := New(Options{AgentRuntime: models, HeartbeatCadence: "every 3h"})
-	ctx := context.Background()
+	ctx := adminCtx()
 	if reply, _, _ := service.Execute(ctx, "/heartbeat"); !strings.Contains(reply, "off") {
 		t.Fatalf("bare reply=%q", reply)
 	}

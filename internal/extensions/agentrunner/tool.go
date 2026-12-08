@@ -26,6 +26,8 @@ func (agentRunnerTool) Definition() ports.ToolDefinition {
 		Description: "Check on the agent runner's coding runs: status or list them, read a run's steps (what it did and why it stopped), cancel one, or answer its question. It cannot start a run; the owner starts runs from the Agent Runner page or with /code run.",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["status","list","steps","cancel","answer"]},"id":{"type":"string"},"text":{"type":"string"}},"required":["action"],"additionalProperties":false}`),
 		Effect:      ports.ToolEffect{Mutations: []string{"cancel", "answer"}},
+		// The agent runner is an admin's, so a user's turn is never offered it.
+		AdminOnly: true,
 	}
 }
 

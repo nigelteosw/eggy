@@ -546,3 +546,30 @@ func TestTruncateResultNeverSplitsARune(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// refusingTool refuses every call before the gate, as a tool does for an
+// action that needs a role the caller lacks.
+type refusingTool struct{ recordingTool }
+
+func (t *refusingTool) RefuseCall(context.Context, json.RawMessage) error {
+	return errors.New("That needs an Eggy admin: Nigel.")
+}
+
+// A call the tool refuses outright never becomes an approval card: nobody is
+// asked to grant what could only fail, in any mode.
+func TestGateAsksNoApprovalForARefusedCall(t *testing.T) {
+	store := newFakeStateStore()
+	service := NewApprovalService(store, func() time.Time { return time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC) }, 30*time.Minute, ports.ModeStrict)
+	inner := &refusingTool{recordingTool{name: "settings"}}
+	gated := NewApprovalGatedToolIf(inner, service, service, ApprovalRule{})
+	if _, err := gated.Execute(asAccount("42"), json.RawMessage(`{}`)); err == nil || err.Error() != "That needs an Eggy admin: Nigel." {
+		t.Fatalf("err = %v", err)
+	}
+	pending, err := service.Pending(asAccount("42"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 0 || len(inner.calls) != 0 {
+		t.Fatalf("pending=%v calls=%v", pending, inner.calls)
+	}
+}

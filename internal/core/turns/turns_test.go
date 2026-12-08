@@ -99,7 +99,7 @@ func (l *admissionLoop) Run(_ context.Context, _, _ string, input ports.Message,
 	return agent.RunResult{Message: ports.Message{Role: ports.RoleAssistant, Content: "done"}}, nil
 }
 
-func (*admissionLoop) ToolNames(agent.RunOptions) []string { return nil }
+func (*admissionLoop) ToolNames(context.Context, agent.RunOptions) []string { return nil }
 
 func TestAdmissionMakesPreparationAndOwnershipAtomic(t *testing.T) {
 	preparation := &blockingPreparationContext{started: make(chan struct{}), release: make(chan struct{})}
@@ -147,7 +147,7 @@ func (l *fakeLoop) Run(ctx context.Context, _, _ string, input ports.Message, hi
 	return agent.RunResult{Message: ports.Message{Role: ports.RoleAssistant, Content: l.reply, Parts: l.images}}, l.err
 }
 
-func (l *fakeLoop) ToolNames(options agent.RunOptions) []string {
+func (l *fakeLoop) ToolNames(_ context.Context, options agent.RunOptions) []string {
 	if l.tools != nil {
 		return l.tools
 	}
@@ -652,7 +652,7 @@ func TestHeartbeatAllowsOnlyReadOnlyToolsPlusRespond(t *testing.T) {
 	if ReadOnlyTools().AllowedTools[services.HeartbeatRespondToolName] {
 		t.Fatal("heartbeat_respond must not be in the shared read-only floor")
 	}
-	options := heartbeatTools()
+	options := HeartbeatTools()
 	if !options.AllowedTools[services.HeartbeatRespondToolName] {
 		t.Fatal("heartbeat_respond is missing from the heartbeat allowlist")
 	}
@@ -925,7 +925,7 @@ func TestScheduledTurnCanRecallAndAppendToMemory(t *testing.T) {
 			t.Fatalf("scheduled allowlist names %q", tool)
 		}
 	}
-	if heartbeatTools().AllowedTools["memory:add"] {
+	if HeartbeatTools().AllowedTools["memory:add"] {
 		t.Fatal("a heartbeat may append to memory")
 	}
 }

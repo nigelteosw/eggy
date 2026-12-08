@@ -405,8 +405,10 @@ func agentChecksSet(configPath string) http.HandlerFunc {
 // repository list, through the one restart path: its pre-flight refuses a
 // config that would not start, and then the change is saved but not applied,
 // which the owner is told.
-func restartAfterRepositoryChange(title string, restarter commands.Restarter, configPath string, getenv func(string) string) webResult {
-	message, restarting := commands.Restart(restarter, configPath, getenv)
+func restartAfterRepositoryChange(ctx context.Context, title string, restarter commands.Restarter, configPath string, getenv func(string) string) webResult {
+	// The route is admin-only, so the principal is an admin and the refusal
+	// never needs names.
+	message, restarting := commands.Restart(ctx, restarter, configPath, getenv, nil)
 	if restarting {
 		return webResult{State: webSuccess, Title: title, Detail: "Eggy is restarting to apply it. Reload in a few seconds."}
 	}
@@ -433,7 +435,7 @@ func agentRepoAdd(configPath string, restarter commands.Restarter, getenv func(s
 			writeConfigWriteError(w, err)
 			return
 		}
-		writeWebResult(w, restartAfterRepositoryChange("Added "+body.Name+".", restarter, configPath, getenv))
+		writeWebResult(w, restartAfterRepositoryChange(r.Context(), "Added "+body.Name+".", restarter, configPath, getenv))
 	}
 }
 
@@ -446,6 +448,6 @@ func agentRepoRemove(configPath string, restarter commands.Restarter, getenv fun
 			writeConfigWriteError(w, err)
 			return
 		}
-		writeWebResult(w, restartAfterRepositoryChange("Removed "+name+".", restarter, configPath, getenv))
+		writeWebResult(w, restartAfterRepositoryChange(r.Context(), "Removed "+name+".", restarter, configPath, getenv))
 	}
 }

@@ -120,7 +120,7 @@ func TestAccountsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fresh boot: %v", err)
 	}
-	nigel := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "nigel"})
+	nigel := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "nigel", Admin: true})
 	partner := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "partner"})
 	// 2. Each starts with blank documents of their own.
 	if err := app.context.AddEntry(nigel, ports.ContextMemory, "the oven runs hot"); err != nil {
@@ -218,9 +218,14 @@ func TestAccountsEndToEnd(t *testing.T) {
 		t.Fatalf("partner's view of the connection=%q", reply)
 	}
 	google.workspaceAs.subject, google.workspaceAs.email = "sub-partner", "partner@example.com"
-	reply, _, _ = app.ExecuteCommand(partner, "/google login")
+	// A user cannot start a login at all; an admin signing in with their own
+	// Google account is refused by the identity check.
+	if reply, _, _ := app.ExecuteCommand(partner, "/google login"); !strings.Contains(reply, "That needs an Eggy admin") {
+		t.Fatalf("user started a Google login: %q", reply)
+	}
+	reply, _, _ = app.ExecuteCommand(nigel, "/google login")
 	state = stateParam(t, reply)
-	if reply, _, _ := app.ExecuteCommand(partner, "/google login http://localhost:1/?code=4/mine&state="+state); !strings.Contains(reply, "partner@example.com") || strings.Contains(reply, "Authorized") {
+	if reply, _, _ := app.ExecuteCommand(nigel, "/google login http://localhost:1/?code=4/mine&state="+state); !strings.Contains(reply, "partner@example.com") || strings.Contains(reply, "Authorized") {
 		t.Fatalf("personal account reply=%q", reply)
 	}
 	if reply, _, _ := app.ExecuteCommand(nigel, "/google"); !strings.Contains(reply, "connected as eggy@example.com") {
@@ -240,9 +245,9 @@ func TestAccountsEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	google.workspaceAs.subject, google.workspaceAs.email = "sub-eggy", "eggy@example.com"
-	reply, _, _ = app.ExecuteCommand(partner, "/google login")
+	reply, _, _ = app.ExecuteCommand(nigel, "/google login")
 	state = stateParam(t, reply)
-	if reply, _, _ := app.ExecuteCommand(partner, "/google login http://localhost:1/?code=4/again&state="+state); !strings.Contains(reply, "Authorized") {
+	if reply, _, _ := app.ExecuteCommand(nigel, "/google login http://localhost:1/?code=4/again&state="+state); !strings.Contains(reply, "Authorized") {
 		t.Fatalf("reconnect reply=%q", reply)
 	}
 	if err := app.approvals.Authorize(nigel, "tool_call", map[string]string{"send": "mail"}, approval.ID); !errors.Is(err, approvals.ErrStaleGeneration) {

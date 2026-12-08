@@ -44,6 +44,13 @@ func (s *CommandService) googleCommand(ctx context.Context, args []string) (stri
 	if (action == "status" || action == "logout") && len(args) > 1 {
 		return "Usage: /google " + action, true, nil
 	}
+	// Status is everyone's; configuring, connecting and disconnecting the
+	// shared identity is an admin's.
+	if action == "set" || action == "login" || action == "logout" {
+		if refusal, ok := s.requireAdmin(ctx); !ok {
+			return refusal, true, nil
+		}
+	}
 	// Configuration is reachable before the capability exists -- that is the
 	// point of having it here. Everything else needs a running adapter, which
 	// only a restart after a config write can produce.

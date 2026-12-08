@@ -10,5 +10,5 @@ import (
 // reach the private stores directly rather than through the dispatcher or
 // the session guard that would otherwise put the principal there.
 func ownerCtx() context.Context {
-	return ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42"})
+	return ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42", Admin: true})
 }

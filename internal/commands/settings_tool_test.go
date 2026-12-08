@@ -14,7 +14,7 @@ import (
 
 func settingsCall(t *testing.T, tool ports.Tool, arguments string) (string, error) {
 	t.Helper()
-	output, err := tool.Execute(context.Background(), json.RawMessage(arguments))
+	output, err := tool.Execute(adminCtx(), json.RawMessage(arguments))
 	return string(output), err
 }
 
@@ -265,20 +265,20 @@ func TestSettingsToolSwitchesTheNotedLine(t *testing.T) {
 	service, _ := modelBrowseService(t, openRouterCatalog(), []string{"fast"})
 	models := service.AgentRuntime.(*fakeModels)
 	tool := service.SettingsTool()
-	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"action":"set_memory_notes","on":false}`)); err != nil {
+	if _, err := tool.Execute(adminCtx(), json.RawMessage(`{"action":"set_memory_notes","on":false}`)); err != nil {
 		t.Fatal(err)
 	}
 	if !models.hideNotes {
 		t.Fatal("the noted line is still shown")
 	}
-	shown, err := tool.Execute(context.Background(), json.RawMessage(`{"action":"show"}`))
+	shown, err := tool.Execute(adminCtx(), json.RawMessage(`{"action":"show"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(shown), `"memory_notes_shown":false`) {
 		t.Fatalf("show=%s", shown)
 	}
-	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"action":"set_memory_notes"}`)); err == nil {
+	if _, err := tool.Execute(adminCtx(), json.RawMessage(`{"action":"set_memory_notes"}`)); err == nil {
 		t.Fatal("set_memory_notes without on was accepted")
 	}
 }

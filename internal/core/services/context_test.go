@@ -34,7 +34,7 @@ func memoryToolFor(t *testing.T, secrets []string) (ports.Tool, ports.ContextSto
 		Soul:     filepath.Join(dir, "SOUL.md"),
 		Memories: func(string) (string, error) { return dir, nil },
 	}, contextmarkdown.DefaultUserMaxBytes, contextmarkdown.DefaultMemoryMaxBytes, 0)
-	tools := NewContextTools(store, NewSecretGuard(secrets))
+	tools := NewContextTools(store, NewSecretGuard(secrets), func() []string { return []string{"Nigel"} })
 	if len(tools) != 1 || tools[0].Definition().Name != "memory" {
 		t.Fatalf("expected a single memory tool, got %d", len(tools))
 	}
@@ -188,7 +188,7 @@ func TestMemoryToolWritesTheWatchList(t *testing.T) {
 // old_text, and never edits it by entry.
 func TestMemoryToolRewritesSoulWhole(t *testing.T) {
 	tool, store := memoryToolFor(t, []string{"secret-value"})
-	ctx := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42"})
+	ctx := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42", Admin: true})
 
 	soul := "# Eggy Soul\n\n## Voice\n\nTerse. No exclamation marks."
 	raw, _ := json.Marshal(map[string]string{"action": "replace", "file": "soul", "text": soul})
@@ -211,6 +211,44 @@ func TestMemoryToolRewritesSoulWhole(t *testing.T) {
 	}
 	if loaded, _ := store.Load(ctx); loaded.Soul != soul+"\n" {
 		t.Fatalf("a refused call changed soul: %q", loaded.Soul)
+	}
+}
+
+// SOUL.md is shared, so rewriting it is an admin's: a user's call refuses
+// with the admin refusal, before any approval could be raised, and their own
+// documents stay theirs to curate.
+func TestMemoryToolSoulIsAdminOnly(t *testing.T) {
+	tool, store := memoryToolFor(t, nil)
+	ctx := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "7"})
+	call := json.RawMessage(`{"action":"replace","file":"soul","text":"# Chatty"}`)
+	guard, ok := tool.(ports.CallGuard)
+	if !ok {
+		t.Fatal("memory does not refuse calls before the gate")
+	}
+	if err := guard.RefuseCall(ctx, call); err == nil || err.Error() != "That needs an Eggy admin: Nigel." {
+		t.Fatalf("RefuseCall = %v", err)
+	}
+	if _, err := tool.Execute(ctx, call); err == nil || err.Error() != "That needs an Eggy admin: Nigel." {
+		t.Fatalf("Execute = %v", err)
+	}
+	if loaded, _ := store.Load(ctx); strings.Contains(loaded.Soul, "Chatty") {
+		t.Fatal("a user rewrote the soul")
+	}
+	for _, call := range []string{
+		`{"action":"add","file":"user","text":"Likes tea"}`,
+		`{"action":"add","file":"memory","text":"Repo is eggy"}`,
+		`{"action":"add","file":"watch","text":"The parcel"}`,
+		`{"action":"replace","file":"user","old_text":"tea","text":"Likes green tea"}`,
+	} {
+		if err := guard.RefuseCall(ctx, json.RawMessage(call)); err != nil {
+			t.Fatalf("%s refused: %v", call, err)
+		}
+		if _, err := tool.Execute(ctx, json.RawMessage(call)); err != nil {
+			t.Fatalf("%s: %v", call, err)
+		}
+	}
+	if effect := tool.Definition().Effect; !effect.Internal || effect.ReadOnly || len(effect.Mutations) != 0 {
+		t.Fatal("memory's effect changed")
 	}
 }
 

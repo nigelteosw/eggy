@@ -2,8 +2,8 @@ package panel
 
 import (
 	"encoding/json"
+	"github.com/nigelteosw/eggy/internal/ports"
 	"net/http"
-	"strings"
 )
 
 // access is who may use a route. Every route the panel serves declares one
@@ -94,15 +94,7 @@ func adminNames(accounts AccountDirectory) []string {
 	return names
 }
 
-func adminOnlyMessage(names []string) string {
-	switch len(names) {
-	case 0:
-		return "That needs an Eggy admin."
-	case 1:
-		return "That needs an Eggy admin: " + names[0] + "."
-	}
-	return "That needs an Eggy admin: " + strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1] + "."
-}
+func adminOnlyMessage(names []string) string { return ports.AdminRefusal(names) }
 
 // personTarget is the account a per-person /api/accounts/{id}/… route acts
 // on: the caller's own, or, for an admin, anyone's but the owner's. It writes

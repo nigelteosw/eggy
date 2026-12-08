@@ -22,7 +22,7 @@ func TestPrimitiveToolsHaveExactlyOneDefinition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := app.loop.ToolNames(agent.RunOptions{})
+	names := app.loop.ToolNames(ownerCtx(), agent.RunOptions{})
 	for _, name := range repo.PrimitiveNames {
 		if got := count(names, name); got != 1 {
 			t.Fatalf("primitive %q appears %d times in the tool surface, want exactly 1", name, got)
@@ -37,7 +37,7 @@ func TestRepositoryToolSurfaceIsReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := app.loop.ToolNames(agent.RunOptions{})
+	names := app.loop.ToolNames(ownerCtx(), agent.RunOptions{})
 	for _, name := range []string{"repository_list", "repository_github", "workspace_open", "read_file", "workspace_close"} {
 		if !slices.Contains(names, name) {
 			t.Fatalf("read-only repository tool %q is missing. names=%v", name, names)
@@ -61,7 +61,7 @@ func TestNoCalendarToolsSurvive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range app.loop.ToolNames(agent.RunOptions{}) {
+	for _, name := range app.loop.ToolNames(ownerCtx(), agent.RunOptions{}) {
 		if strings.HasPrefix(name, "calendar_") {
 			t.Fatalf("native calendar tool %q is registered", name)
 		}
@@ -77,7 +77,7 @@ func TestRepositoryToolsAreAbsentWithoutConfiguredRepositories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := app.loop.ToolNames(agent.RunOptions{})
+	names := app.loop.ToolNames(ownerCtx(), agent.RunOptions{})
 	for _, name := range []string{"repository_list", "repository_github", "workspace_open", "read_file", "workspace_close"} {
 		if slices.Contains(names, name) {
 			t.Fatalf("unconfigured repository tool %q is registered. names=%v", name, names)
@@ -99,7 +99,7 @@ func TestTelegramSelectToolOnlyExistsForARealConfiguredTelegramAdapter(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(fakeApp.loop.ToolNames(agent.RunOptions{}), "telegram_select") {
+	if slices.Contains(fakeApp.loop.ToolNames(ownerCtx(), agent.RunOptions{}), "telegram_select") {
 		t.Fatal("fake-adapter mode registered telegram_select")
 	}
 
@@ -110,7 +110,7 @@ func TestTelegramSelectToolOnlyExistsForARealConfiguredTelegramAdapter(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(webApp.loop.ToolNames(agent.RunOptions{}), "telegram_select") {
+	if slices.Contains(webApp.loop.ToolNames(ownerCtx(), agent.RunOptions{}), "telegram_select") {
 		t.Fatal("web-only mode registered telegram_select")
 	}
 
@@ -121,7 +121,7 @@ func TestTelegramSelectToolOnlyExistsForARealConfiguredTelegramAdapter(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(telegramApp.loop.ToolNames(agent.RunOptions{}), "telegram_select") {
+	if !slices.Contains(telegramApp.loop.ToolNames(ownerCtx(), agent.RunOptions{}), "telegram_select") {
 		t.Fatal("configured Telegram adapter did not register telegram_select")
 	}
 }

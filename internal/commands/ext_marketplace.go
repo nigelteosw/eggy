@@ -446,7 +446,18 @@ func (s *CommandService) pluginApprove(ctx context.Context, code string) (string
 	if err != nil {
 		return err.Error(), true, nil
 	}
+	// A plan that brings an MCP server changes what Eggy can reach for
+	// everyone, so only an admin installs it. The service refuses too.
+	if len(plan.MCP) > 0 {
+		if refusal, ok := s.requireAdmin(ctx); !ok {
+			return refusal, true, nil
+		}
+	}
 	if err := s.Marketplace.Install(ctx, plan.Source, plan.Item, plan.SHA, plan.Digest); err != nil {
+		if errors.Is(err, ports.ErrAdminOnly) {
+			refusal, _ := s.requireAdmin(ctx)
+			return refusal, true, nil
+		}
 		return "Not installed: " + err.Error(), true, nil
 	}
 	reply := fmt.Sprintf("Installed %s from %s.", plan.Item, plan.Source)

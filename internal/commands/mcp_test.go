@@ -83,7 +83,7 @@ func mcpService(t *testing.T, runtime MCPRuntime) (*CommandService, string) {
 
 func run(t *testing.T, service *CommandService, input string) string {
 	t.Helper()
-	output, handled, err := service.Execute(context.Background(), input)
+	output, handled, err := service.Execute(adminCtx(), input)
 	if err != nil || !handled {
 		t.Fatalf("%s: handled=%v err=%v", input, handled, err)
 	}

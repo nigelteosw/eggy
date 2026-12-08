@@ -46,53 +46,57 @@ export function CurrencySwitch({ currencies, value, onChange }: { currencies: st
   );
 }
 
-function Tile({ label, value, move, note }: { label: string; value: string; move?: Movement | null; note?: string }) {
+// One of the four figures under the month's total. The four share one strip,
+// a hairline between each, rather than four tiles of their own.
+const FIGURE = "flex min-w-0 flex-col gap-1 px-5 py-4 shadow-[inset_0_1px_0_var(--hairline)] even:shadow-[inset_1px_0_0_var(--hairline),inset_0_1px_0_var(--hairline)] sm:[&:not(:first-child)]:shadow-[inset_1px_0_0_var(--hairline),inset_0_1px_0_var(--hairline)]";
+
+function Figure({ label, value, move, note }: { label: string; value: string; move?: Movement | null; note?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 rounded-control bg-neutral-100 p-4">
+    <div className={FIGURE}>
       <p className="text-caption text-neutral-700">{label}</p>
-      <p className="truncate text-title font-semibold tabular-nums tracking-tight">{value}</p>
-      <p className="truncate text-caption text-neutral-700">
-        {move ? (
-          <>
-            <MovementText move={move} /> vs last month
-          </>
-        ) : (
-          note
-        )}
-      </p>
+      <p className="truncate text-body font-semibold tabular-nums">{value}</p>
+      {(move || note) && (
+        <p className="truncate text-caption text-neutral-700">
+          {move ? (
+            <>
+              <MovementText move={move} /> vs last month
+            </>
+          ) : (
+            note
+          )}
+        </p>
+      )}
     </div>
   );
 }
 
-// The month at a glance: what was left over, the savings rate, and the four
-// figures that make it up.
+// The month at a glance: what was left over and the savings rate, with the
+// four figures that make it up beneath, all on one surface.
 export function Overview({ flow, currency }: { flow: FinanceFlow; currency: string }) {
   const net = movement(flow.change.net, true);
   const negative = flow.net.startsWith("-");
   return (
-    <section aria-label="Overview" className="flex flex-col gap-3">
-      <div className="rounded-control bg-neutral-100 p-5 sm:p-6">
-        <p className="text-caption font-medium uppercase tracking-wide text-neutral-700">Left over this month</p>
-        <p className={cn("mt-2 text-display font-semibold leading-none tracking-tight tabular-nums", negative && "text-tomato")}>
+    <section aria-label="Overview" className="overflow-hidden rounded-control bg-neutral-100">
+      <div className="px-5 py-5 sm:px-6">
+        <p className="text-small text-neutral-700">Left over this month</p>
+        <p className={cn("mt-1 text-display font-semibold tracking-tight tabular-nums", negative && "text-tomato")}>
           {money(currency, flow.net)}
         </p>
-        <p className="mt-2 text-caption text-neutral-700">After spending and investing.</p>
-        <div className="mt-4 flex flex-wrap items-center gap-2 text-small">
-          {flow.savings_rate !== null && (
-            <span className="rounded-full bg-background px-3 py-1 font-medium tabular-nums">{`${flow.savings_rate}% saved`}</span>
-          )}
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-caption text-neutral-700">
+          <span>After spending and investing.</span>
+          {flow.savings_rate !== null && <span className="font-medium text-foreground tabular-nums">{`${flow.savings_rate}% saved`}</span>}
           {net && (
-            <span className="text-neutral-700">
+            <span>
               <MovementText move={net} /> vs last month
             </span>
           )}
-        </div>
+        </p>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Tile label="Money in" value={money(currency, flow.inflow)} move={movement(flow.change.inflow, true)} />
-        <Tile label="Spent" value={money(currency, flow.outflow)} move={movement(flow.change.outflow, false)} />
-        <Tile label="Invested" value={money(currency, flow.invested)} move={movement(flow.change.invested, null)} note={`${money(currency, flow.net_invested)} added`} />
-        <Tile label="A day, on average" value={money(currency, flow.average_day)} note={entriesWord(flow.count)} />
+      <div className="grid grid-cols-2 sm:grid-cols-4">
+        <Figure label="Money in" value={money(currency, flow.inflow)} move={movement(flow.change.inflow, true)} />
+        <Figure label="Spent" value={money(currency, flow.outflow)} move={movement(flow.change.outflow, false)} />
+        <Figure label="Invested" value={money(currency, flow.invested)} move={movement(flow.change.invested, null)} note={`${money(currency, flow.net_invested)} added`} />
+        <Figure label="A day, on average" value={money(currency, flow.average_day)} note={entriesWord(flow.count)} />
       </div>
     </section>
   );
@@ -101,10 +105,10 @@ export function Overview({ flow, currency }: { flow: FinanceFlow; currency: stri
 export function Insights({ items }: { items: string[] }) {
   if (items.length === 0) return null;
   return (
-    <ul aria-label="Insights" className="flex flex-col gap-2">
+    <ul aria-label="Insights" className="flex flex-col overflow-hidden rounded-control bg-neutral-100">
       {items.map((text) => (
-        <li key={text} className="flex items-start gap-3 rounded-control bg-neutral-100 px-4 py-3 text-small">
-          <span aria-hidden className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+        <li key={text} className="flex items-start gap-3 px-4 py-3 text-small shadow-[inset_0_1px_0_var(--hairline)] first:shadow-none">
+          <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
           {text}
         </li>
       ))}

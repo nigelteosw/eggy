@@ -5,6 +5,7 @@ import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
 import { Button } from "../components/ui/button";
 import { FIELD_LABEL } from "../components/ui/form";
+import { GROUP_ROW, Group } from "../components/ui/group";
 import { cn, errorMessage } from "../lib/utils";
 import { CardHeader } from "../components/ui/card-header";
 import { SelectedCheckIcon } from "../components/ui/icons";
@@ -28,6 +29,10 @@ function modeSwatch(mode: Theme, look: LookOption | undefined): CSSProperties | 
   return { backgroundImage: `linear-gradient(135deg in oklch, ${gradientStop(look.light, hue)} 45%, ${gradientStop(look.dark, hue)} 55%)` };
 }
 
+
+// A choice in one of the two lists: the whole row is the button, and the
+// chosen one is tinted and ticked.
+const ROW_BUTTON = "flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-600/30";
 
 export function AppearanceCard({
   theme,
@@ -116,7 +121,7 @@ export function AppearanceCard({
     <div className="mb-2">
       <CardHeader title="Appearance" className="mb-3" description="Yours alone. It follows you to any browser you log in from." />
       <p className={cn(FIELD_LABEL, "mb-1.5")}>Light or dark</p>
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      <Group label="Light or dark">
         {OPTIONS.map((option) => {
           const selected = theme === option.value;
           return (
@@ -125,10 +130,7 @@ export function AppearanceCard({
               type="button"
               onClick={() => choose(option.value)}
               aria-pressed={selected}
-              className={cn(
-                "flex items-center gap-3 rounded-card p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600/30",
-                selected ? "bg-accent-100 shadow-[inset_0_0_0_1px_oklch(var(--accent-300))]" : "bg-neutral-100 hover:bg-neutral-200",
-              )}
+              className={cn(GROUP_ROW, ROW_BUTTON, selected ? "bg-accent-100/70" : "hover:bg-neutral-200/60")}
             >
               <span
                 aria-hidden
@@ -143,27 +145,24 @@ export function AppearanceCard({
             </button>
           );
         })}
-      </div>
+      </Group>
       {look && (
         <>
           <p className={cn(FIELD_LABEL, "mb-1.5 mt-5")}>Themes</p>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Group label="Themes">
             {look.options.map((option) => {
                 const selected = look.look === option.name;
                 return (
                   <div
                     key={option.name}
-                    className={cn(
-                      "flex items-center rounded-card transition-colors",
-                      selected ? "bg-accent-100 shadow-[inset_0_0_0_1px_oklch(var(--accent-300))]" : "bg-neutral-100 hover:bg-neutral-200",
-                    )}
+                    className={cn(GROUP_ROW, "px-0 py-0", selected ? "bg-accent-100/70" : "hover:bg-neutral-200/60")}
                   >
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => !selected && changeLook({ look: option.name })}
                       aria-pressed={selected}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-card p-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600/30"
+                      className={cn(ROW_BUTTON, "min-w-0 flex-1")}
                     >
                       <span aria-hidden className="h-[38px] w-[38px] shrink-0 rounded-control shadow-[inset_0_0_0_1px_var(--hairline-strong)]" style={swatchStyle(option)} />
                       <span className="min-w-0 flex-1">
@@ -178,7 +177,7 @@ export function AppearanceCard({
                         disabled={busy}
                         onClick={() => void write(() => deleteAgentTheme(option.name), "Could not delete the theme")}
                         aria-label={`Delete the ${option.label} theme`}
-                        className="mr-1.5 shrink-0 rounded-control px-2.5 py-1.5 text-caption text-neutral-700 transition-colors hover:bg-neutral-200 hover:text-tomato"
+                        className="mr-2 shrink-0 rounded-control px-2.5 py-1.5 text-caption text-neutral-700 transition-colors hover:bg-neutral-200 hover:text-tomato"
                       >
                         Delete
                       </button>
@@ -186,7 +185,7 @@ export function AppearanceCard({
                   </div>
                 );
               })}
-          </div>
+          </Group>
           {look.look === "custom" && (
             <form onSubmit={saveTheme} className="mt-3 flex flex-col gap-2.5 rounded-control bg-neutral-100 p-3.5">
               <p className="text-small font-medium">Save this theme for everyone</p>

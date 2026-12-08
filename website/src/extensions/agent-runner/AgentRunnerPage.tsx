@@ -359,7 +359,7 @@ type Tab = "start" | "runs";
 // what runs did is the other. The tab shows in the page, not in the address,
 // because the extension window has no address of its own.
 const TABS: { id: Tab; label: string }[] = [
-  { id: "start", label: "Agent Runner" },
+  { id: "start", label: "Overview" },
   { id: "runs", label: "Previous runs" },
 ];
 
@@ -621,7 +621,7 @@ export function AgentRunnerPage({
                 {runs.length === 0 ? (
                   <p className="text-small text-neutral-700">No runs yet.</p>
                 ) : (
-                  <ul className="flex flex-col gap-2">
+                  <ul className="flex flex-col overflow-hidden rounded-control bg-neutral-100">
                     {runs.slice(0, RECENT_RUNS).map((run) => (
                       <AgentRunRow key={run.id} run={run} onOpen={openRun} />
                     ))}

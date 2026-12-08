@@ -21,7 +21,7 @@ import { CardHeader } from "../../components/ui/card-header";
 import { ErrorBanner } from "../../components/ui/error-banner";
 import { FIELD_COMPACT, FIELD_LABEL } from "../../components/ui/form";
 import { buttonVariants } from "../../components/ui/button";
-import { CloseIcon } from "../../components/ui/icons";
+import { CloseIcon, ChevronDownIcon } from "../../components/ui/icons";
 import { Input } from "../../components/ui/input";
 import { Select } from "../../components/ui/select";
 import { CategoriesPanel, CategoryChip } from "./FinanceCategories";
@@ -596,13 +596,13 @@ export function FinancePage({ onSessionExpired, onClose, onOpenSidebar }: { onSe
             }
           />
           {summary && (
-            <div className="flex items-center gap-1 self-start">
-              <button type="button" aria-label="Previous month" onClick={() => setMonth(shiftMonth(summary.month, -1))} className={buttonVariants({ variant: "ghost" })}>
-                ‹
+            <div className="-ml-3 flex items-center self-start">
+              <button type="button" aria-label="Previous month" onClick={() => setMonth(shiftMonth(summary.month, -1))} className={buttonVariants({ variant: "ghost", size: "icon" })}>
+                <ChevronDownIcon className="h-4 w-4 rotate-90" />
               </button>
-              <span className="min-w-[8.5rem] text-center text-small font-medium">{monthLabel(summary.month)}</span>
-              <button type="button" aria-label="Next month" onClick={() => setMonth(shiftMonth(summary.month, 1))} className={buttonVariants({ variant: "ghost" })}>
-                ›
+              <span className="min-w-[8.5rem] text-center text-body font-semibold tabular-nums">{monthLabel(summary.month)}</span>
+              <button type="button" aria-label="Next month" onClick={() => setMonth(shiftMonth(summary.month, 1))} className={buttonVariants({ variant: "ghost", size: "icon" })}>
+                <ChevronDownIcon className="h-4 w-4 -rotate-90" />
               </button>
             </div>
           )}

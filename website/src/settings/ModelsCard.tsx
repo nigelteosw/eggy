@@ -6,6 +6,7 @@ import { useConfigSection } from "./useConfigSection";
 import { CommandResult, SessionExpiredError, discoverModels, removeModelAlias } from "../lib/api";
 import { cn, errorMessage } from "../lib/utils";
 import { Button } from "../components/ui/button";
+import { GROUP_DISCLOSURE, Group } from "../components/ui/group";
 import { DataTable } from "../components/ui/data-table";
 import { Input } from "../components/ui/input";
 import { Select } from "../components/ui/select";
@@ -321,10 +322,12 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
         }
       />
       <div className="flex flex-col gap-3">
+        <Group>
         <DataTable
           headers={result?.table_headers}
           rows={result?.table_rows}
           empty="No models configured yet."
+          className="rounded-none bg-transparent"
           renderRowAction={(row) => (
             <ModelRowActions
               alias={row[0]}
@@ -335,17 +338,9 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
           )}
         />
 
-        <ImageModelPicker
-          aliases={(result?.table_rows ?? []).filter((row) => openRouterProviders.includes(row[1] ?? "")).map((row) => row[0])}
-          current={imageModelOf(result)}
-          saving={saving}
-          onChange={async (next) => {
-            if (await save({ image_model: next })) setRestartRequired(true);
-          }}
-        />
 
         {browsable.length > 0 && (
-          <div className="flex flex-col gap-3 rounded-control bg-neutral-100 p-4">
+          <div className="flex flex-col gap-3 px-4 py-4 shadow-[inset_0_1px_0_var(--hairline)]">
             <p className="text-small font-medium">Browse a provider</p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto]">
               <Select
@@ -416,7 +411,7 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
           </div>
         )}
 
-        <details ref={form} className="rounded-control bg-neutral-100 px-4 open:pb-4">
+        <details ref={form} className={GROUP_DISCLOSURE}>
           <summary className="cursor-pointer text-small font-medium">{editingAlias ? `Edit ${editingAlias}` : "Add model alias"}</summary>
           <form onSubmit={handleSubmit} className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <Field label="Alias — the name people pick" configKey="models.<alias>">
@@ -504,8 +499,20 @@ export function ModelsCard({ onSessionExpired }: { onSessionExpired: () => void 
             <SaveBar label="Add model" />
           </form>
         </details>
+        </Group>
+
+        <div className="mt-3">
+          <ImageModelPicker
+            aliases={(result?.table_rows ?? []).filter((row) => openRouterProviders.includes(row[1] ?? "")).map((row) => row[0])}
+            current={imageModelOf(result)}
+            saving={saving}
+            onChange={async (next) => {
+              if (await save({ image_model: next })) setRestartRequired(true);
+            }}
+          />
+        </div>
         {restartRequired && (
-          <p className="rounded-card bg-accent-100 px-3.5 py-2.5 text-small text-accent-900" role="status">
+          <p className="rounded-control bg-accent-100 px-3.5 py-2.5 text-small text-accent-900" role="status">
             Restart Eggy before using these model changes in chat.
           </p>
         )}

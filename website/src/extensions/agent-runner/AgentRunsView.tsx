@@ -38,9 +38,9 @@ export function Section({ title, hint, action, children }: { title: string; hint
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-end justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h3 className="text-small font-medium text-foreground">{title}</h3>
-          {hint && <p className="text-caption text-neutral-700">{hint}</p>}
+        <div className="flex flex-col">
+          <h3 className="text-body font-semibold tracking-tight">{title}</h3>
+          {hint && <p className="mt-0.5 text-small text-neutral-700">{hint}</p>}
         </div>
         {action}
       </div>
@@ -53,11 +53,11 @@ export function Section({ title, hint, action, children }: { title: string; hint
 // row is the whole target, so a run is one tap away on a phone.
 export function AgentRunRow({ run, onOpen }: { run: AgentRun; onOpen: (id: string) => void }) {
   return (
-    <li>
+    <li className="shadow-[inset_0_1px_0_var(--hairline)] first:shadow-none">
       <button
         type="button"
         onClick={() => onOpen(run.id)}
-        className="flex w-full flex-col gap-2 rounded-control bg-neutral-100 px-4 py-3 text-left transition-colors hover:bg-neutral-200/60 sm:flex-row sm:items-center sm:gap-4"
+        className="flex w-full flex-col gap-2 px-4 py-3 text-left transition-colors hover:bg-neutral-200/60 sm:flex-row sm:items-center sm:gap-4"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-2">
@@ -115,7 +115,7 @@ export function AgentRunsList({
       {shown.length === 0 ? (
         <p className="rounded-control bg-neutral-100 px-4 py-3 text-small text-neutral-700">{emptyRunsCopy(runs.length, filter)}</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col overflow-hidden rounded-control bg-neutral-100">
           {shown.map((run) => (
             <AgentRunRow key={run.id} run={run} onOpen={onOpen} />
           ))}

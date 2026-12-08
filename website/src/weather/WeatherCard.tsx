@@ -199,14 +199,14 @@ export function WeatherView({
           {periods.length > 0 && !steady && (
             <div>
               <h3 className="text-small font-semibold">Today</h3>
-              <ul className="mt-2 grid grid-cols-3 gap-3">
+              {/* Rows, in the same columns as Coming days: three side by side
+                  left a phone about 50 px for "Tomorrow morning". */}
+              <ul className="mt-1 flex flex-col">
                 {periods.map((period) => (
-                  <li key={period.start} className="flex min-w-0 items-center gap-2" title={period.text}>
-                    <WeatherGlyph glyph={glyphFor(period.forecast, periodIsNight(period))} size={32} className="shrink-0" />
-                    <span className="min-w-0">
-                      <span className="block text-caption font-semibold">{period.label}</span>
-                      <span className="weather-soft line-clamp-2 block text-caption">{shown(period.forecast)}</span>
-                    </span>
+                  <li key={period.start} className="grid grid-cols-[5.5rem_32px_minmax(0,1fr)] items-center gap-x-2 py-1.5" title={period.text}>
+                    <span className="text-small font-medium">{period.label}</span>
+                    <WeatherGlyph glyph={glyphFor(period.forecast, periodIsNight(period))} size={30} />
+                    <span className="weather-soft truncate text-small">{shown(period.forecast)}</span>
                   </li>
                 ))}
               </ul>

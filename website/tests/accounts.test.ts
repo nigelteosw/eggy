@@ -227,16 +227,16 @@ test("Telegram linking uses authenticated deep links instead of numeric ID input
   expect(html).toContain("Link Telegram");
   expect(html).not.toContain("Telegram sender ID");
   const calls = fakeFetch((call) => call.method === "POST" ? { url: "https://t.me/eggy_bot?start=credential", expires_at: "2026-09-13T00:10:00Z" } : { state: "success" });
-  await createTelegramPairing("nigel");
-  await unlinkTelegram("nigel");
+  await createTelegramPairing();
+  await unlinkTelegram();
   expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-    "POST /api/accounts/nigel/telegram/pairing",
-    "DELETE /api/accounts/nigel/telegram",
+    "POST /api/me/telegram/pairing",
+    "DELETE /api/me/telegram",
   ]);
 });
 
 test("settings navigation includes people", () => {
-  const html = renderToStaticMarkup(createElement(ConfigPage, { theme: "dark", onThemeChange: () => {} }));
+  const html = renderToStaticMarkup(createElement(ConfigPage, { theme: "dark", onThemeChange: () => {}, admin: true }));
   const nav = html.match(/<nav[^>]*aria-label="Mobile settings navigation"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
   expect(nav).toContain(">People<");
 });
@@ -256,11 +256,11 @@ test("Discord linking is a single-use command sent to the bot, never an ID typed
   }));
   expect(other).toBe("");
   const calls = fakeFetch((call) => call.method === "POST" ? { command: "/link token", expires_at: "2026-09-13T00:10:00Z" } : { state: "success" });
-  expect((await createDiscordLink("nigel")).command).toBe("/link token");
-  await unlinkDiscord("nigel");
+  expect((await createDiscordLink()).command).toBe("/link token");
+  await unlinkDiscord();
   expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-    "POST /api/accounts/nigel/discord/link",
-    "DELETE /api/accounts/nigel/discord",
+    "POST /api/me/discord/link",
+    "DELETE /api/me/discord",
   ]);
 });
 

@@ -14,7 +14,7 @@ import { AppearanceCard } from "./AppearanceCard";
 import { AdvancedCard } from "./AdvancedCard";
 import { AccountsCard } from "./AccountsCard";
 import { PersonalSettingsCard } from "./PersonalSettingsCard";
-import { DevicesCard } from "./DevicesCard";
+import { MyAccountCard } from "./MyAccountCard";
 import {
   CheckShieldIcon,
   ClockIcon,
@@ -29,7 +29,7 @@ import {
   WrenchIcon,
 } from "../components/ui/icons";
 
-export type SectionId = "personal" | "automation" | "permissions" | "devices" | "accounts" | "models" | "tools" | "soul" | "advanced";
+export type SectionId = "personal" | "automation" | "permissions" | "account" | "accounts" | "models" | "tools" | "soul" | "advanced";
 
 // Settings fall into three areas with different owners. "My settings" is
 // the signed-in person's own runtime state and documents; "People" is the
@@ -70,13 +70,23 @@ export const SECTIONS: Section[] = [
   { id: "personal", group: "personal", label: "Preferences", title: "Preferences", description: "Your model, reasoning effort, whether you see thinking, and when Eggy asks. In Telegram and on the web.", terms: ["My settings", "Model", "Reasoning effort", "Show thinking", "Thinking", "When Eggy asks", "Approval mode", "GitHub token", "Theme", "Light", "Dark", "Match system", "Themes", "Look", "Font", "Code font"], icon: <CpuIcon /> },
   { id: "automation", group: "personal", label: "Check-ins", title: "Check-ins", description: "Whether Eggy checks in on you, what it keeps an eye on, and how often. Schedules are on the Scheduled page.", terms: ["Heartbeat", "Check in on me", "Your check-ins", "Watch list", "How often I check", "How often", "Interval", "Only between certain hours", "Active from", "Active hours", "Instruction"], icon: <ClockIcon /> },
   { id: "permissions", group: "personal", label: "Pending approvals", title: "Pending approvals", description: "Actions waiting on you.", terms: ["Waiting on you", "Approve", "Decline", "Approval"], icon: <CheckShieldIcon /> },
-  { id: "devices", group: "personal", label: "Signed in", title: "Signed in", description: "Every device you're signed in on, and a way to sign any of them out.", terms: ["Sessions", "Devices", "Sign out", "Sign out other devices", "Signed in", "Log out", "Browser"], icon: <LockIcon /> },
+  { id: "account", group: "personal", label: "My account", title: "My account", description: "Your name, username and email, your password, your linked chats, and every device you're signed in on.", terms: ["Profile", "Name", "Username", "Email", "Password", "Change password", "Telegram", "Discord", "Link Telegram", "Sessions", "Devices", "Sign out", "Sign out other devices", "Signed in", "Where you're signed in", "Log out", "Browser"], icon: <LockIcon /> },
   { id: "accounts", group: "people", label: "People", title: "People", description: "Who can use this Eggy, how each signs in, and which Google account Eggy itself is.", terms: ["Accounts", "Username", "Name", "Password", "Telegram user ID", "Email", "Environment login", "Migration", "Current password"], icon: <UsersIcon /> },
   { id: "models", group: "shared", label: "Models", title: "Models", description: "Providers, API keys, and the aliases that route to them, used by every person.", terms: ["Providers", "API key", "Environment variable", "Address", "Base URL", "Wire format", "Adapter", "Model alias", "Alias", "OpenRouter", "Reasoning efforts", "Model catalog"], icon: <CpuIcon /> },
   { id: "tools", group: "shared", label: "Tools", title: "Tools", description: "What Eggy can use during anyone's turn. Channels, connectors and extensions are on the Customize page.", terms: ["Tools", "Built in"], icon: <WrenchIcon /> },
   { id: "soul", group: "shared", label: "Soul", title: "Soul", description: "Who Eggy is and how it sounds, for everyone.", terms: ["Personality", "SOUL.md", "Voice"], icon: <HeartIcon /> },
   { id: "advanced", group: "shared", label: "Advanced", title: "Advanced", description: "Tracing and the raw configuration file.", terms: ["Tracing", "config.yaml", "Raw configuration"], icon: <FileCodeIcon /> },
 ];
+
+// What a user can use: the My settings group. An admin sees every section. The
+// server refuses the rest to a user whatever the panel draws.
+export function visibleSections(admin: boolean): Section[] {
+  return admin ? SECTIONS : SECTIONS.filter((section) => section.group === "personal");
+}
+
+export function visibleGroups(admin: boolean): typeof GROUPS {
+  return admin ? GROUPS : GROUPS.filter((group) => group.id === "personal");
+}
 
 // sectionMatches finds a settings section by its name, its title, what its
 // description says it holds, or the card titles and field labels it contains,
@@ -92,9 +102,12 @@ export function ConfigPage({
   onThemeChange,
   initialSection = "personal",
   onOpenSidebar,
+  admin,
 }: {
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
+  // Whether the signed-in account is an admin, which decides which groups are drawn.
+  admin: boolean;
   initialSection?: SectionId;
   // Opens the rail from the phone's header row, as every work-area page does.
   onOpenSidebar?: () => void;
@@ -103,7 +116,9 @@ export function ConfigPage({
   // On a phone, whether the page for the active section is pushed over the list.
   const [opened, setOpened] = useState(initialSection !== "personal");
   const [query, setQuery] = useState("");
-  const section = SECTIONS.find((candidate) => candidate.id === active) ?? SECTIONS[0];
+  const sections = visibleSections(admin);
+  const groups = visibleGroups(admin);
+  const section = sections.find((candidate) => candidate.id === active) ?? sections[0];
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
@@ -140,13 +155,13 @@ export function ConfigPage({
         </div>
       </div>
       <nav aria-label="Mobile settings navigation" className={`scrollbar-slim fade-y min-h-0 flex-1 overflow-y-auto md:hidden ${opened ? "hidden" : ""}`}>
-        {GROUPS.map((group) => (
+        {groups.map((group) => (
           <section key={group.id} className="px-4 pb-4 pt-5">
             <p className="px-1 pb-2 text-small text-neutral-700" title={group.note}>
               {group.heading}
             </p>
             <div className="flex flex-col overflow-hidden rounded-control bg-neutral-100">
-              {SECTIONS.filter((candidate) => candidate.group === group.id).map((candidate) => (
+              {sections.filter((candidate) => candidate.group === group.id).map((candidate) => (
                 <button
                   key={candidate.id}
                   type="button"
@@ -181,8 +196,8 @@ export function ConfigPage({
           </label>
         </div>
         <div className="scrollbar-slim fade-y min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-          {GROUPS.map((group) => {
-            const matches = SECTIONS.filter((candidate) => candidate.group === group.id && sectionMatches(candidate, query));
+          {groups.map((group) => {
+            const matches = sections.filter((candidate) => candidate.group === group.id && sectionMatches(candidate, query));
             if (matches.length === 0) return null;
             return (
               <div key={group.id} className="mb-4 flex flex-col gap-1">
@@ -193,11 +208,11 @@ export function ConfigPage({
                   <button
                     key={candidate.id}
                     type="button"
-                    aria-current={candidate.id === active ? "page" : undefined}
+                    aria-current={candidate.id === section.id ? "page" : undefined}
                     onClick={() => setActive(candidate.id)}
                     className={cn(
                       "flex min-h-9 w-full items-center gap-3 rounded-control px-3 py-1.5 text-left text-small text-foreground transition-colors",
-                      candidate.id === active ? "bg-neutral-200/70 font-medium" : "font-normal hover:bg-neutral-200/40",
+                      candidate.id === section.id ? "bg-neutral-200/70 font-medium" : "font-normal hover:bg-neutral-200/40",
                     )}
                   >
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center text-neutral-700 [&>svg]:h-4 [&>svg]:w-4">{candidate.icon}</span>
@@ -207,7 +222,7 @@ export function ConfigPage({
               </div>
             );
           })}
-          {query.trim() !== "" && SECTIONS.every((candidate) => !sectionMatches(candidate, query)) && (
+          {query.trim() !== "" && sections.every((candidate) => !sectionMatches(candidate, query)) && (
             <p className="px-3 py-2 text-small text-neutral-700">No settings match “{query.trim()}”.</p>
           )}
         </div>
@@ -222,31 +237,31 @@ export function ConfigPage({
             </div>
             <p className="max-w-2xl text-small text-neutral-700">{section.description}</p>
           </header>
-          {active === "personal" && (
+          {section.id === "personal" && (
             <>
               <PersonalSettingsCard />
               <AppearanceCard theme={theme} onThemeChange={onThemeChange} />
             </>
           )}
-          {active === "models" && (
+          {section.id === "models" && (
             <>
               <ProvidersCard />
               <ModelsCard />
             </>
           )}
-          {active === "tools" && <ToolsCard />}
-          {active === "soul" && <SoulCard />}
-          {active === "automation" && (
+          {section.id === "tools" && <ToolsCard />}
+          {section.id === "soul" && <SoulCard />}
+          {section.id === "automation" && (
             <>
               <CheckinsToggleCard />
               <WatchCard />
               <HeartbeatCard />
             </>
           )}
-          {active === "permissions" && <ApprovalsCard />}
-          {active === "devices" && <DevicesCard />}
-          {active === "accounts" && <AccountsCard />}
-          {active === "advanced" && (
+          {section.id === "permissions" && <ApprovalsCard />}
+          {section.id === "account" && <MyAccountCard />}
+          {section.id === "accounts" && <AccountsCard />}
+          {section.id === "advanced" && (
             <>
               <TracingCard />
               <AdvancedCard />

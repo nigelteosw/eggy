@@ -17,7 +17,7 @@ test("settings are grouped into my settings, people, and shared deployment, with
   expect(GROUPS[1].note).toContain("Trusted users");
   expect(GROUPS[2].note).toContain("affect everyone");
   const personal = SECTIONS.filter((section) => section.group === "personal").map((section) => section.id);
-  expect(personal).toEqual(["personal", "automation", "permissions", "devices"]);
+  expect(personal).toEqual(["personal", "automation", "permissions", "account"]);
   const shared = SECTIONS.filter((section) => section.group === "shared").map((section) => section.id);
   expect(shared).toContain("models");
   expect(shared).toContain("tools");
@@ -31,7 +31,7 @@ test("settings are grouped into my settings, people, and shared deployment, with
 });
 
 test("the settings page opens on my settings and lists every group in the mobile navigation", () => {
-  const html = renderToStaticMarkup(createElement(ConfigPage, { theme: "dark", onThemeChange: () => {} }));
+  const html = renderToStaticMarkup(createElement(ConfigPage, { theme: "dark", onThemeChange: () => {}, admin: true }));
   expect(html).toContain("My settings");
   expect(html).toContain("My settings");
   expect(html).toContain(">People<");

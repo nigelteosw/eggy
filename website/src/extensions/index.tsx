@@ -52,3 +52,11 @@ export const EXTENSIONS: ExtensionDef[] = [
 export function runningExtensions(features: string[]): ExtensionDef[] {
   return EXTENSIONS.filter((extension) => features.includes(extension.feature));
 }
+
+// A user has no agent runner or terminal: those run code and shipping, which the
+// server keeps to admins. Hiding them is courtesy; the routes answer 403 anyway.
+const ADMIN_FEATURES = ["agent_runner", "terminal"];
+
+export function visibleFeatures(features: string[], admin: boolean): string[] {
+  return admin ? features : features.filter((feature) => !ADMIN_FEATURES.includes(feature));
+}

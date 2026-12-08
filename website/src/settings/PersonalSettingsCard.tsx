@@ -28,6 +28,18 @@ export const APPROVAL_MODES: { value: string; label: string; chip: string; hint:
   { value: "strict", label: "Manual", chip: "Asks every time", hint: "I ask before every tool I use, even to read or look something up." },
 ];
 
+// PinnedModel is the model row when an admin has chosen it for this person: the
+// alias, read-only, and no way back to the deployment default.
+export function PinnedModel({ model }: { model: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className={FIELD_LABEL}>Model</span>
+      <p className="text-small">{model}</p>
+      <p className="text-caption text-neutral-700">Set by an admin.</p>
+    </div>
+  );
+}
+
 export function PersonalSettingsCard() {
   const [selection, setSelection] = useState<AgentSelection | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,28 +92,32 @@ export function PersonalSettingsCard() {
       {error && <ErrorBanner>{error}</ErrorBanner>}
       {selection && (
         <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-1.5">
-            {/* The way back to the default sits on the label's line, beside
-                what it resets, rather than under the field where a finger's
-                44 px row left it floating. */}
-            <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="personal-model" className={FIELD_LABEL}>Model</Label>
-              <button type="button" disabled={busy} onClick={() => apply(() => setAgentModel("default"))} className="text-caption text-neutral-700 underline-offset-4 hover:underline">
-                Use the deployment default
-              </button>
+          {selection.model_pinned ? (
+            <PinnedModel model={selection.model} />
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              {/* The way back to the default sits on the label's line, beside
+                  what it resets, rather than under the field where a finger's
+                  44 px row left it floating. */}
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="personal-model" className={FIELD_LABEL}>Model</Label>
+                <button type="button" disabled={busy} onClick={() => apply(() => setAgentModel("default"))} className="text-caption text-neutral-700 underline-offset-4 hover:underline">
+                  Use the deployment default
+                </button>
+              </div>
+              <Select
+                id="personal-model"
+                aria-label="Model"
+                value={selection.model}
+                disabled={busy}
+                onChange={(event) => apply(() => setAgentModel(event.target.value))}
+              >
+                {selection.models.map((alias) => (
+                  <option key={alias} value={alias}>{alias}</option>
+                ))}
+              </Select>
             </div>
-            <Select
-              id="personal-model"
-              aria-label="Model"
-              value={selection.model}
-              disabled={busy}
-              onChange={(event) => apply(() => setAgentModel(event.target.value))}
-            >
-              {selection.models.map((alias) => (
-                <option key={alias} value={alias}>{alias}</option>
-              ))}
-            </Select>
-          </div>
+          )}
           {selection.efforts.length > 0 && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="personal-effort" className={FIELD_LABEL}>Reasoning effort</Label>

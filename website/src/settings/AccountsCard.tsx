@@ -173,13 +173,13 @@ export function TelegramLinkControl({ account, available, onError }: { account: 
   if (!account.self) return null;
   async function link() {
     setBusy(true);
-    try { setPairing(await createTelegramPairing(account.id)); }
+    try { setPairing(await createTelegramPairing()); }
     catch (err) { onError(errorMessage(err, "Could not start Telegram pairing")); }
     finally { setBusy(false); }
   }
   async function unlink() {
     setBusy(true);
-    try { await unlinkTelegram(account.id); setPairing(null); window.location.reload(); }
+    try { await unlinkTelegram(); setPairing(null); window.location.reload(); }
     catch (err) { onError(errorMessage(err, "Could not unlink Telegram")); }
     finally { setBusy(false); }
   }
@@ -236,13 +236,13 @@ export function DiscordLinkControl({ account, available, onError }: { account: A
   if (!account.self) return null;
   async function start() {
     setBusy(true);
-    try { setLink(await createDiscordLink(account.id)); }
+    try { setLink(await createDiscordLink()); }
     catch (err) { onError(errorMessage(err, "Could not start Discord linking")); }
     finally { setBusy(false); }
   }
   async function unlink() {
     setBusy(true);
-    try { await unlinkDiscord(account.id); setLink(null); window.location.reload(); }
+    try { await unlinkDiscord(); setLink(null); window.location.reload(); }
     catch (err) { onError(errorMessage(err, "Could not unlink Discord")); }
     finally { setBusy(false); }
   }

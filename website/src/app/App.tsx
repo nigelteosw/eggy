@@ -8,7 +8,7 @@ import { ConfigPage, type SectionId } from "../settings/ConfigPage";
 import { SettingsDialog } from "../settings/SettingsDialog";
 import { TracesPage } from "../traces/TracesPage";
 import { SafeModePage } from "./SafeModePage";
-import { runningExtensions } from "../extensions";
+import { runningExtensions, visibleFeatures } from "../extensions";
 import { SchedulesPage } from "../schedules/SchedulesPage";
 import { CustomizePage } from "../customize/CustomizePage";
 import { SetupPage } from "../auth/SetupPage";
@@ -36,6 +36,9 @@ export function App() {
   // What the server says is switched on. Null until the session answers, so the
   // rail does not offer Finance before the page knows it exists.
   const [features, setFeatures] = useState<string[] | null>(null);
+  // Whether the signed-in account is an admin. A courtesy for what the panel
+  // draws: the server answers 403 to a user whatever the panel offers.
+  const [admin, setAdmin] = useState(false);
   // Whether config.yaml has changed since this process started. The panel
   // shows one restart bar for it, rechecked after each write.
   const [restartPending, setRestartPending] = useState(false);
@@ -186,6 +189,7 @@ export function App() {
           .then((session) => {
             setAccount(session.account);
             setFeatures(session.features ?? []);
+            setAdmin(session.admin === true);
             setRestartPending(session.restartPending === true);
             setStatus("authenticated");
           })
@@ -259,6 +263,7 @@ export function App() {
             .then((session) => {
               setAccount(session.account);
               setFeatures(session.features ?? []);
+            setAdmin(session.admin === true);
             setRestartPending(session.restartPending === true);
               setStatus("authenticated");
             })
@@ -287,6 +292,7 @@ export function App() {
             .then((session) => {
               setAccount(session.account);
               setFeatures(session.features ?? []);
+            setAdmin(session.admin === true);
             setRestartPending(session.restartPending === true);
             })
             .catch(() => {});
@@ -304,7 +310,8 @@ export function App() {
 
   // Only an extension whose feature is running can be open; a stale id from before
   // a restart finds nothing and the view underneath shows.
-  const activeExtensionDef = runningExtensions(features ?? []).find((extension) => extension.id === activeExtension);
+  const shownFeatures = visibleFeatures(features ?? [], admin);
+  const activeExtensionDef = runningExtensions(shownFeatures).find((extension) => extension.id === activeExtension);
   // A chat with a thread or draft open draws its own header, which carries the
   // menu control on a phone; every other view gets the top bar instead.
 
@@ -345,7 +352,7 @@ export function App() {
           draftOpen={draftChatOpen}
           view={shownView}
           onNavigate={goTo}
-          features={features ?? []}
+          features={shownFeatures}
           onOpenExtension={openExtension}
           onOpenSettings={() => openSettings()}
           account={account}
@@ -391,7 +398,7 @@ export function App() {
           <div className="min-h-0 min-w-0 flex-1">
             <HomePage
               name={account?.name || account?.username}
-              features={features ?? []}
+              features={shownFeatures}
               onOpenExtension={openExtension}
               onOpenSidebar={() => setSidebarOpen(true)}
               onNavigate={(next) => goTo(next)}
@@ -436,7 +443,7 @@ export function App() {
           </div>
         ) : shownView === "customize" ? (
           <div className="min-h-0 min-w-0 flex-1">
-            <CustomizePage features={features ?? []} onOpenSidebar={() => setSidebarOpen(true)} />
+            <CustomizePage features={shownFeatures} admin={admin} onOpenSidebar={() => setSidebarOpen(true)} />
           </div>
         ) : shownView === "traces" ? (
           <div className="min-h-0 min-w-0 flex-1">
@@ -449,6 +456,7 @@ export function App() {
               initialSection={settingsSection.id}
               theme={theme}
               onThemeChange={setTheme}
+              admin={admin}
               onOpenSidebar={() => setSidebarOpen(true)}
             />
           </div>
@@ -464,6 +472,7 @@ export function App() {
           theme={theme}
           onThemeChange={setTheme}
           restartPending={restartPending}
+          admin={admin}
         />
       )}
     </div>

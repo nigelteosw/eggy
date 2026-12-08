@@ -41,7 +41,10 @@ export const TAB_IDS: Tab[] = ["channels", "connectors", "skills", "extensions",
 
 // Plugins is offered only when the marketplace runs, so it costs nothing and
 // shows nothing otherwise.
-export function tabsFor(features: string[]): { id: Tab; label: string }[] {
+// A user sees Skills alone: channels, connectors and extensions are the
+// deployment's, and the server refuses them to a user anyway.
+export function visibleTabs(features: string[], admin: boolean): { id: Tab; label: string }[] {
+  if (!admin) return TABS.filter((tab) => tab.id === "skills");
   return pluginsEnabled(features) ? [...TABS, { id: "plugins", label: "Plugins" }] : TABS;
 }
 
@@ -58,9 +61,10 @@ function routeUrl(route: Route): string {
   return `${window.location.pathname}?${params}`;
 }
 
-export function CustomizePage({ features, onOpenSidebar }: { features: string[]; onOpenSidebar?: () => void }) {
+export function CustomizePage({ features, admin, onOpenSidebar }: { features: string[]; admin: boolean; onOpenSidebar?: () => void }) {
   const [route, setRoute] = useState<Route>(readRoute);
   const [query, setQuery] = useState("");
+  const tabs = visibleTabs(features, admin);
 
   // Opening a skill pushes history so browser back returns to the list; tab
   // switches replace the entry, because switching tabs is not somewhere to go back to.
@@ -83,6 +87,12 @@ export function CustomizePage({ features, onOpenSidebar }: { features: string[];
     if (route.tab === "plugins" && !pluginsEnabled(features)) go({ tab: "skills", skill: null }, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.tab, features]);
+
+  // A link to a tab a user cannot use lands on Skills too.
+  useEffect(() => {
+    if (!tabs.some((tab) => tab.id === route.tab)) go({ tab: "skills", skill: null }, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.tab, admin]);
 
   const backToList = () => go({ tab: "skills", skill: null });
 
@@ -109,12 +119,14 @@ export function CustomizePage({ features, onOpenSidebar }: { features: string[];
             />
 
             <div className="flex flex-wrap items-center gap-3">
+              {tabs.length > 1 && (
+              <>
               {/* Five tabs do not fit across a phone, and a scrolling tab bar
                   hides the ones past the edge, so a phone picks the section
                   from a list instead. */}
               <div className="w-full sm:hidden">
                 <Select aria-label="Customize section" value={route.tab} onChange={(event) => go({ tab: event.target.value as Tab, skill: null }, false)}>
-                  {tabsFor(features).map((item) => (
+                  {tabs.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.label}
                     </option>
@@ -122,7 +134,7 @@ export function CustomizePage({ features, onOpenSidebar }: { features: string[];
                 </Select>
               </div>
               <div role="tablist" aria-label="Customize" className="scrollbar-none fade-x -mx-1 hidden max-w-full gap-1 overflow-x-auto rounded-control bg-neutral-100 p-1.5 sm:flex">
-                {tabsFor(features).map((item) => (
+                {tabs.map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -141,6 +153,8 @@ export function CustomizePage({ features, onOpenSidebar }: { features: string[];
                   </button>
                 ))}
               </div>
+              </>
+              )}
 
               {route.tab === "skills" && (
                 <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">

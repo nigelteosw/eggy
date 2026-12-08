@@ -58,7 +58,9 @@ export type Account = { id: string; username: string; name?: string };
 // features names the optional capabilities this process was started with
 // ("finance"), so a tab is drawn only for one that exists. It is always a
 // list, so callers can ask includes() without a null check.
-export type Session = { account?: Account; csrf?: string; features?: string[]; restartPending?: boolean };
+// admin and owner say what the account may reach; the server enforces both, so
+// they only decide what the panel draws.
+export type Session = { account?: Account; csrf?: string; features?: string[]; restartPending?: boolean; admin?: boolean; owner?: boolean };
 
 let session: Session | null = null;
 
@@ -117,7 +119,7 @@ export async function request<T = CommandResult>(path: string, init?: RequestIni
 
 export function checkSession(): Promise<Session> {
   return request<Session & CommandResult & { restart_pending?: boolean }>("/api/session").then((result) => {
-    session = { account: result.account, csrf: result.csrf, features: result.features ?? [], restartPending: result.restart_pending === true };
+    session = { account: result.account, csrf: result.csrf, features: result.features ?? [], restartPending: result.restart_pending === true, admin: result.admin === true, owner: result.owner === true };
     return session;
   });
 }
@@ -358,12 +360,12 @@ export function revokeAccountSessions(id: string): Promise<CommandResult> {
 
 export type TelegramPairing = { url: string; expires_at: string };
 
-export function createTelegramPairing(id: string): Promise<TelegramPairing> {
-  return request(`/api/accounts/${encodeURIComponent(id)}/telegram/pairing`, { method: "POST" });
+export function createTelegramPairing(): Promise<TelegramPairing> {
+  return request("/api/me/telegram/pairing", { method: "POST" });
 }
 
-export function unlinkTelegram(id: string): Promise<CommandResult> {
-  return request(`/api/accounts/${encodeURIComponent(id)}/telegram`, { method: "DELETE" });
+export function unlinkTelegram(): Promise<CommandResult> {
+  return request("/api/me/telegram", { method: "DELETE" });
 }
 
 export function setTelegramEnabled(enabled: boolean): Promise<CommandResult> {
@@ -374,12 +376,29 @@ export function setTelegramEnabled(enabled: boolean): Promise<CommandResult> {
 // a command the person sends the bot; dm_url only opens the right chat.
 export type DiscordLink = { command: string; dm_url?: string; expires_at: string };
 
-export function createDiscordLink(id: string): Promise<DiscordLink> {
-  return request(`/api/accounts/${encodeURIComponent(id)}/discord/link`, { method: "POST" });
+export function createDiscordLink(): Promise<DiscordLink> {
+  return request("/api/me/discord/link", { method: "POST" });
 }
 
-export function unlinkDiscord(id: string): Promise<CommandResult> {
-  return request(`/api/accounts/${encodeURIComponent(id)}/discord`, { method: "DELETE" });
+export function unlinkDiscord(): Promise<CommandResult> {
+  return request("/api/me/discord", { method: "DELETE" });
+}
+
+// MyProfile is what the signed-in person can read and change about themselves.
+export type MyProfile = { name: string; username: string; email: string; owner?: boolean; telegram_user_id?: number; discord_user_id?: string };
+
+export function getMyProfile(): Promise<MyProfile> {
+  return request("/api/me/profile");
+}
+
+export function setMyProfile(input: { name: string; username: string; email: string }): Promise<CommandResult> {
+  return request("/api/me/profile", { method: "PATCH", body: JSON.stringify(input) });
+}
+
+// changeMyPassword keeps this device signed in on a fresh session and signs the
+// others out, so the caller re-reads the session for its new CSRF token.
+export function changeMyPassword(currentPassword: string, password: string): Promise<CommandResult> {
+  return request("/api/me/password", { method: "POST", body: JSON.stringify({ current_password: currentPassword, password }) });
 }
 
 // The Discord card: the bot token is written once and never read back;
@@ -696,6 +715,8 @@ export function setApprovalMode(mode: string): Promise<CommandResult> {
 export type AgentSelection = {
   models: string[];
   model: string;
+  // True when an admin set this person's model; model is then the pinned alias.
+  model_pinned?: boolean;
   efforts: string[];
   effort: string;
   show_thinking?: boolean;

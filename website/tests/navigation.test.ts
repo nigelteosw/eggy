@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountMenu } from "../src/app/AccountMenu";
-import { tabsFor } from "../src/customize/CustomizePage";
+import { visibleTabs } from "../src/customize/CustomizePage";
 import { FinanceCard } from "../src/extensions/finance/FinanceCard";
 import { ConfigPage, SECTIONS } from "../src/settings/ConfigPage";
 import { runningExtensions } from "../src/extensions";
@@ -42,6 +42,7 @@ test("settings navigation groups configuration by user intent", () => {
     createElement(ConfigPage, {
       theme: "dark",
       onThemeChange: () => {},
+      admin: true,
     }),
   );
   // Scoped to the phone's section list: the settings cards have controls of
@@ -53,7 +54,7 @@ test("settings navigation groups configuration by user intent", () => {
     "Preferences",
     "Check-ins",
     "Pending approvals",
-    "Signed in",
+    "My account",
     "People",
     "Models",
     "Tools",
@@ -168,8 +169,8 @@ test("an empty group is not shown", () => {
 // Integrations are grouped by what a person is doing, on one page; Settings
 // no longer has a Connections or Capabilities section.
 test("Customize groups integrations as channels, connectors, skills and extensions", () => {
-  expect(tabsFor([]).map((tab) => tab.label)).toEqual(["Channels", "Connectors", "Skills", "Extensions"]);
-  expect(tabsFor(["marketplace"]).map((tab) => tab.label)).toEqual(["Channels", "Connectors", "Skills", "Extensions", "Plugins"]);
+  expect(visibleTabs([], true).map((tab) => tab.label)).toEqual(["Channels", "Connectors", "Skills", "Extensions"]);
+  expect(visibleTabs(["marketplace"], true).map((tab) => tab.label)).toEqual(["Channels", "Connectors", "Skills", "Extensions", "Plugins"]);
   for (const id of ["connections", "capabilities"]) expect(SECTIONS.some((section) => section.id === id)).toBe(false);
 });
 

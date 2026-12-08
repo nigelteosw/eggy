@@ -21,6 +21,7 @@ export function SettingsDialog({
   theme,
   onThemeChange,
   restartPending,
+  admin,
 }: {
   section: SectionId;
   sectionKey: number;
@@ -28,6 +29,7 @@ export function SettingsDialog({
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   restartPending: boolean;
+  admin: boolean;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   // The parent hands a new onClose on every render; reading it through a ref
@@ -76,6 +78,7 @@ export function SettingsDialog({
             initialSection={section}
             theme={theme}
             onThemeChange={onThemeChange}
+            admin={admin}
           />
         </div>
       </div>

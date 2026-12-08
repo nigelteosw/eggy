@@ -344,3 +344,34 @@ func TestMutatingRoutesRequireCSRFAndSameOrigin(t *testing.T) {
 		t.Fatalf("same-origin with csrf: status=%d", code)
 	}
 }
+
+func TestSessionGuardMarksAdmins(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cfg, database, accounts := accountWebConfig(t, now)
+	accounts.list["nigel"] = AccountRecord{ID: "nigel", TelegramUserID: 42, Admin: true}
+	var seen ports.Principal
+	guarded := requireAccountSession(cfg, func() time.Time { return now }, func(w http.ResponseWriter, r *http.Request) {
+		seen, _ = ports.PrincipalFromContext(r.Context())
+	})
+	handler := http.NewServeMux()
+	handler.HandleFunc("/api/session", guarded)
+	for id, want := range map[string]bool{"nigel": true, "partner": false} {
+		raw, hash, err := session.NewToken()
+		if err != nil {
+			t.Fatal(err)
+		}
+		record, err := database.AccountAuth(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := database.CreateAuthenticatedSession(context.Background(), hash, id, record.Generation, now.Add(webSessionIdle), ports.SessionOrigin{}); err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodGet, "/api/session", nil)
+		request.AddCookie(&http.Cookie{Name: webSessionCookie, Value: raw})
+		handler.ServeHTTP(httptest.NewRecorder(), request)
+		if seen.AccountID != id || seen.Admin != want {
+			t.Fatalf("%s: principal=%+v want admin=%v", id, seen, want)
+		}
+	}
+}

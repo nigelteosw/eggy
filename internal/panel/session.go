@@ -52,6 +52,8 @@ type AccountRecord struct {
 	Name           string
 	TelegramUserID int64
 	DiscordUserID  string
+	// Admin is whether the account holds the admin role in config.
+	Admin bool
 }
 
 // accountDisplayName is what the panel calls a person: the name they were
@@ -222,7 +224,7 @@ func requireAccountSession(webConfig WebUIConfig, now func() time.Time, next htt
 		}
 		renewSession(w, r, webConfig, current, at)
 		ctx := context.WithValue(r.Context(), sessionKey{}, current)
-		ctx = ports.WithPrincipal(ctx, ports.Principal{AccountID: current.account.ID})
+		ctx = ports.WithPrincipal(ctx, ports.Principal{AccountID: current.account.ID, Admin: current.account.Admin})
 		next(w, r.WithContext(ctx))
 	}
 }

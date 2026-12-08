@@ -24,10 +24,11 @@ const processedEventRetention = 7 * 24 * time.Hour
 
 type EventHandler func(context.Context, events.Event) error
 
-// AccountResolver reports whether an account ID names a configured account.
+// AccountResolver reports whether an account ID names a configured account,
+// and whether that account holds the admin role.
 // It is a closure over validated config, wired by bootstrap, so the dispatcher
 // never sees config and a removed account stops resolving on the next event.
-type AccountResolver func(accountID string) bool
+type AccountResolver func(accountID string) (known, admin bool)
 
 type Dispatcher struct {
 	locksMu  sync.Mutex
@@ -50,10 +51,14 @@ func NewDispatcher(accounts AccountResolver, store ports.StateStore, handlers ma
 func (d *Dispatcher) Handle(ctx context.Context, event events.Event) error {
 	release := d.lockEvent(event.ID)
 	defer release()
-	if event.Owner == "" || !d.accounts(event.Owner) {
+	if event.Owner == "" {
 		return ErrOwnerDenied
 	}
-	ctx = ports.WithPrincipal(ctx, ports.Principal{AccountID: event.Owner})
+	known, admin := d.accounts(event.Owner)
+	if !known {
+		return ErrOwnerDenied
+	}
+	ctx = ports.WithPrincipal(ctx, ports.Principal{AccountID: event.Owner, Admin: admin})
 	state, err := d.store.Load(ctx)
 	if err != nil {
 		return err

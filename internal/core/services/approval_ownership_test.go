@@ -101,7 +101,7 @@ func TestDispatcherRefusesRemovedAndUnknownOwners(t *testing.T) {
 	store := realStateStore(t)
 	accounts := map[string]bool{"a": true, "b": true}
 	handled := map[string]string{}
-	dispatcher := NewDispatcher(func(id string) bool { return accounts[id] }, store, map[events.Type]EventHandler{
+	dispatcher := NewDispatcher(func(id string) (bool, bool) { return accounts[id], false }, store, map[events.Type]EventHandler{
 		events.TypeMessage: func(ctx context.Context, event events.Event) error {
 			principal, err := ports.PrincipalFromContext(ctx)
 			if err != nil {

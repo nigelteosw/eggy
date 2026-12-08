@@ -18,11 +18,17 @@ var ErrNoPrincipal = errors.New("no account principal on context")
 // Nothing downstream may derive it from a JSON body, a URL, a tool argument
 // or message text.
 //
-// It has no role. Every account holds every capability; the only
-// authorization question anywhere is whether the account owns the record.
+// Admin is the account's role, read from config at the same ingress. It is
+// false everywhere else -- schedules, heartbeats, the agent runner -- so an
+// unprompted turn never acts as an admin.
 type Principal struct {
 	AccountID string
+	Admin     bool
 }
+
+// ErrAdminOnly is returned when an action needs the admin role and the
+// principal does not hold it.
+var ErrAdminOnly = errors.New("admin only")
 
 type principalKey struct{}
 

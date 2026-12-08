@@ -537,9 +537,9 @@ func (b *appBuilder) wireTurns() error {
 		Location: app.location, Timezone: b.config.Agent.Timezone,
 	})
 	handle := app.processEvent
-	app.dispatcher = services.NewDispatcher(func(id string) bool {
-		_, ok := app.accounts.Account(id)
-		return ok
+	app.dispatcher = services.NewDispatcher(func(id string) (bool, bool) {
+		account, ok := app.accounts.Account(id)
+		return ok, ok && account.Admin
 	}, b.stores.state, map[events.Type]services.EventHandler{
 		events.TypeControl: handle, events.TypeMessage: handle, events.TypeApproval: handle,
 		events.TypeSchedule: handle, events.TypeScheduledMessage: handle,

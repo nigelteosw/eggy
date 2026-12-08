@@ -16,7 +16,7 @@ import (
 func TestDispatcherEnforcesOwnerAndDeduplicates(t *testing.T) {
 	store := newMemoryStore()
 	calls := 0
-	dispatcher := NewDispatcher(func(id string) bool { return id == "42" }, store, map[events.Type]EventHandler{
+	dispatcher := NewDispatcher(func(id string) (bool, bool) { return id == "42", false }, store, map[events.Type]EventHandler{
 		events.TypeMessage: func(context.Context, events.Event) error { calls++; return nil },
 	})
 	event := events.Event{ID: "telegram:1", Type: events.TypeMessage, Owner: "42", Timestamp: time.Now(), Payload: json.RawMessage(`{"text":"hi"}`)}
@@ -39,7 +39,7 @@ func TestDispatcherEnforcesOwnerAndDeduplicates(t *testing.T) {
 func TestDispatcherDoesNotDeduplicateFailedHandler(t *testing.T) {
 	store := newMemoryStore()
 	calls := 0
-	dispatcher := NewDispatcher(func(id string) bool { return id == "42" }, store, map[events.Type]EventHandler{
+	dispatcher := NewDispatcher(func(id string) (bool, bool) { return id == "42", false }, store, map[events.Type]EventHandler{
 		events.TypeMessage: func(context.Context, events.Event) error {
 			calls++
 			if calls == 1 {
@@ -62,7 +62,7 @@ func TestDispatcherDoesNotDeduplicateFailedHandler(t *testing.T) {
 
 func TestDispatcherMarksEventAfterHandlerMutatesSharedState(t *testing.T) {
 	store := newMemoryStore()
-	dispatcher := NewDispatcher(func(id string) bool { return id == "42" }, store, map[events.Type]EventHandler{
+	dispatcher := NewDispatcher(func(id string) (bool, bool) { return id == "42", false }, store, map[events.Type]EventHandler{
 		events.TypeMessage: func(ctx context.Context, _ events.Event) error {
 			_, err := store.Update(ctx, func(state *ports.State) error {
 				state.Repositories = map[string]ports.Repository{"eggy": {Name: "eggy"}}
@@ -85,7 +85,7 @@ func TestDispatcherPrunesProcessedEventsPastRetention(t *testing.T) {
 	now := time.Now().UTC()
 	store.state.ProcessedEvents["expired"] = now.Add(-processedEventRetention - time.Hour)
 	store.state.ProcessedEvents["recent"] = now.Add(-processedEventRetention + time.Hour)
-	dispatcher := NewDispatcher(func(id string) bool { return id == "42" }, store, map[events.Type]EventHandler{
+	dispatcher := NewDispatcher(func(id string) (bool, bool) { return id == "42", false }, store, map[events.Type]EventHandler{
 		events.TypeMessage: func(context.Context, events.Event) error { return nil },
 	})
 	// A timestamp older than the window must still deduplicate: retention is
@@ -106,7 +106,7 @@ func TestDispatcherPrunesProcessedEventsPastRetention(t *testing.T) {
 	}
 
 	calls := 0
-	dispatcher = NewDispatcher(func(id string) bool { return id == "42" }, store, map[events.Type]EventHandler{
+	dispatcher = NewDispatcher(func(id string) (bool, bool) { return id == "42", false }, store, map[events.Type]EventHandler{
 		events.TypeMessage: func(context.Context, events.Event) error { calls++; return nil },
 	})
 	if err := dispatcher.Handle(context.Background(), event); err != nil {
@@ -122,7 +122,7 @@ func TestDispatcherSerializesConcurrentDuplicateEvents(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	calls := 0
-	dispatcher := NewDispatcher(func(id string) bool { return id == "42" }, store, map[events.Type]EventHandler{
+	dispatcher := NewDispatcher(func(id string) (bool, bool) { return id == "42", false }, store, map[events.Type]EventHandler{
 		events.TypeMessage: func(context.Context, events.Event) error {
 			calls++
 			if calls == 1 {
@@ -154,7 +154,7 @@ func TestDispatcherAllowsDifferentEventsConcurrently(t *testing.T) {
 	firstStarted := make(chan struct{})
 	releaseFirst := make(chan struct{})
 	secondDone := make(chan error, 1)
-	dispatcher := NewDispatcher(func(id string) bool { return id == "42" }, store, map[events.Type]EventHandler{
+	dispatcher := NewDispatcher(func(id string) (bool, bool) { return id == "42", false }, store, map[events.Type]EventHandler{
 		events.TypeMessage: func(_ context.Context, event events.Event) error {
 			if event.ID == "first" {
 				close(firstStarted)
@@ -204,4 +204,23 @@ func (s *memoryStore) Update(_ context.Context, fn func(*ports.State) error) (po
 	}
 	s.state.Version++
 	return s.state, nil
+}
+
+func TestDispatcherPutsTheOwnersRoleOnThePrincipal(t *testing.T) {
+	for _, admin := range []bool{true, false} {
+		var seen ports.Principal
+		dispatcher := NewDispatcher(func(id string) (bool, bool) { return id == "42", admin }, newMemoryStore(), map[events.Type]EventHandler{
+			events.TypeMessage: func(ctx context.Context, _ events.Event) error {
+				seen, _ = ports.PrincipalFromContext(ctx)
+				return nil
+			},
+		})
+		event := events.Event{ID: "telegram:1", Type: events.TypeMessage, Owner: "42", Timestamp: time.Now(), Payload: json.RawMessage(`{}`)}
+		if err := dispatcher.Handle(context.Background(), event); err != nil {
+			t.Fatal(err)
+		}
+		if seen.AccountID != "42" || seen.Admin != admin {
+			t.Fatalf("admin=%v principal=%+v", admin, seen)
+		}
+	}
 }

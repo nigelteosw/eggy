@@ -262,7 +262,7 @@ func writeAccountConfig(t *testing.T) string {
 
 func TestAccountMutations(t *testing.T) {
 	path := writeAccountConfig(t)
-	if err := AddAccount(path, AccountInput{ID: "third", TelegramUserID: 99}); err != nil {
+	if err := AddAccount(path, AccountInput{ID: "third", TelegramUserID: 99}, nil); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := LoadDocument(path)
@@ -272,17 +272,17 @@ func TestAccountMutations(t *testing.T) {
 	if account, ok := cfg.Account("third"); !ok || account.TelegramUserID != 99 {
 		t.Fatalf("added account = %#v, %v", account, ok)
 	}
-	if err := AddAccount(path, AccountInput{ID: "third"}); err == nil {
+	if err := AddAccount(path, AccountInput{ID: "third"}, nil); err == nil {
 		t.Fatal("adding a duplicate id must fail")
 	}
-	if err := AddAccount(path, AccountInput{ID: "THIRD"}); err == nil {
+	if err := AddAccount(path, AccountInput{ID: "THIRD"}, nil); err == nil {
 		t.Fatal("adding a duplicate id differing by case must fail")
 	}
-	if err := AddAccount(path, AccountInput{ID: "fifth", TelegramUserID: 42}); err == nil {
+	if err := AddAccount(path, AccountInput{ID: "fifth", TelegramUserID: 42}, nil); err == nil {
 		t.Fatal("adding a duplicate telegram sender must fail")
 	}
 	checked := errors.New("retired in the store")
-	if err := AddAccountChecked(path, AccountInput{ID: "fourth"}, func(id string) error {
+	if err := AddAccount(path, AccountInput{ID: "fourth"}, func(id string) error {
 		if id != "fourth" {
 			t.Fatalf("check saw %q", id)
 		}

@@ -49,7 +49,7 @@ func TestAccountDirectoryResolvesLiveValidatedConfig(t *testing.T) {
 	if directory.PasswordAccountID() != "nigel" {
 		t.Fatalf("password account = %q", directory.PasswordAccountID())
 	}
-	if err := config.AddAccount(path, config.AccountInput{ID: "new", TelegramUserID: 5}); err != nil {
+	if err := config.AddAccount(path, config.AccountInput{ID: "new", TelegramUserID: 5}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if account, ok := directory.Account("new"); !ok || account.ID != "new" || account.TelegramUserID != 5 {

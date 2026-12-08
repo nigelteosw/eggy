@@ -157,7 +157,7 @@ func accountAddRoute(configPath string, webConfig WebUIConfig, limiter verifyLim
 			return
 		}
 		id := strings.TrimSpace(input.ID)
-		err = config.AddAccountChecked(configPath, config.AccountInput{ID: id, TelegramUserID: input.TelegramUserID}, func(id string) error {
+		err = config.AddAccount(configPath, config.AccountInput{ID: id, TelegramUserID: input.TelegramUserID}, func(id string) error {
 			_, err := webConfig.Auth.AccountAuth(r.Context(), id)
 			switch {
 			case errors.Is(err, ports.ErrAuthDenied):

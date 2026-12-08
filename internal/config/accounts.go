@@ -284,16 +284,12 @@ type AccountInput struct {
 // AddAccount appends one account. It is refused in legacy mode rather than
 // silently converting the deployment: conversion is an explicit choice that
 // also has to name a migration owner and the password account.
-func AddAccount(path string, input AccountInput) error {
-	return AddAccountChecked(path, input, nil)
-}
-
-// AddAccountChecked is AddAccount with one more refusal, run under the same
-// lock before the append: check may consult the credential store (a retired
-// row for the same ID, say) but never mutates config. It exists so the web
-// layer can serialize "is this ID free anywhere?" with the YAML write
-// without writing YAML itself.
-func AddAccountChecked(path string, input AccountInput, check func(id string) error) error {
+//
+// check, when not nil, is one more refusal run under the same lock before the
+// append: it may consult the credential store (a retired row for the same ID,
+// say) but never mutates config. It lets the web layer serialize "is this ID
+// free anywhere?" with the YAML write without writing YAML itself.
+func AddAccount(path string, input AccountInput, check func(id string) error) error {
 	return mutate(path, func(cfg *Config) error {
 		if !cfg.AccountMode() {
 			return errors.New("this deployment uses a single owner; convert it to accounts before adding one")

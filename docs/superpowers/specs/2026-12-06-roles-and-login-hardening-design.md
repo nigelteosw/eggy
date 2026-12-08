@@ -2,6 +2,13 @@
 
 Status: design, awaiting review. Date: 2026-12-06.
 
+> **Amended 2026-12-08:** roles, profiles and their enforcement moved to
+> `2026-12-08-people-and-profiles-design.md`, which supersedes the *Roles*,
+> *Data model (YAML and `ports.Principal`)*, *Enforcement* and *Profile
+> self-service* sections here. This spec now covers login hardening only:
+> Argon2id, the password floor, persistent throttle and lockout,
+> re-authentication, TOTP, and the audit log.
+
 ## Why
 
 Every signed-in account can do everything today: edit `config.yaml`, restart
@@ -72,11 +79,6 @@ Because the sysadmin always exists and is always admin, there is no
 ## Data model
 
 ### YAML (`internal/config`)
-
-> **Amended 2026-12-08:** the profile part of this section (`username`,
-> `email`, sign-in by either) ships on its own, without roles, in
-> `2026-12-08-people-and-profiles-design.md`. Roles, `/api/me/profile` and
-> re-authentication before username or email changes stay here.
 
 `AccountConfig` gains:
 

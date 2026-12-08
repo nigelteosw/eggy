@@ -24,14 +24,16 @@ import (
 // whether /web in their Telegram chat can mint a browser login. Nothing
 // here is a hash or a password.
 type accountView struct {
-	ID               string `json:"id"`
-	Name             string `json:"name,omitempty"`
-	Username         string `json:"username"`
-	Email            string `json:"email,omitempty"`
-	Role             string `json:"role"`
-	Owner            bool   `json:"owner"`
-	TelegramUserID   int64  `json:"telegram_user_id,omitempty"`
-	DiscordUserID    string `json:"discord_user_id,omitempty"`
+	ID             string `json:"id"`
+	Name           string `json:"name,omitempty"`
+	Username       string `json:"username"`
+	Email          string `json:"email,omitempty"`
+	Role           string `json:"role"`
+	Owner          bool   `json:"owner"`
+	TelegramUserID int64  `json:"telegram_user_id,omitempty"`
+	DiscordUserID  string `json:"discord_user_id,omitempty"`
+	// Model is the alias an admin pinned for them; empty is "their choice".
+	Model            string `json:"model,omitempty"`
 	PasswordState    string `json:"password_state"`
 	WebLinkAvailable bool   `json:"web_link_available"`
 	ActiveSessions   int    `json:"active_sessions"`
@@ -85,7 +87,7 @@ func accountsGetRoute(configPath string, webConfig WebUIConfig, now func() time.
 			DiscordEnabled: cfg.DiscordEnabled(), DiscordLinking: webConfig.DiscordLinking && webConfig.IdentityLinks != nil,
 		}
 		for _, account := range cfg.Principals() {
-			row := accountView{ID: account.ID, Name: account.Name, Username: account.Username, Email: account.Email, Role: account.Role, Owner: account.ID == cfg.PasswordAccountID(), TelegramUserID: account.TelegramUserID, DiscordUserID: account.DiscordUserID, Self: account.ID == self, PasswordState: passwordStatePending}
+			row := accountView{ID: account.ID, Name: account.Name, Username: account.Username, Email: account.Email, Role: account.Role, Owner: account.ID == cfg.PasswordAccountID(), TelegramUserID: account.TelegramUserID, DiscordUserID: account.DiscordUserID, Model: account.Model, Self: account.ID == self, PasswordState: passwordStatePending}
 			live := false
 			if webConfig.Auth != nil {
 				record, err := webConfig.Auth.AccountAuth(r.Context(), account.ID)
@@ -136,6 +138,9 @@ type personInput struct {
 	Role           string `json:"role"`
 	TelegramUserID int64  `json:"telegram_user_id"`
 	Password       string `json:"password,omitempty"`
+	// Model pins a model alias. Absent keeps it; "" returns the choice to the
+	// person.
+	Model *string `json:"model,omitempty"`
 }
 
 // ownerProtectedMessage is what another admin is told about the owner's row.
@@ -242,7 +247,7 @@ func accountAddRoute(configPath string, webConfig WebUIConfig, limiter verifyLim
 		}
 		id := strings.ToLower(strings.TrimSpace(input.Username))
 		err = config.AddAccount(configPath, config.AccountInput{
-			Name: input.Name, Username: id, Email: input.Email, Role: input.Role, TelegramUserID: input.TelegramUserID,
+			Name: input.Name, Username: id, Email: input.Email, Role: input.Role, TelegramUserID: input.TelegramUserID, Model: input.Model,
 		}, func(id string) error {
 			_, err := webConfig.Auth.AccountAuth(r.Context(), id)
 			switch {
@@ -326,7 +331,7 @@ func accountEditRoute(configPath string, webConfig WebUIConfig) http.HandlerFunc
 		}
 		before := storedRole(configPath, id)
 		err := config.EditAccount(configPath, id, config.AccountInput{
-			Name: input.Name, Username: input.Username, Email: input.Email, Role: input.Role, TelegramUserID: input.TelegramUserID,
+			Name: input.Name, Username: input.Username, Email: input.Email, Role: input.Role, TelegramUserID: input.TelegramUserID, Model: input.Model,
 		})
 		switch {
 		case err == nil:

@@ -17,6 +17,8 @@ type AgentSwitch interface {
 	Aliases() []string
 	SelectedModel(ctx context.Context) (string, error)
 	SelectModel(ctx context.Context, alias string) error
+	// ModelPinned is whether an admin has set the caller's model.
+	ModelPinned(ctx context.Context) bool
 	ReasoningEfforts(alias string) []string
 	ReasoningEffort(ctx context.Context) (string, error)
 	SelectReasoningEffort(ctx context.Context, effort string) error
@@ -40,8 +42,10 @@ type AgentSwitch interface {
 // accepts is a level another rejects -- offering the union would put a
 // rejection behind a control the panel drew as available.
 type agentSelection struct {
-	Models       []string `json:"models"`
-	Model        string   `json:"model"`
+	Models []string `json:"models"`
+	Model  string   `json:"model"`
+	// ModelPinned is true when an admin set the model; Model is then theirs.
+	ModelPinned  bool     `json:"model_pinned"`
 	Efforts      []string `json:"efforts"`
 	Effort       string   `json:"effort"`
 	ShowThinking bool     `json:"show_thinking"`
@@ -344,7 +348,7 @@ func readAgentSelection(ctx context.Context, agent AgentSwitch) (agentSelection,
 	if err != nil {
 		return agentSelection{}, err
 	}
-	return agentSelection{Models: models, Model: model, Efforts: efforts, Effort: effort, ShowThinking: show, ShowMemoryNotes: notes, Heartbeat: heartbeat, Theme: theme, Look: look}, nil
+	return agentSelection{Models: models, Model: model, ModelPinned: agent.ModelPinned(ctx), Efforts: efforts, Effort: effort, ShowThinking: show, ShowMemoryNotes: notes, Heartbeat: heartbeat, Theme: theme, Look: look}, nil
 }
 
 func writeJSON(w http.ResponseWriter, body any) {

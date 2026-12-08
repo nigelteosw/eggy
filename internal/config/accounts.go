@@ -52,6 +52,9 @@ type AccountConfig struct {
 	Username string `yaml:"username,omitempty"`
 	// Email is optional, and also a sign-in name.
 	Email string `yaml:"email,omitempty"`
+	// Model pins the person to one configured model alias, set by an admin.
+	// Empty means their own choice. Never set on an admin or the owner.
+	Model string `yaml:"model,omitempty"`
 }
 
 // DisplayName is what a person is called: their name, else their username,
@@ -373,6 +376,14 @@ func (c Config) validateAccounts() error {
 		if account.Email != "" && !validEmail(account.Email) {
 			return fmt.Errorf("email %q is not an email address", account.Email)
 		}
+		if account.Model != "" {
+			if _, ok := c.ModelAliases[account.Model]; !ok {
+				return fmt.Errorf("account %q model %q is not a configured model alias", id, account.Model)
+			}
+			if id == c.Web.PasswordAccountID || account.Role == RoleAdmin {
+				return fmt.Errorf("account %q is an admin; only a user's model can be pinned", id)
+			}
+		}
 		if account.TelegramUserID < 0 {
 			return fmt.Errorf("account %q telegram_user_id must be positive when set", id)
 		}
@@ -502,6 +513,9 @@ type AccountInput struct {
 	Email          string
 	TelegramUserID int64
 	Role           string
+	// Model pins a model alias. nil keeps what is stored; a pointer to ""
+	// clears the pin ("their choice"). On add, nil and "" both mean no pin.
+	Model *string
 }
 
 // ProfileInput is what a person may change about themselves.
@@ -581,7 +595,11 @@ func AddAccount(path string, input AccountInput, check func(id string) error) er
 				return err
 			}
 		}
-		cfg.Accounts = append(cfg.Accounts, AccountConfig{ID: id, Name: input.Name, Email: email, Role: role, TelegramUserID: input.TelegramUserID})
+		model := ""
+		if input.Model != nil {
+			model = strings.TrimSpace(*input.Model)
+		}
+		cfg.Accounts = append(cfg.Accounts, AccountConfig{ID: id, Name: input.Name, Email: email, Role: role, TelegramUserID: input.TelegramUserID, Model: model})
 		cfg.normalizeAccounts()
 		return nil
 	})
@@ -623,8 +641,22 @@ func EditAccount(path, id string, input AccountInput) error {
 		if role != "" {
 			a.Role = role
 		}
+		if input.Model != nil {
+			a.Model = strings.TrimSpace(*input.Model)
+		}
 		return nil
 	})
+}
+
+// PinnedTo names the people whose model is pinned to alias, by display name.
+func (c Config) PinnedTo(alias string) []string {
+	var names []string
+	for _, account := range c.Accounts {
+		if account.Model == alias {
+			names = append(names, account.DisplayName())
+		}
+	}
+	return names
 }
 
 // RemoveAccount deletes one account from the list. The last account cannot go:

@@ -347,6 +347,9 @@ func (t settingsTool) selectAlias(ctx context.Context, alias string) (json.RawMe
 	}
 	alias = choice(alias)
 	if err := t.s.AgentRuntime.SelectModel(ctx, alias); err != nil {
+		if errors.Is(err, services.ErrModelPinned) {
+			return nil, err
+		}
 		if _, onDisk := t.aliasOnDisk(alias); onDisk {
 			return nil, fmt.Errorf("alias %q was added but Eggy has not restarted since; it can be selected after /restart", alias)
 		}

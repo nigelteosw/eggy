@@ -79,3 +79,27 @@ func TestAccountDirectoryFailsClosedOnInvalidConfig(t *testing.T) {
 		t.Fatal("invalid config authorized an account")
 	}
 }
+
+func TestAccountDirectoryReportsPinsAndAdminsLive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(liveAccountConfig()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	directory := accountDirectory{configPath: path}
+	if err := config.AddAccount(path, config.AccountInput{ID: "lauren", Role: config.RoleUser}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, pinned := directory.ModelPin("lauren"); pinned {
+		t.Fatal("pinned before anyone pinned")
+	}
+	pin := "model"
+	if err := config.EditAccount(path, "lauren", config.AccountInput{Model: &pin}); err != nil {
+		t.Fatal(err)
+	}
+	if alias, pinned := directory.ModelPin("lauren"); !pinned || alias != "model" {
+		t.Fatalf("pin = %q, %v", alias, pinned)
+	}
+	if names := directory.AdminNames(); len(names) != 1 || names[0] != "nigel" {
+		t.Fatalf("admins = %v", names)
+	}
+}

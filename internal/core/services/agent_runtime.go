@@ -18,6 +18,65 @@ type AgentRuntime struct {
 	aliases      map[string]struct{}
 	efforts      map[string][]string
 	themes       ports.ThemeStore
+	pins         ModelPins
+	adminNames   func() []string
+}
+
+// ModelPins reports the model an admin pinned for an account, as the live
+// configuration has it now. The runtime never reads config itself.
+type ModelPins func(accountID string) (alias string, pinned bool)
+
+// ErrModelPinned is what SelectModel returns while an admin has pinned the
+// caller's model; match it with errors.Is.
+var ErrModelPinned = errors.New("model is pinned by an admin")
+
+type modelPinnedError struct{ admins []string }
+
+func (e modelPinnedError) Error() string {
+	return "Your model is set by an admin: " + joinNames(e.admins) + "."
+}
+
+func (e modelPinnedError) Is(target error) bool { return target == ErrModelPinned }
+
+// joinNames reads "a", "a or b", "a, b or c".
+func joinNames(names []string) string {
+	switch len(names) {
+	case 0:
+		return "an admin"
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
+
+// UseModelPins lets an admin's choice of model override a person's own.
+// adminNames says who to point them at; both read the live configuration.
+func (r *AgentRuntime) UseModelPins(pins ModelPins, adminNames func() []string) {
+	r.pins, r.adminNames = pins, adminNames
+}
+
+// ModelPinned reports whether the calling account's model is set by an admin.
+func (r *AgentRuntime) ModelPinned(ctx context.Context) bool {
+	_, pinned := r.pinFor(ctx)
+	return pinned
+}
+
+func (r *AgentRuntime) pinFor(ctx context.Context) (string, bool) {
+	if r.pins == nil {
+		return "", false
+	}
+	principal, err := ports.PrincipalFromContext(ctx)
+	if err != nil {
+		return "", false
+	}
+	alias, pinned := r.pins(principal.AccountID)
+	if !pinned {
+		return "", false
+	}
+	if _, ok := r.aliases[alias]; !ok {
+		return "", false
+	}
+	return alias, true
 }
 
 // NewAgentRuntime constructs an AgentRuntime. efforts maps a model alias to
@@ -42,6 +101,9 @@ func (r *AgentRuntime) Aliases() []string {
 }
 
 func (r *AgentRuntime) SelectedModel(ctx context.Context) (string, error) {
+	if alias, pinned := r.pinFor(ctx); pinned {
+		return alias, nil
+	}
 	state, err := r.store.Load(ctx)
 	if err != nil {
 		return "", err
@@ -56,6 +118,13 @@ func (r *AgentRuntime) SelectedModel(ctx context.Context) (string, error) {
 }
 
 func (r *AgentRuntime) SelectModel(ctx context.Context, alias string) error {
+	if r.ModelPinned(ctx) {
+		var names []string
+		if r.adminNames != nil {
+			names = r.adminNames()
+		}
+		return modelPinnedError{admins: names}
+	}
 	if alias != "" {
 		if _, ok := r.aliases[alias]; !ok {
 			return fmt.Errorf("model alias %q is not configured", alias)

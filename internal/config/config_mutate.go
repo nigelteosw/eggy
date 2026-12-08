@@ -316,6 +316,9 @@ func RemoveModelAlias(path, alias string) error {
 		if cfg.Agent.ImageModel == alias {
 			return fmt.Errorf("model alias %q is the image model; choose another image model first", alias)
 		}
+		if names := cfg.PinnedTo(alias); len(names) > 0 {
+			return fmt.Errorf("model alias %q is pinned for %s; unpin it first", alias, strings.Join(names, ", "))
+		}
 		delete(cfg.ModelAliases, alias)
 		return nil
 	})

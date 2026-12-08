@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -200,5 +201,58 @@ func TestAgentRuntimeResetsEffortEvenOnAModelWithoutEfforts(t *testing.T) {
 	}
 	if effort, err := runtime.ReasoningEffort(ctx); err != nil || effort != "" {
 		t.Fatalf("effort=%q err=%v", effort, err)
+	}
+}
+
+func pinnedRuntime(t *testing.T, pins map[string]string) *AgentRuntime {
+	t.Helper()
+	runtime := NewAgentRuntime(newStateStore(t), "deepseek-pro", []string{"deepseek-pro", "openrouter-pro"}, nil)
+	runtime.UseModelPins(func(id string) (string, bool) {
+		alias, ok := pins[id]
+		return alias, ok
+	}, func() []string { return []string{"Nigel", "Lauren", "Sam"} })
+	return runtime
+}
+
+func TestPinnedModelWinsOverTheStoredChoice(t *testing.T) {
+	pins := map[string]string{}
+	runtime := pinnedRuntime(t, pins)
+	ctx := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42"})
+	if err := runtime.SelectModel(ctx, "openrouter-pro"); err != nil {
+		t.Fatal(err)
+	}
+	pins["42"] = "deepseek-pro"
+	if got, _ := runtime.SelectedModel(ctx); got != "deepseek-pro" {
+		t.Fatalf("selected = %q, want the pin", got)
+	}
+	other := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "7"})
+	if got, _ := runtime.SelectedModel(other); got != "deepseek-pro" || runtime.ModelPinned(other) {
+		t.Fatalf("someone else was affected: %q", got)
+	}
+}
+
+func TestSelectModelRefusedWhilePinned(t *testing.T) {
+	runtime := pinnedRuntime(t, map[string]string{"42": "deepseek-pro"})
+	ctx := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42"})
+	err := runtime.SelectModel(ctx, "openrouter-pro")
+	if !errors.Is(err, ErrModelPinned) {
+		t.Fatalf("err = %v", err)
+	}
+	if want := "Your model is set by an admin: Nigel, Lauren or Sam."; err.Error() != want {
+		t.Fatalf("message = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestUnpinRestoresTheLastChoice(t *testing.T) {
+	pins := map[string]string{}
+	runtime := pinnedRuntime(t, pins)
+	ctx := ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42"})
+	if err := runtime.SelectModel(ctx, "openrouter-pro"); err != nil {
+		t.Fatal(err)
+	}
+	pins["42"] = "deepseek-pro"
+	delete(pins, "42")
+	if got, _ := runtime.SelectedModel(ctx); got != "openrouter-pro" {
+		t.Fatalf("selected = %q, want the last choice", got)
 	}
 }

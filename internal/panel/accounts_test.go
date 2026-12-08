@@ -672,3 +672,90 @@ func TestActiveSessionsCount(t *testing.T) {
 		t.Fatal("rows still carry signed_in")
 	}
 }
+
+// pinnedAgent reads pins from the config file, as bootstrap's runtime does
+// through the live account directory.
+type pinnedAgent struct {
+	*fakeAgentSwitch
+	path string
+}
+
+func (a pinnedAgent) pin(ctx context.Context) (string, bool) {
+	p, err := ports.PrincipalFromContext(ctx)
+	if err != nil {
+		return "", false
+	}
+	cfg, err := config.LoadDocument(a.path)
+	if err != nil {
+		return "", false
+	}
+	account, _ := cfg.Account(p.AccountID)
+	return account.Model, account.Model != ""
+}
+
+func (a pinnedAgent) ModelPinned(ctx context.Context) bool { _, ok := a.pin(ctx); return ok }
+
+func (a pinnedAgent) SelectedModel(ctx context.Context) (string, error) {
+	if alias, ok := a.pin(ctx); ok {
+		return alias, nil
+	}
+	return a.fakeAgentSwitch.SelectedModel(ctx)
+}
+
+func TestAdminPinsAModel(t *testing.T) {
+	now := time.Now().UTC()
+	cfg, database, _ := accountWebConfig(t, now)
+	if err := database.RegisterAccountAuth(context.Background(), "lauren"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(rolesConfigYAML()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Accounts = fileDirectory{path: path}
+	cfg.Agent = pinnedAgent{fakeAgentSwitch: &fakeAgentSwitch{aliases: []string{"deepseek-pro", "other"}, model: "other"}, path: path}
+	handler := NewWebHandler(path, cfg)
+	adminCookie, adminCSRF := signIn(t, handler, database, "nigel", now)
+	userCookie, userCSRF := signIn(t, handler, database, "lauren", now)
+
+	agentState := func() agentSelection {
+		return decodeSelection(t, authenticatedJSON(handler, userCookie, userCSRF, http.MethodGet, "/api/agent", ""))
+	}
+	if got := agentState(); got.ModelPinned || got.Model != "other" {
+		t.Fatalf("before: %+v", got)
+	}
+	if r := authenticatedJSON(handler, adminCookie, adminCSRF, http.MethodPatch, "/api/config/accounts/lauren", `{"name":"Lauren","model":"missing"}`); r.Code != http.StatusBadRequest {
+		t.Fatalf("unknown alias status=%d body=%s", r.Code, r.Body.String())
+	}
+	if r := authenticatedJSON(handler, adminCookie, adminCSRF, http.MethodPatch, "/api/config/accounts/partner", `{"name":"Paul","model":"deepseek-pro"}`); r.Code != http.StatusBadRequest {
+		t.Fatalf("pinning an admin status=%d body=%s", r.Code, r.Body.String())
+	}
+	if r := authenticatedJSON(handler, adminCookie, adminCSRF, http.MethodPatch, "/api/config/accounts/lauren", `{"name":"Lauren","model":"deepseek-pro"}`); r.Code != http.StatusOK {
+		t.Fatalf("pin status=%d body=%s", r.Code, r.Body.String())
+	}
+	if got := agentState(); !got.ModelPinned || got.Model != "deepseek-pro" {
+		t.Fatalf("pinned: %+v", got)
+	}
+	var row accountView
+	for _, r := range accountsList(t, handler, adminCookie, adminCSRF).Accounts {
+		if r.ID == "lauren" {
+			row = r
+		}
+	}
+	if row.Model != "deepseek-pro" {
+		t.Fatalf("row=%+v", row)
+	}
+	// An edit that does not mention the model keeps it; "" clears it.
+	if r := authenticatedJSON(handler, adminCookie, adminCSRF, http.MethodPatch, "/api/config/accounts/lauren", `{"name":"Lauren T"}`); r.Code != http.StatusOK {
+		t.Fatalf("edit status=%d", r.Code)
+	}
+	if !agentState().ModelPinned {
+		t.Fatal("an unrelated edit dropped the pin")
+	}
+	if r := authenticatedJSON(handler, adminCookie, adminCSRF, http.MethodPatch, "/api/config/accounts/lauren", `{"name":"Lauren T","model":""}`); r.Code != http.StatusOK {
+		t.Fatalf("clear status=%d", r.Code)
+	}
+	if got := agentState(); got.ModelPinned || got.Model != "other" {
+		t.Fatalf("after clear: %+v", got)
+	}
+}

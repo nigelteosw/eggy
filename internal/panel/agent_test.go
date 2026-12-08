@@ -83,6 +83,8 @@ func (f *fakeAgentSwitch) SetShowMemoryNotes(_ context.Context, show bool) error
 	return nil
 }
 
+func (f *fakeAgentSwitch) ModelPinned(context.Context) bool { return false }
+
 func (f *fakeAgentSwitch) Aliases() []string { return slices.Clone(f.aliases) }
 
 func (f *fakeAgentSwitch) SelectedModel(context.Context) (string, error) { return f.model, nil }
@@ -342,6 +344,7 @@ func (s *scopedAgentSwitch) SelectModel(ctx context.Context, alias string) error
 	s.models[p.AccountID] = alias
 	return nil
 }
+func (s *scopedAgentSwitch) ModelPinned(context.Context) bool                    { return false }
 func (s *scopedAgentSwitch) ReasoningEfforts(string) []string                    { return nil }
 func (s *scopedAgentSwitch) ReasoningEffort(context.Context) (string, error)     { return "", nil }
 func (s *scopedAgentSwitch) SelectReasoningEffort(context.Context, string) error { return nil }

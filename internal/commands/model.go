@@ -5,11 +5,13 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/nigelteosw/eggy/internal/config"
+	"github.com/nigelteosw/eggy/internal/core/services"
 	"github.com/nigelteosw/eggy/internal/ports"
 )
 
@@ -78,6 +80,9 @@ func choice(typed string) string {
 func (s *CommandService) selectAlias(ctx context.Context, alias string) string {
 	alias = choice(alias)
 	if err := s.AgentRuntime.SelectModel(ctx, alias); err != nil {
+		if errors.Is(err, services.ErrModelPinned) {
+			return err.Error()
+		}
 		return fmt.Sprintf("Could not select model: %v\n\nAvailable: %s", err, strings.Join(s.ModelAliases, ", "))
 	}
 	if alias == "" {

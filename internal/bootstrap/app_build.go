@@ -253,6 +253,10 @@ func (b *appBuilder) wireModels() error {
 	// Themes people save for everyone live in eggy.db beside the built-in
 	// ones, so they outlive a redeploy.
 	b.app.runtime.UseThemes(database)
+	// An admin's pin of someone's model is read from the config as it is now,
+	// like membership, so it applies without a restart.
+	pins := accountDirectory{configPath: b.options.ConfigPath, initial: b.config}
+	b.app.runtime.UseModelPins(pins.ModelPin, pins.AdminNames)
 	// One discovery, shared by both surfaces: the panel's browse control and
 	// /model available must not be able to disagree about what a provider
 	// serves or about which providers opted in.

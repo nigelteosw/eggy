@@ -78,3 +78,25 @@ func (d accountDirectory) Accounts() []panel.AccountRecord {
 	}
 	return records
 }
+
+// ModelPin is the model an admin pinned for the account, as the config is now.
+func (d accountDirectory) ModelPin(id string) (string, bool) {
+	cfg, valid := d.current()
+	if !valid {
+		return "", false
+	}
+	account, ok := cfg.Account(id)
+	if !ok || account.Model == "" {
+		return "", false
+	}
+	return account.Model, true
+}
+
+// AdminNames is who a person with a pinned model is pointed at.
+func (d accountDirectory) AdminNames() []string {
+	cfg, valid := d.current()
+	if !valid {
+		return nil
+	}
+	return cfg.AdminNames()
+}

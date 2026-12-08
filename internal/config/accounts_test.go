@@ -340,23 +340,6 @@ func TestExpectedEmailMutation(t *testing.T) {
 	}
 }
 
-func TestMigrationOwnerMutation(t *testing.T) {
-	path := writeAccountConfig(t)
-	if err := SetMigrationOwner(path, "stranger"); err == nil {
-		t.Fatal("unknown migration owner must fail")
-	}
-	if err := SetMigrationOwner(path, "nigel"); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := LoadDocument(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.MigrationOwnerID != "nigel" {
-		t.Fatalf("MigrationOwnerID = %q", cfg.MigrationOwnerID)
-	}
-}
-
 func TestLoadRecoveryIdentityReadsAccountsFromABrokenConfig(t *testing.T) {
 	// A stray key is what puts a deployment in safe mode; the accounts are
 	// still readable around it.

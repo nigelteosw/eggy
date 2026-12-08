@@ -679,23 +679,6 @@ func SetTracing(path, enabled, keepTurns, retention, maxBodyBytes string) error 
 	})
 }
 
-func GetProvidersConfigText(path string) (string, error) {
-	cfg, err := LoadDocument(path)
-	if err != nil {
-		return "", err
-	}
-	names := slices.Sorted(maps.Keys(cfg.Providers))
-	if len(names) == 0 {
-		return "No providers configured.", nil
-	}
-	lines := make([]string, 0, len(names))
-	for _, name := range names {
-		provider := cfg.Providers[name]
-		lines = append(lines, fmt.Sprintf("%s  adapter=%s  base_url=%s  api_key_env=%s", name, provider.Adapter, provider.BaseURL, provider.APIKeyEnv))
-	}
-	return strings.Join(lines, "\n"), nil
-}
-
 // ProviderNames is the configured provider names, sorted. It exists so a
 // surface can offer the owner a choice among them without re-deriving the
 // sort or holding a second copy of the config.
@@ -708,52 +691,13 @@ func ProviderNames(path string) ([]string, error) {
 	return names, nil
 }
 
-func GetModelAliasesConfigText(path string) (string, error) {
-	cfg, err := LoadDocument(path)
-	if err != nil {
-		return "", err
-	}
-	aliases := slices.Sorted(maps.Keys(cfg.ModelAliases))
-	if len(aliases) == 0 {
-		return "No models configured.", nil
-	}
-	lines := make([]string, 0, len(aliases))
-	for _, alias := range aliases {
-		model := cfg.ModelAliases[alias]
-		line := fmt.Sprintf("%s  provider=%s  model=%s", alias, model.Provider, model.Model)
-		if len(model.ReasoningEfforts) > 0 {
-			line += "  reasoning_efforts=" + strings.Join(model.ReasoningEfforts, ",")
-		}
-		if model.OpenRouter != nil {
-			line += "  openrouter=" + DescribeOpenRouterRouting(model.OpenRouter)
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "\n"), nil
-}
-
 // ReadConfigText returns the config file exactly as stored, comments and all.
-// Safe to expose to the authenticated owner for the same reason ShowConfigText
-// is: config.yaml holds environment-variable names, never secret values.
+// Safe to expose to the authenticated owner: config.yaml holds
+// environment-variable names, never secret values.
 func ReadConfigText(path string) (string, error) {
 	body, err := os.ReadFile(path)
 	if err != nil {
 		return "", fmt.Errorf("open config: %w", err)
-	}
-	return string(body), nil
-}
-
-// ShowConfigText re-marshals the whole config as YAML. Safe to expose in
-// full: config.yaml never holds secret values, only environment-variable
-// names (api_key_env, credential_env).
-func ShowConfigText(path string) (string, error) {
-	cfg, err := LoadDocument(path)
-	if err != nil {
-		return "", err
-	}
-	body, err := yaml.Marshal(cfg)
-	if err != nil {
-		return "", fmt.Errorf("marshal config: %w", err)
 	}
 	return string(body), nil
 }

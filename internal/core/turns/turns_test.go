@@ -166,11 +166,11 @@ type fakeRegistry struct {
 	undrained []ports.Message
 }
 
-func (r *fakeRegistry) Admit(ctx context.Context, _ ports.Message, _ bool, prepare func(bool) error) (services.TurnAdmission, error) {
+func (r *fakeRegistry) Admit(ctx context.Context, _ ports.Message, _ bool) (services.TurnAdmission, error) {
 	if r.steered {
-		return services.TurnAdmission{Context: ctx}, prepare(false)
+		return services.TurnAdmission{Context: ctx}, nil
 	}
-	return services.TurnAdmission{Context: ctx, Owner: true}, prepare(true)
+	return services.TurnAdmission{Context: ctx, Owner: true}, nil
 }
 func (r *fakeRegistry) Pending(context.Context) []ports.Message { return nil }
 func (r *fakeRegistry) Release(context.Context) []ports.Message {

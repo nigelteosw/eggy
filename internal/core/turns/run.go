@@ -45,7 +45,7 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 		return err
 	}
 	// Admission owns the decision to join or execute.
-	admission, err := s.Registry.Admit(ctx, input, policy.RecordConversation, func(bool) error { return nil })
+	admission, err := s.Registry.Admit(ctx, input, policy.RecordConversation)
 	if err != nil {
 		return err
 	}
@@ -257,7 +257,6 @@ func (s *Service) execute(ctx, ownerContext context.Context, input ports.Message
 		stopOwnerCancellation()
 		cancelTurn()
 	}()
-	turnContext = services.WithSelectedModel(turnContext, turn.alias)
 	// What generate_image draws lands here rather than in the calling model's
 	// reply, and joins the reply's own pictures afterwards. The owner's photos
 	// go with it, so the image model can edit what it was shown.

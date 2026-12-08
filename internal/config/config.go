@@ -766,9 +766,8 @@ var (
 // It is a single on/off switch because it is a single API key. Disabled --
 // which is the default -- no client is built, no tool is registered, and the
 // two schemas cost nothing on any model call. That gate is the whole argument
-// for shipping this as a core tool rather than the MCP server TODO.md R2
-// originally called for: an owner who never wants Eggy reaching the internet
-// pays nothing for the owners who do.
+// for shipping this as a core tool rather than an MCP server: an owner who
+// never wants Eggy reaching the internet pays nothing for the owners who do.
 type TavilyConfig struct {
 	Enabled bool `yaml:"enabled"`
 	// APIKeyEnv names the variable holding the key. The key itself never

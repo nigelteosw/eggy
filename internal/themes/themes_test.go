@@ -3,7 +3,7 @@ package themes
 import "testing"
 
 func TestTheEmbeddedFileIsWellFormed(t *testing.T) {
-	if err := Check(); err != nil {
+	if _, err := parse(raw); err != nil {
 		t.Fatal(err)
 	}
 	if All()[0].Name != "eggshell" {

@@ -46,22 +46,6 @@ func (h ActiveHours) Validate() error {
 	return nil
 }
 
-// ValidateDocument reports whether data is a usable config.yaml, decoding it
-// through the same strict path LoadConfig uses so an unknown key is caught
-// rather than silently ignored. It stops at defaults plus Validate: an owner
-// editing raw YAML may legitimately write settings this build does not read
-// yet, and this is the check an editor runs before saving, not a loader.
-func ValidateDocument(data []byte) error {
-	var candidate Config
-	if err := decodeKnownYAML(data, &candidate); err != nil {
-		return fmt.Errorf("not valid YAML: %w", err)
-	}
-	if err := candidate.applyDefaults(); err != nil {
-		return err
-	}
-	return candidate.Validate()
-}
-
 // Validate reports the first thing wrong with the config, checking in a fixed
 // order so the same document always reports the same error. Every write and
 // every start runs it.

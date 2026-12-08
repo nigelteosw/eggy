@@ -20,7 +20,7 @@ type CommandExecutor interface {
 // Registry is the live-turn bookkeeping a turn participates in: it registers
 // itself, accepts owner steering while it runs, and drains what arrived.
 type Registry interface {
-	Admit(ctx context.Context, message ports.Message, steerable bool, prepare func(owner bool) error) (services.TurnAdmission, error)
+	Admit(ctx context.Context, message ports.Message, steerable bool) (services.TurnAdmission, error)
 	Pending(ctx context.Context) []ports.Message
 	Release(ctx context.Context) []ports.Message
 	Active() bool

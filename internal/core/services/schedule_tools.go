@@ -180,19 +180,6 @@ func (t scheduleTool) Execute(ctx context.Context, raw json.RawMessage) (json.Ra
 	}
 }
 
-// ScheduleAction reports which action a raw schedule tool call asks for, so
-// the allowlist can grant "schedule:list" without granting the rest. A call
-// whose arguments do not parse has no action, and the allowlist denies it.
-func ScheduleAction(raw json.RawMessage) string {
-	var input struct {
-		Action string `json:"action"`
-	}
-	if err := json.Unmarshal(raw, &input); err != nil {
-		return ""
-	}
-	return strings.TrimSpace(input.Action)
-}
-
 func (t scheduleTool) list(ctx context.Context) (json.RawMessage, error) {
 	schedules, err := t.schedules.List(ctx)
 	if err != nil {

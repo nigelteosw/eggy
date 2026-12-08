@@ -71,7 +71,6 @@ func (l Layout) Skills() string   { return filepath.Join(l.Root, "skills") }
 func (l Layout) Logs() string { return filepath.Join(l.Root, "logs") }
 
 func (l Layout) Database() string { return filepath.Join(l.Root, "eggy.db") }
-func (l Layout) Runs() string     { return filepath.Join(l.Root, "runs") }
 
 // The legacy artifacts a home kept before machine state consolidated into
 // eggy.db. Nothing writes them: they exist so the boot import can find what

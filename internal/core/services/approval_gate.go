@@ -132,14 +132,9 @@ type approvalGatedTool struct {
 	definition ports.ToolDefinition
 }
 
-// NewApprovalGatedTool wraps a tool so calling it requests the owner's
+// NewApprovalGatedToolIf wraps a tool so a call it gates requests the owner's
 // approval instead of running. A nil modes reader keeps the gate permanently
-// on, whatever the owner has selected.
-func NewApprovalGatedTool(inner ports.Tool, requester ApprovalRequester, modes ModeReader) ports.Tool {
-	return NewApprovalGatedToolIf(inner, requester, modes, ApprovalRule{})
-}
-
-// NewApprovalGatedToolIf is the same gate under a rule. It is one mechanism
+// on, whatever the owner has selected. It is one mechanism
 // with one wrapper type and one action, not a second approval path: an
 // ungated call runs inline exactly as it would unwrapped, and a gated one
 // takes the identical route through ApprovalToolCall.

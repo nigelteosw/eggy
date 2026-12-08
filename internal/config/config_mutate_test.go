@@ -114,7 +114,7 @@ func TestSetModelAliasWritesOpenRouterRoutingOnlyForOpenRouter(t *testing.T) {
 	if got == nil || strings.Join(got.Order, ",") != "anthropic,amazon-bedrock" || got.Sort != "price" || got.AllowFallbacks == nil || *got.AllowFallbacks {
 		t.Fatalf("routing=%#v", got)
 	}
-	if line, _ := GetModelAliasesConfigText(path); !strings.Contains(line, "openrouter=order:anthropic,amazon-bedrock ignore:deepinfra allow_fallbacks:false sort:price") {
+	if line := DescribeOpenRouterRouting(got); line != "order:anthropic,amazon-bedrock ignore:deepinfra allow_fallbacks:false sort:price" {
 		t.Fatalf("describe=%q", line)
 	}
 
@@ -329,37 +329,6 @@ func TestGetMCPServersConfigListsServers(t *testing.T) {
 	}
 	if len(servers) != 1 || servers["railway"].URL != "https://mcp.railway.com" {
 		t.Fatalf("servers = %#v", servers)
-	}
-}
-
-func TestGetConfigTextFormatsEachSection(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte(validConfig()), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	providers, err := GetProvidersConfigText(path)
-	if err != nil || providers != "deepseek  adapter=openai_compatible  base_url=https://api.deepseek.com  api_key_env=DEEPSEEK_API_KEY" {
-		t.Fatalf("providers text = %q, err=%v", providers, err)
-	}
-	models, err := GetModelAliasesConfigText(path)
-	if err != nil || models != "deepseek-pro  provider=deepseek  model=deepseek-v4-pro" {
-		t.Fatalf("models text = %q, err=%v", models, err)
-	}
-}
-
-func TestShowConfigTextDumpsWholeFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte(validConfig()), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	text, err := ShowConfigText(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"deepseek", "public_base_url"} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("show text missing %q: %s", want, text)
-		}
 	}
 }
 

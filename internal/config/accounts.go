@@ -398,20 +398,6 @@ func expectedGoogleEmail(email string) (string, error) {
 	return normalized, nil
 }
 
-// SetMigrationOwner names the account that receives a legacy deployment's
-// private records. It must name a configured account; bootstrap reads it once
-// when it finds records without an owner.
-func SetMigrationOwner(path, id string) error {
-	id = strings.TrimSpace(id)
-	return mutate(path, func(cfg *Config) error {
-		if _, ok := cfg.Account(id); !ok || !cfg.AccountMode() {
-			return fmt.Errorf("migration_owner_id %q does not name a configured account", id)
-		}
-		cfg.MigrationOwnerID = id
-		return nil
-	})
-}
-
 // RecoveryIdentity is the least a broken config must still establish for
 // safe mode to let anyone in: who the accounts are, which one the
 // environment credentials sign in, the public origin, and where the session

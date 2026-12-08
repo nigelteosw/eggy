@@ -391,15 +391,6 @@ func AppendSummary(summary, event string) string {
 	return summary
 }
 
-// SummarizeMessage renders the factual note a message leaves behind once it
-// is no longer live: which tool ran with which arguments, and what it
-// actually returned, bounded by excerpt runes. "Used <name>" would tell the
-// model an action happened while discarding the finding that was the point
-// of taking it.
-func SummarizeMessage(message ports.Message, excerpt int) string {
-	return summarizeMessage(message, ContextPolicy{OutputExcerptChars: excerpt})
-}
-
 func summarizeMessage(message ports.Message, policy ContextPolicy) string {
 	excerpt := policy.OutputExcerptChars
 	if excerpt <= 0 {
@@ -452,12 +443,6 @@ func keepLines(value string, limit int) string {
 		return value
 	}
 	return TruncateRunes(value, limit) + fmt.Sprintf("\n… [%d of %d characters shown]", limit, total)
-}
-
-// TruncateMessage bounds a message's content for a summary.
-func TruncateMessage(message ports.Message, limit int) ports.Message {
-	message.Content = TruncateRunes(message.Content, limit)
-	return message
 }
 
 // MessageChars counts a message window's contribution to the context budget,

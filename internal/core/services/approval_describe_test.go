@@ -20,7 +20,7 @@ func (t *describingTool) DescribeCall(json.RawMessage) string { return t.sentenc
 func TestApprovalShowsTheToolsOwnSentence(t *testing.T) {
 	service, _, _ := newGateFixture(t)
 	inner := &describingTool{recordingTool: recordingTool{name: "google_gmail"}, sentence: "Send an email to sam@example.com, subject \"Friday\"."}
-	gated := NewApprovalGatedTool(inner, service, service)
+	gated := NewApprovalGatedToolIf(inner, service, service, ApprovalRule{})
 
 	if _, err := gated.Execute(asAccount("42"), json.RawMessage(`{"action":"send","to":"sam@example.com"}`)); err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestApprovalFallsBackToArgumentsForToolsWithoutASentence(t *testing.T) {
 func TestEmptySentenceFallsBackToArguments(t *testing.T) {
 	service, _, _ := newGateFixture(t)
 	inner := &describingTool{recordingTool: recordingTool{name: "mail__send_message"}, sentence: "   "}
-	gated := NewApprovalGatedTool(inner, service, service)
+	gated := NewApprovalGatedToolIf(inner, service, service, ApprovalRule{})
 	if _, err := gated.Execute(asAccount("42"), json.RawMessage(`{"to":"someone@example.com"}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestEmptySentenceFallsBackToArguments(t *testing.T) {
 func TestLongSentenceIsBounded(t *testing.T) {
 	service, _, _ := newGateFixture(t)
 	inner := &describingTool{recordingTool: recordingTool{name: "google_gmail"}, sentence: strings.Repeat("x", 2000)}
-	gated := NewApprovalGatedTool(inner, service, service)
+	gated := NewApprovalGatedToolIf(inner, service, service, ApprovalRule{})
 	if _, err := gated.Execute(asAccount("42"), json.RawMessage(`{}`)); err != nil {
 		t.Fatal(err)
 	}

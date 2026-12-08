@@ -66,12 +66,6 @@ func All() []Theme {
 	return slices.Clone(loaded)
 }
 
-// Check parses the embedded file and reports what is wrong with it.
-func Check() error {
-	_, err := parse(raw)
-	return err
-}
-
 func parse(data []byte) ([]Theme, error) {
 	var list []Theme
 	if err := json.Unmarshal(data, &list); err != nil {

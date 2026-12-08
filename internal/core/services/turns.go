@@ -11,8 +11,8 @@ import (
 )
 
 // ActiveTurns serializes admission for each account and conversation. The
-// admission section is short: it prepares one input, then either publishes it
-// to the compatible execution owner or establishes a new owner. Long model
+// admission section is short: it either publishes one input to the compatible
+// execution owner or establishes a new owner. Long model
 // execution happens after admission has been released.
 type ActiveTurns struct {
 	mu      sync.Mutex
@@ -132,10 +132,9 @@ func (entry *turnEntry) finishPreparationLocked() {
 	entry.grantNextLocked()
 }
 
-// Admit atomically prepares and publishes one input for its account and
-// conversation. prepare runs while admission for only that key is exclusive;
-// owner says whether this input will establish a new execution owner.
-func (t *ActiveTurns) Admit(ctx context.Context, message ports.Message, steerable bool, prepare func(owner bool) error) (TurnAdmission, error) {
+// Admit atomically publishes one input for its account and conversation:
+// either to the compatible execution owner, or as a new owner.
+func (t *ActiveTurns) Admit(ctx context.Context, message ports.Message, steerable bool) (TurnAdmission, error) {
 	key, err := keyOf(ctx)
 	if err != nil {
 		return TurnAdmission{}, err
@@ -178,20 +177,8 @@ func (t *ActiveTurns) Admit(ctx context.Context, message ports.Message, steerabl
 	}
 
 	entry.mu.Lock()
-	owner := entry.active == nil
-	entry.mu.Unlock()
-	if prepare != nil {
-		if err := prepare(owner); err != nil {
-			entry.mu.Lock()
-			entry.finishPreparationLocked()
-			entry.mu.Unlock()
-			return TurnAdmission{}, err
-		}
-	}
-
-	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	if owner {
+	if entry.active == nil {
 		entry.next++
 		execution, cancel := context.WithCancel(ctx)
 		binding := generationBinding{key: key, entry: entry, generation: entry.next}

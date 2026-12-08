@@ -57,7 +57,7 @@ func newGateFixture(t *testing.T) (*ApprovalService, *recordingTool, ports.Tool)
 	store := newFakeStateStore()
 	service := NewApprovalService(store, func() time.Time { return time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC) }, 30*time.Minute, ports.ModeNormal)
 	inner := &recordingTool{name: "mail__send_message"}
-	return service, inner, NewApprovalGatedTool(inner, service, service)
+	return service, inner, NewApprovalGatedToolIf(inner, service, service, ApprovalRule{})
 }
 
 // The failure this whole feature exists to prevent: a protected tool reaching
@@ -224,7 +224,7 @@ func TestApprovedCallResolvesTheLiveToolNotTheGatedOne(t *testing.T) {
 	// The catalog was rebuilt: a new inner tool behind a new gate, same name.
 	reconnected := &recordingTool{name: "mail__send_message", result: `{"ok":"reconnected"}`}
 	executor := NewApprovalToolExecutor(staticLookup{
-		"mail__send_message": NewApprovalGatedTool(reconnected, service, service),
+		"mail__send_message": NewApprovalGatedToolIf(reconnected, service, service, ApprovalRule{}),
 	}, service)
 	result, err := executor.ExecuteApproved(ctx, stored)
 	if err != nil {
@@ -458,7 +458,7 @@ func TestUnknownModesAreRefused(t *testing.T) {
 // "off", or a broken state store becomes a bypass.
 func TestUnreadableAutoModeDoesNotOpenTheGate(t *testing.T) {
 	inner := &recordingTool{name: "mail__send_message"}
-	gated := NewApprovalGatedTool(inner, failingApprovals{}, failingApprovals{})
+	gated := NewApprovalGatedToolIf(inner, failingApprovals{}, failingApprovals{}, ApprovalRule{})
 	if _, err := gated.Execute(asAccount("42"), json.RawMessage(`{}`)); err == nil {
 		t.Fatal("expected an unreadable auto-mode switch to fail the call")
 	}

@@ -13,7 +13,7 @@ import (
 
 func admitTurn(t *testing.T, turns *ActiveTurns, ctx context.Context, message ports.Message, steerable bool) TurnAdmission {
 	t.Helper()
-	admission, err := turns.Admit(ctx, message, steerable, func(bool) error { return nil })
+	admission, err := turns.Admit(ctx, message, steerable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,52 +114,24 @@ func TestAdmissionStaleGenerationCannotDrainOrReleaseANewerOwner(t *testing.T) {
 	}
 }
 
-func TestAdmissionAllowsIndependentAccountsAndConversationsDuringPreparation(t *testing.T) {
-	turns := NewActiveTurns()
-	started := make(chan struct{})
-	release := make(chan struct{})
-	firstDone := make(chan TurnAdmission, 1)
-	go func() {
-		admission, _ := turns.Admit(activeThread("thread-a"), ports.Message{Content: "first"}, true, func(bool) error {
-			close(started)
-			<-release
-			return nil
-		})
-		firstDone <- admission
-	}()
-	<-started
-	otherConversation := admitTurn(t, turns, activeThread("thread-b"), ports.Message{Content: "second"}, true)
-	otherAccount := admitTurn(t, turns, ports.WithPrincipal(webThread("thread-a"), ports.Principal{AccountID: "other"}), ports.Message{Content: "third"}, true)
-	turns.Release(otherConversation.Context)
-	turns.Release(otherAccount.Context)
-	close(release)
-	first := <-firstDone
-	turns.Release(first.Context)
-}
-
 func TestAdmissionWaitsBehindANonSteerableOwnerInOrder(t *testing.T) {
 	turns := NewActiveTurns()
 	ctx := activeThread("thread-a")
 	owner := admitTurn(t, turns, ctx, ports.Message{Content: "scheduled"}, false)
-	firstStarted := make(chan struct{})
 	firstDone := make(chan TurnAdmission, 1)
 	go func() {
-		admission, _ := turns.Admit(ctx, ports.Message{Content: "first"}, true, func(bool) error {
-			close(firstStarted)
-			return nil
-		})
+		admission, _ := turns.Admit(ctx, ports.Message{Content: "first"}, true)
 		firstDone <- admission
 	}()
 	waitForQueuedAdmissions(t, turns, ctx, 1)
 	secondDone := make(chan TurnAdmission, 1)
 	go func() {
-		admission, _ := turns.Admit(ctx, ports.Message{Content: "second"}, true, func(bool) error { return nil })
+		admission, _ := turns.Admit(ctx, ports.Message{Content: "second"}, true)
 		secondDone <- admission
 	}()
 	waitForQueuedAdmissions(t, turns, ctx, 2)
 	turns.Release(owner.Context)
 	first := <-firstDone
-	<-firstStarted
 	turns.Release(first.Context)
 	second := <-secondDone
 	turns.Release(second.Context)
@@ -172,7 +144,7 @@ func TestAdmissionCancelledWaiterDoesNotBlockTheNextRequest(t *testing.T) {
 	waitCtx, cancel := context.WithCancel(ctx)
 	waiterDone := make(chan error, 1)
 	go func() {
-		_, err := turns.Admit(waitCtx, ports.Message{Content: "cancelled"}, true, func(bool) error { return nil })
+		_, err := turns.Admit(waitCtx, ports.Message{Content: "cancelled"}, true)
 		waiterDone <- err
 	}()
 	cancel()
@@ -180,20 +152,6 @@ func TestAdmissionCancelledWaiterDoesNotBlockTheNextRequest(t *testing.T) {
 		t.Fatalf("cancelled waiter err=%v", err)
 	}
 	turns.Release(owner.Context)
-	next := admitTurn(t, turns, ctx, ports.Message{Content: "next"}, true)
-	turns.Release(next.Context)
-}
-
-func TestAdmissionPreparationFailureLeavesNoGhostOwner(t *testing.T) {
-	turns := NewActiveTurns()
-	ctx := activeThread("thread-a")
-	want := errors.New("prepare failed")
-	if _, err := turns.Admit(ctx, ports.Message{Content: "first"}, true, func(bool) error { return want }); !errors.Is(err, want) {
-		t.Fatalf("admit err=%v", err)
-	}
-	if turns.Active() {
-		t.Fatal("failed preparation left an active owner")
-	}
 	next := admitTurn(t, turns, ctx, ports.Message{Content: "next"}, true)
 	turns.Release(next.Context)
 }

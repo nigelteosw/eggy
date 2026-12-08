@@ -138,14 +138,14 @@ func TestActiveTurnsAreKeyedByAccountAndConversation(t *testing.T) {
 	conversation := destination.With(context.Background(), destination.Destination{Kind: destination.Telegram})
 	a := ports.WithPrincipal(conversation, ports.Principal{AccountID: "a"})
 	b := ports.WithPrincipal(conversation, ports.Principal{AccountID: "b"})
-	owner, err := turns.Admit(a, ports.Message{Content: "original"}, true, func(bool) error { return nil })
+	owner, err := turns.Admit(a, ports.Message{Content: "original"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer turns.Release(owner.Context)
 	// Same conversation ID, different account: b can neither steer nor
 	// stop a's turn, and an unauthenticated context can do neither either.
-	bOwner, err := turns.Admit(b, ports.Message{Content: "not for a"}, true, func(bool) error { return nil })
+	bOwner, err := turns.Admit(b, ports.Message{Content: "not for a"}, true)
 	if err != nil || !bOwner.Owner {
 		t.Fatalf("b admission=%+v err=%v, want an independent owner", bOwner, err)
 	}
@@ -159,7 +159,7 @@ func TestActiveTurnsAreKeyedByAccountAndConversation(t *testing.T) {
 	if owner.Context.Err() != nil {
 		t.Fatal("a's turn was cancelled")
 	}
-	joined, err := turns.Admit(a, ports.Message{Content: "mine"}, true, func(bool) error { return nil })
+	joined, err := turns.Admit(a, ports.Message{Content: "mine"}, true)
 	if err != nil || joined.Owner {
 		t.Fatalf("a follow-up admission=%+v err=%v, want joined", joined, err)
 	}

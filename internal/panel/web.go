@@ -504,7 +504,7 @@ func (r webRoutes) mountAgent() {
 	r.mount("GET /api/context/watch", personal, newWatchGetRoute(web.Documents))
 	r.mount("POST /api/context/watch", personal, newWatchSetRoute(web.Documents))
 	r.mount("GET /api/context/soul", personal, newSoulGetRoute(web.Documents))
-	r.mount("POST /api/context/soul", personal, newSoulSetRoute(web.Documents))
+	r.mount("POST /api/context/soul", admin, newSoulSetRoute(web.Documents))
 	r.mount("GET /api/schedules", personal, newScheduleListHandler(web.Schedules))
 	r.mount("DELETE /api/schedules/{id}", personal, newScheduleDeleteHandler(web.Schedules))
 }

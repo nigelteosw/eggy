@@ -82,6 +82,8 @@ func TestEveryRouteDeclaresAnAccessLevel(t *testing.T) {
 		"GET /api/skills":                     personal,
 		"POST /api/marketplace/installs":      personal,
 		"POST /api/restart":                   admin,
+		"POST /api/context/soul":              admin,
+		"GET /api/context/soul":               personal,
 		"GET /api/config/raw":                 admin,
 		"POST /api/config/mcp":                admin,
 		"GET /auth/mcp/{server}":              admin,

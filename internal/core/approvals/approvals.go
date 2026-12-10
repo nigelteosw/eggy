@@ -25,6 +25,17 @@ var (
 // protected surface registers its own executor in bootstrap.
 type Action string
 
+// DecidedError is a decision on an approval that was already decided: a
+// second tap on the same card, or a tap on an old one. It is still
+// ErrNotAuthorized -- nothing runs -- but it carries what the approval became,
+// so the surface can say "already approved" instead of overwriting the card's
+// real outcome with a refusal that reads as if the first tap failed too.
+type DecidedError struct{ Status Status }
+
+func (e DecidedError) Error() string { return "approval was already " + string(e.Status) }
+
+func (e DecidedError) Unwrap() error { return ErrNotAuthorized }
+
 type Status string
 
 const (

@@ -185,6 +185,9 @@ func (l *Loop) Run(ctx context.Context, alias, effort string, input ports.Messag
 	overhead := DefinitionChars(definitions)
 	result := RunResult{}
 	steps := 0
+	// interim is what the model said beside its tool calls, kept apart from
+	// the window so compaction cannot fold it away before it is needed.
+	var interim []string
 	for {
 		// The step boundary is also where a stopped turn actually stops.
 		// Checking here rather than relying on the model adapter or a tool to
@@ -215,6 +218,13 @@ func (l *Loop) Run(ctx context.Context, alias, effort string, input ports.Messag
 		result.Usage = result.Usage.Add(response.Usage)
 		assistant := response.Message
 		if len(assistant.ToolCalls) == 0 {
+			// A model that wrote its answer beside a tool call -- the lesson,
+			// then a memory note that it was sent -- often ends with nothing
+			// more to say. That answer is the reply; dropping it delivered
+			// only the "Noted" line, for a turn that had written the message.
+			if strings.TrimSpace(assistant.Content) == "" && len(assistant.Parts) == 0 && len(interim) > 0 {
+				assistant.Content = strings.Join(interim, "\n\n")
+			}
 			result.Message = assistant
 			result.ReasoningContent = response.ReasoningContent
 			result.Checkpoint = window.handoff()
@@ -222,6 +232,9 @@ func (l *Loop) Run(ctx context.Context, alias, effort string, input ports.Messag
 		}
 		if l.policy.MaxSteps > 0 && steps >= l.policy.MaxSteps {
 			return result, ErrToolStepLimit
+		}
+		if text := strings.TrimSpace(assistant.Content); text != "" {
+			interim = append(interim, text)
 		}
 		window.tail = append(window.tail, assistant)
 		emit.event(Event{Kind: EventAssistantMessage, Message: assistant})

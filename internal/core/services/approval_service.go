@@ -90,8 +90,11 @@ func (s *ApprovalService) Decide(ctx context.Context, id string, approved bool) 
 	expired := false
 	_, err := s.store.Update(ctx, func(state *ports.State) error {
 		approval, ok := state.Approvals[id]
-		if !ok || approval.Status != approvals.Pending {
+		if !ok {
 			return approvals.ErrNotAuthorized
+		}
+		if approval.Status != approvals.Pending {
+			return approvals.DecidedError{Status: approval.Status}
 		}
 		if !s.now().Before(approval.ExpiresAt) {
 			approval.Status = approvals.Expired

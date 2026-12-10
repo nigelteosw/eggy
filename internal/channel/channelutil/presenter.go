@@ -37,14 +37,22 @@ func (p Presenter) StartTyping(ctx context.Context) func() {
 // current_time) is visible mid-turn too, not folded silently into the final
 // reply. finish is always safe to call, a no-op if no tool was ever called.
 func (p Presenter) ShowToolCalls(ctx context.Context) (onToolCall func(ports.ToolCall), finish func()) {
-	var messageID string
+	var messageID, shown string
 	var calls []string
 	render := func(text string) {
+		// A second call to a tool already listed leaves the line as it was.
+		// Telegram refuses an edit that changes nothing, and taking that
+		// refusal as a failed edit sent a second line and orphaned the first,
+		// which then outlived the turn because only the newest is deleted.
+		if messageID != "" && text == shown {
+			return
+		}
 		if messageID != "" && EditText(ctx, p.Channel, messageID, text) == nil {
+			shown = text
 			return
 		}
 		if id, err := DeliverTrackable(ctx, p.Channel, text); err == nil {
-			messageID = id
+			messageID, shown = id, text
 		}
 	}
 	onToolCall = func(call ports.ToolCall) {

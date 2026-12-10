@@ -143,3 +143,22 @@ func TestApprovalServiceAuthorizeCommitsExpiry(t *testing.T) {
 		t.Fatalf("err=%v, want ErrNotAuthorized once the expiry is recorded", err)
 	}
 }
+
+// A second tap on a decided card is still refused, but says what the approval
+// became, so the surface can answer "already approved" instead of reporting
+// the first tap's action as failed.
+func TestApprovalServiceDecideTwiceReportsTheFirstDecision(t *testing.T) {
+	service := NewApprovalService(newFakeStateStore(), time.Now, 30*time.Minute, ports.ModeNormal)
+	approval, err := service.Request(asAccount("42"), "calendar.create", map[string]string{"id": "1"}, "Add the flight")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Decide(asAccount("42"), approval.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	err = service.Decide(asAccount("42"), approval.ID, true)
+	var decided approvals.DecidedError
+	if !errors.As(err, &decided) || decided.Status != approvals.Approved || !errors.Is(err, approvals.ErrNotAuthorized) {
+		t.Fatalf("err=%v, want DecidedError{approved} that is still ErrNotAuthorized", err)
+	}
+}

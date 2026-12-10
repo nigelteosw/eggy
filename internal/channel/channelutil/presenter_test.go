@@ -60,3 +60,16 @@ func TestFinishedProgressFallsBackToASummaryWhenItCannotBeDeleted(t *testing.T) 
 		t.Fatalf("edits=%v: want the summary in place of the progress line", channel.edited)
 	}
 }
+
+// Two calls to one tool leave the line unchanged, and Telegram refuses an edit
+// that changes nothing: taking that as a failed edit sent a second line, and the
+// first outlived the turn.
+func TestRepeatedToolCallLeavesTheProgressLineAlone(t *testing.T) {
+	channel := &messageProgressChannel{}
+	onToolCall, _ := Presenter{Channel: channel}.ShowToolCalls(context.Background())
+	onToolCall(ports.ToolCall{Name: "google_calendar"})
+	onToolCall(ports.ToolCall{Name: "google_calendar"})
+	if len(channel.edited) != 0 {
+		t.Fatalf("edits=%v, want none for an unchanged line", channel.edited)
+	}
+}

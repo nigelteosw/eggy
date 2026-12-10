@@ -302,6 +302,12 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// the toast can say what changed; a choice is answered once it has
 		// resolved, below, for the same reason.
 		_ = h.acknowledger.AnswerCallback(r.Context(), incoming.Callback.ID, "")
+		if strings.HasPrefix(incoming.Callback.Data, "approval:") {
+			// The buttons go at once, before the decision runs: a second tap
+			// while the first is still executing was otherwise a second
+			// decision on the same card.
+			_ = h.acknowledger.ClearButtons(r.Context(), strconv.FormatInt(incoming.Callback.Message.MessageID, 10))
+		}
 	}
 	verified := ports.WithPrincipal(r.Context(), ports.Principal{AccountID: accountID})
 	verified = destination.With(verified, destination.Destination{Kind: destination.Telegram})

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"github.com/nigelteosw/eggy/internal/core/destination"
 	"github.com/nigelteosw/eggy/internal/core/events"
 )
@@ -21,6 +22,13 @@ func (s *Service) Approval(ctx context.Context, decision events.ApprovalDecision
 	}
 	ctx = destination.With(ctx, preState.Approvals[decision.ApprovalID].Destination)
 	if err := s.Approvals.Decide(ctx, decision.ApprovalID, decision.Approved); err != nil {
+		var decided approvals.DecidedError
+		if errors.As(err, &decided) {
+			// The card already shows what the first decision did. Editing it
+			// would replace "Done." with a refusal and tell the owner an action
+			// that ran had failed, so this goes out as a message of its own.
+			return s.Presenter.DeliverOutcome(ctx, "", alreadyDecidedText(decided.Status))
+		}
 		return s.deliverApprovalFailure(ctx, decision.MessageID, err)
 	}
 	if !decision.Approved {
@@ -85,4 +93,19 @@ func (s *Service) deliverApprovalFailure(ctx context.Context, messageID string, 
 		return errors.Join(execErr, deliverErr)
 	}
 	return execErr
+}
+
+// alreadyDecidedText answers a tap on an approval that was decided before it:
+// nothing ran this time, and the sentence says what the first decision was.
+func alreadyDecidedText(status approvals.Status) string {
+	switch status {
+	case approvals.Approved, approvals.Used:
+		return "That one was already approved, so nothing ran a second time."
+	case approvals.Rejected:
+		return "That one was already declined. Ask again if you want it done."
+	case approvals.Expired:
+		return "That approval expired before it was decided. Ask again if you still want it."
+	default:
+		return "That approval can no longer be used. Ask again if you still want it."
+	}
 }

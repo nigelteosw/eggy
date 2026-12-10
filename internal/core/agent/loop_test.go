@@ -629,3 +629,17 @@ func TestAdminOnlyToolsLeaveAUsersCatalog(t *testing.T) {
 		t.Fatal("a user's turn can still execute an admin-only tool")
 	}
 }
+
+// A scheduled lesson arrived as only its "Noted" line: the model wrote the
+// lesson beside a memory call, then ended with an empty message.
+func TestLoopKeepsAnswerWrittenBesideAToolCallWhenTheFinalMessageIsEmpty(t *testing.T) {
+	model := &queuedModel{responses: []ports.ModelResponse{
+		{Message: ports.Message{Role: ports.RoleAssistant, Content: "Today's lesson: ETFs.", ToolCalls: []ports.ToolCall{{ID: "1", Name: "status", Arguments: json.RawMessage(`{}`)}}}},
+		{Message: ports.Message{Role: ports.RoleAssistant, Content: "  "}},
+	}}
+	loop := NewSelectedLoop(map[string]ModelTarget{"model": {Model: model, ModelID: "id"}}, StaticTools{&fakeTool{name: "status", result: json.RawMessage(`{}`)}}, ContextPolicy{})
+	result, err := loop.Run(context.Background(), "model", "", ports.Message{Content: "lesson"}, nil, RunOptions{})
+	if err != nil || result.Message.Content != "Today's lesson: ETFs." {
+		t.Fatalf("content=%q err=%v", result.Message.Content, err)
+	}
+}

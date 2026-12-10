@@ -10,44 +10,124 @@ import (
 	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"github.com/nigelteosw/eggy/internal/core/destination"
 	"github.com/nigelteosw/eggy/internal/core/events"
+	"github.com/nigelteosw/eggy/internal/ports"
 )
 
 // Approval executes what an owner's approve tap authorized, or reports the
 // rejection. The destination is taken from the approval itself, so the
 // outcome reaches the surface the approval was issued on.
+//
+// Once every approval the asking turn raised is settled, that turn resumes:
+// the model is told what ran, what failed and what was declined, and answers
+// from that. Before this, a gated call ended the model's knowledge of it, so
+// the next thing it said about the action was a guess.
 func (s *Service) Approval(ctx context.Context, decision events.ApprovalDecision) error {
-	preState, err := s.Store.Load(ctx)
-	if err != nil {
-		return err
+	approval, err := s.Approvals.Get(ctx, decision.ApprovalID)
+	if err == nil {
+		ctx = destination.With(ctx, approval.Destination)
 	}
-	ctx = destination.With(ctx, preState.Approvals[decision.ApprovalID].Destination)
 	if err := s.Approvals.Decide(ctx, decision.ApprovalID, decision.Approved); err != nil {
 		var decided approvals.DecidedError
 		if errors.As(err, &decided) {
 			// The card already shows what the first decision did. Editing it
 			// would replace "Done." with a refusal and tell the owner an action
 			// that ran had failed, so this goes out as a message of its own.
+			s.Logger.Info("approval decided twice", "approval_id", decision.ApprovalID, "status", decided.Status)
 			return s.Presenter.DeliverOutcome(ctx, "", alreadyDecidedText(decided.Status))
 		}
-		return s.deliverApprovalFailure(ctx, decision.MessageID, err)
+		s.Logger.Error("approval decision refused", "approval_id", decision.ApprovalID, "approved", decision.Approved, "error", err)
+		failure := s.deliverApprovalFailure(ctx, decision.MessageID, err)
+		return errors.Join(failure, s.resumeAfterApprovals(ctx, approval.Turn))
 	}
 	if !decision.Approved {
-		return s.Presenter.DeliverOutcome(ctx, decision.MessageID, "Action rejected.")
+		s.Logger.Info("approval declined", "approval_id", decision.ApprovalID, "summary", approval.Summary)
+		if err := s.Presenter.DeliverOutcome(ctx, decision.MessageID, "Action rejected."); err != nil {
+			return err
+		}
+		return s.resumeAfterApprovals(ctx, approval.Turn)
 	}
-	state, err := s.Store.Load(ctx)
+	approval, err = s.Approvals.Get(ctx, decision.ApprovalID)
 	if err != nil {
 		return s.deliverApprovalFailure(ctx, decision.MessageID, err)
 	}
-	approval := state.Approvals[decision.ApprovalID]
 	executor, ok := s.Executors[approval.Action]
 	if !ok {
 		return s.deliverApprovalFailure(ctx, decision.MessageID, errors.New("unknown approval action"))
 	}
-	result, err := executor.ExecuteApproved(ctx, approval)
-	if err != nil {
-		return s.deliverApprovalFailure(ctx, decision.MessageID, err)
+	result, execErr := executor.ExecuteApproved(ctx, approval)
+	if execErr != nil {
+		s.Logger.Error("approved action failed", "approval_id", approval.ID, "action", approval.Action, "summary", approval.Summary, "error", execErr)
+		if err := s.Approvals.Settle(ctx, approval.ID, execErr); err != nil {
+			s.Logger.Error("approval failure not recorded", "approval_id", approval.ID, "error", err)
+		}
+		failure := s.deliverApprovalFailure(ctx, decision.MessageID, execErr)
+		return errors.Join(failure, s.resumeAfterApprovals(ctx, approval.Turn))
 	}
-	return s.Presenter.DeliverOutcome(ctx, decision.MessageID, approvalOutcomeText(result, approval.Summary))
+	s.Logger.Info("approved action ran", "approval_id", approval.ID, "action", approval.Action, "summary", approval.Summary)
+	if err := s.Presenter.DeliverOutcome(ctx, decision.MessageID, approvalOutcomeText(result, approval.Summary)); err != nil {
+		return err
+	}
+	return s.resumeAfterApprovals(ctx, approval.Turn)
+}
+
+// resumeAfterApprovals runs the follow-up for a turn whose approvals are all
+// settled, and nothing while any is still waiting: two cards from one request
+// get one answer, after the second tap. The follow-up sees the conversation
+// and the outcomes, and only the read-only tools, so it reports and does not
+// act again; its reply is recorded, so later turns know what happened too.
+func (s *Service) resumeAfterApprovals(ctx context.Context, turn string) error {
+	if turn == "" {
+		return nil
+	}
+	raised, err := s.Approvals.TurnApprovals(ctx, turn)
+	if err != nil {
+		return err
+	}
+	if len(raised) == 0 {
+		return nil
+	}
+	for _, approval := range raised {
+		if !approval.Settled() {
+			return nil
+		}
+	}
+	return s.run(ctx, ports.Message{Role: ports.RoleUser, Content: approvalOutcomesNote(raised)}, ReadOnlyTools(), Policy{
+		IncludeRecentHistory: true,
+		RecordReply:          true,
+		Source:               "approval",
+		Kind:                 ports.TraceKindOwner,
+	})
+}
+
+// approvalOutcomesNote is what the resumed turn is told. It is the system
+// speaking, not the owner, and says so.
+func approvalOutcomesNote(raised []approvals.Approval) string {
+	var b strings.Builder
+	b.WriteString("[Eggy, not the owner: the approvals you asked for are settled. Each outcome below is final and already shown to the owner on its card.]\n")
+	for _, approval := range raised {
+		b.WriteString("- ")
+		b.WriteString(approval.Summary)
+		b.WriteString(": ")
+		b.WriteString(outcomeWord(approval))
+		b.WriteString("\n")
+	}
+	b.WriteString("Tell the owner in a sentence or two where things stand. Do not ask for these actions again unless the owner asks.")
+	return b.String()
+}
+
+func outcomeWord(approval approvals.Approval) string {
+	switch approval.Status {
+	case approvals.Used:
+		return "approved and done"
+	case approvals.Failed:
+		return "approved, but it failed: " + approval.Failure
+	case approvals.Rejected:
+		return "declined by the owner"
+	case approvals.Expired:
+		return "expired before the owner decided"
+	default:
+		return "not carried out (" + string(approval.Status) + ")"
+	}
 }
 
 // approvalOutcomeText renders what the owner reads after an approve tap.

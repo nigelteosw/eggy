@@ -74,6 +74,7 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 	if handled, err := s.reportFailure(ctx, turn.alias, input, outcome); handled || err != nil {
 		return err
 	}
+	outcome.result.Message.Content = s.scheduledMessage(ctx, outcome.result.Message.Content, input.Content)
 	outcome.result.Message.Content = s.withNotes(ctx, outcome.result.Message.Content, outcome.notes)
 	images := append(outcome.drawn.Images(), generatedImages(outcome.result.Message.Parts)...)
 	imageIDs := s.keepImages(ctx, outcome.trace.ID(), images)
@@ -92,6 +93,27 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 		return s.Conversation.Record(ctx, destination.FromContext(ctx).ConversationID(), recordedReply(outcome.result.Message, imageIDs), policy.Source)
 	}
 	return nil
+}
+
+// scheduledMessage is what a scheduled turn sends: the text it gave
+// schedule_deliver. A model that ignored the tool still has its reply sent,
+// and a run that produced neither says so, visibly and in the log, rather
+// than going out as a bare "Noted" line that reads as if it had worked.
+func (s *Service) scheduledMessage(ctx context.Context, reply, instruction string) string {
+	delivery := services.ScheduledDeliveryFromContext(ctx)
+	if delivery == nil {
+		return reply
+	}
+	if delivery.Delivered {
+		s.Logger.Info("scheduled turn delivered", "via", "schedule_deliver", "chars", len(delivery.Text))
+		return delivery.Text
+	}
+	if strings.TrimSpace(reply) != "" {
+		s.Logger.Warn("scheduled turn delivered", "via", "final reply", "chars", len(reply))
+		return reply
+	}
+	s.Logger.Error("scheduled turn produced no message", "instruction", shortenNote(instruction))
+	return "⚠️ A scheduled task ran but produced no message: " + shortenNote(instruction) + "\nAsk me to run it again if you still want it."
 }
 
 // withNotes puts the "Noted" line under a reply, unless the person switched
@@ -238,6 +260,9 @@ type executed struct {
 // working, and returns the traced context everything after it must use.
 func (s *Service) execute(ctx, ownerContext context.Context, input ports.Message, durableText string, turn preparedTurn, policy Policy) (context.Context, executed) {
 	options := turn.options
+	// Any approval this turn raises carries its ID, so the turn can be
+	// resumed with the outcomes once they are all decided.
+	ctx = services.WithTurnID(ctx, services.NewTurnID())
 	finishToolProgress := func() {}
 	onToolCall := func(ports.ToolCall) {}
 	if policy.RecordConversation && s.Presenter != nil {

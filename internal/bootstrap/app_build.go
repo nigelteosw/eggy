@@ -286,6 +286,7 @@ func (b *appBuilder) registerCoreTools() error {
 	}
 	tools = append(tools, services.NewContextTools(contextStore, b.secretGuard(), b.adminNames)...)
 	tools = append(tools, services.NewHeartbeatTools(contextStore, b.secretGuard())...)
+	tools = append(tools, services.NewScheduleDeliverTool())
 	tools = append(tools, services.NewSkillTools(b.skills)...)
 	if err := b.gate(tools...); err != nil {
 		return err

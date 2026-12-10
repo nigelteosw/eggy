@@ -92,7 +92,7 @@ func (a *App) Run(ctx context.Context) error {
 		case event := <-a.eventQueue:
 			a.workers.Go(func() {
 				if err := a.HandleEvent(ctx, event); err != nil {
-					slog.Error("event failed", "event_id", event.ID, "correlation_id", event.CorrelationID, "error", err)
+					slog.Error("event failed", "event_id", event.ID, "type", event.Type, "owner", event.Owner, "correlation_id", event.CorrelationID, "error", err)
 				}
 			})
 		case now := <-scheduleTicker.C:

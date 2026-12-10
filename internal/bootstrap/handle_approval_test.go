@@ -9,6 +9,7 @@ import (
 
 	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"github.com/nigelteosw/eggy/internal/core/events"
+	"github.com/nigelteosw/eggy/internal/core/services"
 )
 
 func TestHandleApprovalEditsRejectionMessageInPlace(t *testing.T) {
@@ -128,5 +129,62 @@ func TestHandleApprovalDeliversFailureMessageWhenExecutionFails(t *testing.T) {
 	}
 	if !strings.Contains(string(delivered), "Action failed") {
 		t.Fatalf("expected a delivered failure message, got %q", delivered)
+	}
+}
+
+// A turn that asked for two approvals resumes once, after the second is
+// decided, and the model is told how each one ended: the outcome used to stop
+// at the card, and the model's next words about the action were a guess.
+func TestApprovalsResumeTheirTurnOnceAllAreSettled(t *testing.T) {
+	cfg := appTestConfig(t.TempDir())
+	var modelBodies []string
+	var sent []string
+	client := &http.Client{Transport: appRoundTrip(func(request *http.Request) (*http.Response, error) {
+		body, _ := io.ReadAll(request.Body)
+		switch {
+		case request.URL.Host == "deepseek.test":
+			modelBodies = append(modelBodies, string(body))
+			return appJSON(200, `{"choices":[{"message":{"role":"assistant","content":"Neither flight was added."}}]}`), nil
+		case strings.Contains(request.URL.Path, "sendMessage"):
+			sent = append(sent, string(body))
+			return appJSON(200, `{"ok":true,"result":{"message_id":1}}`), nil
+		default:
+			return appJSON(200, `{"ok":true,"result":true}`), nil
+		}
+	})}
+	app, err := NewApp(cfg, appTestSecrets("deepseek"), AppOptions{HTTPClient: client, TelegramBaseURL: "https://telegram.test", ProviderBaseURLs: map[string]string{"deepseek": "https://deepseek.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn := services.WithTurnID(ownerCtx(), "turn-1")
+	var ids []string
+	for _, summary := range []string{"Add the outbound flight", "Add the return flight"} {
+		approval, err := app.approvals.Request(turn, approvals.Action("test_action"), map[string]string{"what": summary}, summary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, approval.ID)
+	}
+	decide := func(i int) {
+		payload, _ := json.Marshal(events.ApprovalDecision{ApprovalID: ids[i], Approved: false, MessageID: "77"})
+		if err := app.HandleEvent(ownerCtx(), events.Event{ID: "decision-" + ids[i], Type: events.TypeApproval, Owner: "42", Payload: payload}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	decide(0)
+	if len(modelBodies) != 0 {
+		t.Fatalf("resumed with an approval still waiting: %d model calls", len(modelBodies))
+	}
+	decide(1)
+	if len(modelBodies) != 1 {
+		t.Fatalf("model calls=%d, want one resume", len(modelBodies))
+	}
+	for _, want := range []string{"Add the outbound flight: declined by the owner", "Add the return flight: declined by the owner"} {
+		if !strings.Contains(modelBodies[0], want) {
+			t.Fatalf("resume missing %q: %s", want, modelBodies[0])
+		}
+	}
+	if len(sent) == 0 || !strings.Contains(sent[len(sent)-1], "Neither flight was added.") {
+		t.Fatalf("resumed reply not delivered: %v", sent)
 	}
 }

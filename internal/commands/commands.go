@@ -11,6 +11,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"os"
 	"slices"
 	"strings"
@@ -53,6 +54,9 @@ type AgentSettings interface {
 type ApprovalGate interface {
 	Mode(context.Context) (ports.ApprovalMode, error)
 	SetMode(context.Context, ports.ApprovalMode) error
+	// Pending is the calling account's undecided approvals, expired ones
+	// included, oldest first.
+	Pending(context.Context) ([]approvals.Approval, error)
 }
 
 // Restarter rebuilds the daemon around a freshly read config.yaml. It is the

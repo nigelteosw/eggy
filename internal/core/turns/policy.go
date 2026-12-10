@@ -86,6 +86,7 @@ func ReadOnlyTools() agent.RunOptions {
 func ScheduledTools() agent.RunOptions {
 	options := ReadOnlyTools()
 	options.AllowedTools["memory:add"] = true
+	options.AllowedTools[services.ScheduleDeliverToolName] = true
 	return options
 }
 

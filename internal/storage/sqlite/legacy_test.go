@@ -69,8 +69,11 @@ func TestImportMovesAnOldHomeAndArchivesEverySource(t *testing.T) {
 	if state.Version != 12 || state.ApprovalMode != ports.ModeStrict || state.Agent.SelectedModel != "deepseek-pro" {
 		t.Fatalf("state=%#v", state)
 	}
-	if len(state.Approvals) != 1 || len(state.ProcessedEvents) != 1 || len(state.ProactiveMessages) != 1 {
+	if len(state.ProcessedEvents) != 1 || len(state.ProactiveMessages) != 1 {
 		t.Fatalf("collections=%#v", state)
+	}
+	if list, err := store.State().ListApprovals(as("owner")); err != nil || len(list) != 1 {
+		t.Fatalf("approvals=%#v err=%v", list, err)
 	}
 
 	schedules, err := store.Schedules().List(as("owner"))

@@ -63,9 +63,13 @@ type ThreadTitler interface {
 	SetThreadTitle(ctx context.Context, id, title string) error
 }
 
-// ApprovalDecider records an owner's approve/reject decision.
+// ApprovalDecider records an owner's approve/reject decision, how an approved
+// call ended, and which approvals a turn is still waiting on.
 type ApprovalDecider interface {
 	Decide(ctx context.Context, id string, approved bool) error
+	Get(ctx context.Context, id string) (approvals.Approval, error)
+	Settle(ctx context.Context, id string, failure error) error
+	TurnApprovals(ctx context.Context, turn string) ([]approvals.Approval, error)
 }
 
 // ApprovalExecutor performs the action an approval authorized.

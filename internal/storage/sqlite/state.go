@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"github.com/nigelteosw/eggy/internal/ports"
 )
 
@@ -81,7 +80,6 @@ func (s *StateStore) Update(ctx context.Context, mutate func(*ports.State) error
 func initialState() ports.State {
 	return ports.State{
 		SchemaVersion:   MachineStateVersion,
-		Approvals:       map[string]approvals.Approval{},
 		ProcessedEvents: map[string]time.Time{},
 	}
 }
@@ -110,20 +108,6 @@ func loadState(ctx context.Context, source rows, account string) (ports.State, e
 				return ports.State{}, fmt.Errorf("decode repositories: %w", err)
 			}
 		}
-	}
-	if err := scanRows(ctx, source, `SELECT id, record FROM approvals WHERE account_id = ?`, func(scan func(...any) error) error {
-		var id, record string
-		if err := scan(&id, &record); err != nil {
-			return err
-		}
-		var approval approvals.Approval
-		if err := json.Unmarshal([]byte(record), &approval); err != nil {
-			return fmt.Errorf("decode approval %s: %w", id, err)
-		}
-		state.Approvals[id] = approval
-		return nil
-	}, account); err != nil {
-		return ports.State{}, err
 	}
 	if err := scanRows(ctx, source, `SELECT id, seen_at FROM processed_events WHERE account_id = ?`, func(scan func(...any) error) error {
 		var id, seenAt string
@@ -185,18 +169,6 @@ func saveState(ctx context.Context, tx *sql.Tx, account string, state ports.Stat
 			repositories = excluded.repositories`,
 		account, state.Version, string(state.ApprovalMode), autoMode, string(agent), string(repositories)); err != nil {
 		return fmt.Errorf("write machine state: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM approvals WHERE account_id = ?`, account); err != nil {
-		return err
-	}
-	for id, approval := range state.Approvals {
-		record, err := json.Marshal(approval)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO approvals (id, account_id, record) VALUES (?, ?, ?)`, id, account, string(record)); err != nil {
-			return fmt.Errorf("write approval %s: %w", id, err)
-		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM processed_events WHERE account_id = ?`, account); err != nil {
 		return err

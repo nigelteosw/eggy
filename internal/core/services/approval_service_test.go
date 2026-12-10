@@ -14,12 +14,13 @@ import (
 // fakeStateStore is an in-memory ports.StateStore. Approvals are the only
 // state these tests touch, so nothing else is modelled.
 type fakeStateStore struct {
+	approvalRows
 	mu    sync.Mutex
 	state ports.State
 }
 
 func newFakeStateStore() *fakeStateStore {
-	return &fakeStateStore{state: ports.State{Approvals: map[string]approvals.Approval{}}}
+	return &fakeStateStore{}
 }
 
 func (s *fakeStateStore) Load(context.Context) (ports.State, error) {

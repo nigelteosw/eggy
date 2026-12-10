@@ -194,12 +194,14 @@ func TestMachineStateIsPerAccount(t *testing.T) {
 	state := db.State()
 	if _, err := state.Update(as("a"), func(next *ports.State) error {
 		next.ApprovalMode = ports.ModeStrict
-		next.Approvals["ap"] = approvals.Approval{ID: "ap", Status: approvals.Pending}
 		next.ProcessedEvents["telegram:1"] = time.Now()
 		next.ProactiveMessages = []time.Time{time.Now()}
 		next.Agent.SelectedModel = "fast"
 		return nil
 	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.CreateApproval(as("a"), approvals.Approval{ID: "ap", Status: approvals.Pending}); err != nil {
 		t.Fatal(err)
 	}
 	// Each account has its own version counter, so b's first write is at 0.
@@ -210,15 +212,24 @@ func TestMachineStateIsPerAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bState.Version != 1 || len(bState.Approvals) != 0 || len(bState.ProcessedEvents) != 0 || len(bState.ProactiveMessages) != 0 || bState.Agent.SelectedModel != "" {
+	if bState.Version != 1 || len(bState.ProcessedEvents) != 0 || len(bState.ProactiveMessages) != 0 || bState.Agent.SelectedModel != "" {
 		t.Fatalf("b's state carries a's records: %#v", bState)
 	}
 	aState, err := state.Load(as("a"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if aState.ApprovalMode != ports.ModeStrict || aState.Version != 1 || len(aState.Approvals) != 1 {
+	if aState.ApprovalMode != ports.ModeStrict || aState.Version != 1 {
 		t.Fatalf("a's state after b's write: %#v", aState)
+	}
+	if list, err := state.ListApprovals(as("b")); err != nil || len(list) != 0 {
+		t.Fatalf("b sees a's approvals: %v err=%v", list, err)
+	}
+	if _, err := state.GetApproval(as("b"), "ap"); !errors.Is(err, ports.ErrApprovalNotFound) {
+		t.Fatalf("b read a's approval: err=%v", err)
+	}
+	if list, err := state.ListApprovals(as("a")); err != nil || len(list) != 1 {
+		t.Fatalf("a's approvals=%v err=%v", list, err)
 	}
 }
 

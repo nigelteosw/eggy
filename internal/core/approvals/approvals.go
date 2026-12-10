@@ -45,6 +45,8 @@ const (
 	Expired     Status = "expired"
 	Invalidated Status = "invalidated"
 	Used        Status = "used"
+	// Failed is an approved call that ran and returned an error.
+	Failed Status = "failed"
 )
 
 type Approval struct {
@@ -73,4 +75,17 @@ type Approval struct {
 	// bumps it, and an approval from before the bump is refused: the
 	// operation would otherwise run as an identity nobody approved it for.
 	IntegrationGeneration uint64 `json:"integration_generation,omitempty"`
+	// Turn is the turn that asked. Once every approval a turn raised is
+	// settled, that turn's conversation resumes with their outcomes, so the
+	// model reports what actually happened instead of guessing. Empty for an
+	// approval raised outside a turn, and for records from before resuming.
+	Turn string `json:"turn,omitempty"`
+	// Failure is the error an approved call returned, when it failed.
+	Failure string `json:"failure,omitempty"`
+}
+
+// Settled reports whether nothing more can happen to an approval: it was
+// carried out, refused, or can no longer be used.
+func (a Approval) Settled() bool {
+	return a.Status != Pending && a.Status != Approved
 }

@@ -59,8 +59,8 @@ func TestOldHomeStartsWithApprovalsModeSchedulesAndGrantsIntact(t *testing.T) {
 		if state.ApprovalMode != ports.ModeStrict {
 			t.Fatalf("%s boot mode=%q", boot, state.ApprovalMode)
 		}
-		if approval, ok := state.Approvals["a1"]; !ok || approval.Status != "pending" {
-			t.Fatalf("%s boot approvals=%#v", boot, state.Approvals)
+		if approval, err := app.approvals.Get(ctx, "a1"); err != nil || approval.Status != "pending" {
+			t.Fatalf("%s boot approval=%#v err=%v", boot, approval, err)
 		}
 		if _, ok := state.ProcessedEvents["telegram:99"]; !ok {
 			t.Fatalf("%s boot processed=%#v", boot, state.ProcessedEvents)

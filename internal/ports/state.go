@@ -9,13 +9,12 @@ import (
 )
 
 type State struct {
-	SchemaVersion     int                           `json:"schema_version"`
-	Version           uint64                        `json:"version"`
-	Approvals         map[string]approvals.Approval `json:"approvals,omitempty"`
-	Repositories      map[string]Repository         `json:"repositories,omitempty"`
-	ProcessedEvents   map[string]time.Time          `json:"processed_events,omitempty"`
-	ProactiveMessages []time.Time                   `json:"proactive_messages,omitempty"`
-	Agent             AgentRuntimeState             `json:"agent,omitzero"`
+	SchemaVersion     int                   `json:"schema_version"`
+	Version           uint64                `json:"version"`
+	Repositories      map[string]Repository `json:"repositories,omitempty"`
+	ProcessedEvents   map[string]time.Time  `json:"processed_events,omitempty"`
+	ProactiveMessages []time.Time           `json:"proactive_messages,omitempty"`
+	Agent             AgentRuntimeState     `json:"agent,omitzero"`
 	// ApprovalMode decides which tool calls stop and ask. Empty means the
 	// configured default, so state written before this field existed adopts
 	// whatever config.yaml says rather than silently picking one. It is
@@ -171,6 +170,31 @@ type LookChange struct {
 type StateStore interface {
 	Load(context.Context) (State, error)
 	Update(context.Context, func(*State) error) (State, error)
+}
+
+// ApprovalStore keeps one record per approval, scoped like State to the
+// principal on the context. Approvals used to live inside State, so every
+// decision reread and rewrote the account's whole machine state -- mode,
+// dedup window, rate-limit log -- to change one status. Now each has its own
+// row and its own read-mutate-write.
+type ApprovalStore interface {
+	CreateApproval(context.Context, approvals.Approval) error
+	// GetApproval returns ErrApprovalNotFound for an ID this account does not hold.
+	GetApproval(ctx context.Context, id string) (approvals.Approval, error)
+	// UpdateApproval reads, mutates and writes one approval atomically. A
+	// mutate error discards the change and is returned as is.
+	UpdateApproval(ctx context.Context, id string, mutate func(*approvals.Approval) error) (approvals.Approval, error)
+	ListApprovals(context.Context) ([]approvals.Approval, error)
+}
+
+// ErrApprovalNotFound is an approval ID the calling account does not hold.
+var ErrApprovalNotFound = errors.New("approval not found")
+
+// MachineStore is the machine state and the approvals beside it: what the
+// approval service and the status readers need, from one database.
+type MachineStore interface {
+	StateStore
+	ApprovalStore
 }
 
 // Describe says, in the owner's terms, what a mode does. Telegram's /mode reply

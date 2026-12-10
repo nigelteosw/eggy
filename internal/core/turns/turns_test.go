@@ -1055,3 +1055,32 @@ func TestFirstConversationIsOfferedOnlyToSomeoneEggyDoesNotKnowYet(t *testing.T)
 		})
 	}
 }
+
+// A scheduled turn sends what it gave schedule_deliver, not the text it ended
+// on; and a run that gave neither says so instead of sending a bare note.
+func TestScheduledTurnSendsWhatItDelivered(t *testing.T) {
+	t.Run("the delivered message wins", func(t *testing.T) {
+		channel := &fakeChannel{}
+		loop := &fakeLoop{reply: "", onRun: func(ctx context.Context) {
+			tool := services.NewScheduleDeliverTool()
+			if _, err := tool.Execute(ctx, json.RawMessage(`{"message":"Today's lesson: ETFs."}`)); err != nil {
+				t.Fatal(err)
+			}
+		}}
+		if err := newTestService(loop, channel).ScheduledTurn(context.Background(), "daily fintech lesson"); err != nil {
+			t.Fatal(err)
+		}
+		if len(channel.delivered) != 1 || channel.delivered[0] != "Today's lesson: ETFs." {
+			t.Fatalf("delivered=%q", channel.delivered)
+		}
+	})
+	t.Run("nothing to send is reported", func(t *testing.T) {
+		channel := &fakeChannel{}
+		if err := newTestService(&fakeLoop{reply: " "}, channel).ScheduledTurn(context.Background(), "daily fintech lesson"); err != nil {
+			t.Fatal(err)
+		}
+		if len(channel.delivered) != 1 || !strings.Contains(channel.delivered[0], "produced no message") || !strings.Contains(channel.delivered[0], "daily fintech lesson") {
+			t.Fatalf("delivered=%q", channel.delivered)
+		}
+	})
+}

@@ -85,20 +85,17 @@ func (s *CommandService) statusModel(ctx context.Context) string {
 // treats it -- it can no longer be approved -- so it is counted separately
 // rather than listed as waiting.
 func (s *CommandService) statusApprovals(ctx context.Context) []string {
-	if s.Store == nil {
+	if s.Approvals == nil {
 		return []string{"**Pending approvals:** 0"}
 	}
-	state, err := s.Store.Load(ctx)
+	pending, err := s.Approvals.Pending(ctx)
 	if err != nil {
 		return []string{"**Pending approvals:** unavailable"}
 	}
 	now := s.Now()
 	var waiting []approvals.Approval
 	expired := 0
-	for _, approval := range state.Approvals {
-		if approval.Status != approvals.Pending {
-			continue
-		}
+	for _, approval := range pending {
 		if !now.Before(approval.ExpiresAt) {
 			expired++
 			continue

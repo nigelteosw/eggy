@@ -89,7 +89,7 @@ func initializeAccountState(stateStore ports.StateStore, repositories map[string
 // sealed grants are views onto that database rather than stores of their own.
 type stores struct {
 	layout    home.Layout
-	state     ports.StateStore
+	state     ports.MachineStore
 	schedules *sqlitestore.ScheduleStore
 	auth      grants.Records
 	context   ports.ContextStore

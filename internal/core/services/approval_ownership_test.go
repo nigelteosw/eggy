@@ -20,7 +20,7 @@ func asAccount(id string) context.Context {
 
 // realStateStore backs the ownership tests with the SQLite store, because
 // ownership is enforced by the per-account rows there, not by a fake.
-func realStateStore(t *testing.T) ports.StateStore {
+func realStateStore(t *testing.T) ports.MachineStore {
 	t.Helper()
 	database, err := sqlitestore.Open(filepath.Join(t.TempDir(), "eggy.db"))
 	if err != nil {

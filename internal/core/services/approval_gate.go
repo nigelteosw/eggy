@@ -25,7 +25,7 @@ const ApprovalToolCall approvals.Action = "tool.call"
 // model reads the "awaiting approval" result as a transient failure and calls
 // the tool again, burning the turn on a request the owner has already been
 // asked once.
-const approvalNotice = " This tool requires the owner's approval: calling it asks them to approve, and the call runs only if they do. The result is delivered to the owner rather than returned here, so do not call it again while waiting."
+const approvalNotice = " This tool requires the owner's approval: calling it asks them to approve, and the call runs only if they do. End your reply by saying what you asked them to approve; once they decide, you will be told the outcome and can report it. Do not call it again while waiting, and do not say it happened until you are told."
 
 // GateAllCalls in a ToolEffect's Mutations, or an empty Mutations on a tool
 // that is not read-only, means every call writes.
@@ -68,7 +68,7 @@ func RuleFor(definition ports.ToolDefinition) ApprovalRule {
 			}
 			return gated[call.Action]
 		},
-		Notice: fmt.Sprintf(" These actions require the owner's approval: %s. Calling one asks them, and it runs only if they approve; the result then goes to the owner rather than back here, so do not call it again while waiting. Every other action on this tool runs normally.", strings.Join(listed, ", ")),
+		Notice: fmt.Sprintf(" These actions require the owner's approval: %s. Calling one asks them, and it runs only if they approve; once they decide you will be told the outcome, so do not call it again while waiting and do not say it happened until you are told. Every other action on this tool runs normally.", strings.Join(listed, ", ")),
 	}
 }
 
@@ -227,7 +227,7 @@ func (t *approvalGatedTool) Execute(ctx context.Context, raw json.RawMessage) (j
 		Detail     string `json:"detail"`
 	}{
 		Status: "awaiting_approval", ApprovalID: approval.ID,
-		Detail: "The owner has been asked to approve this call. It has not run. Its result will be delivered to them, not returned here.",
+		Detail: "The owner has been asked to approve this call. It has not run yet. When they decide you will be told the outcome; until then, do not say it happened and do not call it again.",
 	})
 }
 

@@ -22,9 +22,8 @@ func TestApprovalBindsActionPayloadAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, _ := store.Load(ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42"}))
-	if string(stored.Approvals[approval.ID].Payload) != `{"body":"abc","name":"test"}` {
-		t.Fatalf("approval payload not durably canonicalized: %s", stored.Approvals[approval.ID].Payload)
+	if string(store.rows[approval.ID].Payload) != `{"body":"abc","name":"test"}` {
+		t.Fatalf("approval payload not durably canonicalized: %s", store.rows[approval.ID].Payload)
 	}
 	if err := service.Decide(ports.WithPrincipal(context.Background(), ports.Principal{AccountID: "42"}), approval.ID, true); err != nil {
 		t.Fatal(err)
@@ -56,12 +55,13 @@ func TestApprovalRejectsChangedPayload(t *testing.T) {
 }
 
 type memoryStateStore struct {
+	approvalRows
 	mu    sync.Mutex
 	state ports.State
 }
 
 func newMemoryStateStore() *memoryStateStore {
-	return &memoryStateStore{state: ports.State{SchemaVersion: 1, Approvals: map[string]approvalspkg.Approval{}}}
+	return &memoryStateStore{state: ports.State{SchemaVersion: 1}}
 }
 
 func (s *memoryStateStore) Load(context.Context) (ports.State, error) {

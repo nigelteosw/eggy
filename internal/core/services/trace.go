@@ -359,3 +359,21 @@ func newTraceID() string {
 	_, _ = rand.Read(data)
 	return hex.EncodeToString(data)
 }
+
+type turnIDKey struct{}
+
+// WithTurnID marks ctx as one turn's, so an approval it raises can be traced
+// back to the turn that waits on it. It is separate from the trace ID because
+// tracing can be switched off and resuming cannot.
+func WithTurnID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, turnIDKey{}, id)
+}
+
+// TurnIDFromContext is the running turn's ID, or "" outside a turn.
+func TurnIDFromContext(ctx context.Context) string {
+	id, _ := ctx.Value(turnIDKey{}).(string)
+	return id
+}
+
+// NewTurnID is a fresh turn ID.
+func NewTurnID() string { return randomID() }

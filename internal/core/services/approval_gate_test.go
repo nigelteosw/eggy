@@ -489,15 +489,7 @@ func loadApproval(service *ApprovalService, ctx context.Context, id string) (app
 	}
 	// Decided approvals are no longer pending, so read them from the store the
 	// same way turns.Approval does.
-	state, err := service.store.Load(ctx)
-	if err != nil {
-		return approvals.Approval{}, err
-	}
-	approval, ok := state.Approvals[id]
-	if !ok {
-		return approvals.Approval{}, errors.New("approval not found")
-	}
-	return approval, nil
+	return service.Get(ctx, id)
 }
 
 // A long result must not cost the owner the one line written for them. The

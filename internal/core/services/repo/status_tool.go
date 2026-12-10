@@ -21,11 +21,11 @@ type ScheduleCounter interface {
 }
 
 type statusTool struct {
-	store     ports.StateStore
+	store     ports.MachineStore
 	schedules ScheduleCounter
 }
 
-func NewStatusTool(store ports.StateStore, schedules ScheduleCounter) ports.Tool {
+func NewStatusTool(store ports.MachineStore, schedules ScheduleCounter) ports.Tool {
 	return statusTool{store: store, schedules: schedules}
 }
 func (t statusTool) Definition() ports.ToolDefinition {
@@ -43,8 +43,12 @@ func (t statusTool) Execute(ctx context.Context, raw json.RawMessage) (json.RawM
 	// approval" and never what it was for, which is useless to the owner: the
 	// summary is the whole point of asking. Each pending approval is reported
 	// with what it would do and when it was requested.
-	pending := make([]pendingApproval, 0, len(state.Approvals))
-	for _, approval := range state.Approvals {
+	all, err := t.store.ListApprovals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pending := make([]pendingApproval, 0, len(all))
+	for _, approval := range all {
 		if approval.Status != approvals.Pending {
 			continue
 		}

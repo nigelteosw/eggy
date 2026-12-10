@@ -33,6 +33,30 @@ func (s *accountStates) Update(context.Context, func(*ports.State) error) (ports
 	return ports.State{}, errors.New("status must not write state")
 }
 
+// failingApprovals cannot read the approval list.
+type failingApprovals struct{ fakeApprovalGate }
+
+func (failingApprovals) Pending(context.Context) ([]approvals.Approval, error) {
+	return nil, errors.New("disk on fire")
+}
+
+// accountApprovals answers Pending per calling account, as the real service does.
+type accountApprovals struct {
+	fakeApprovalGate
+	byAccount map[string]map[string]approvals.Approval
+}
+
+func (g *accountApprovals) Pending(ctx context.Context) ([]approvals.Approval, error) {
+	principal, _ := ports.PrincipalFromContext(ctx)
+	var list []approvals.Approval
+	for _, approval := range g.byAccount[principal.AccountID] {
+		if approval.Status == approvals.Pending {
+			list = append(list, approval)
+		}
+	}
+	return list, nil
+}
+
 func pendingApproval(id string, created time.Time) approvals.Approval {
 	return approvals.Approval{
 		ID: id, Action: "google", Summary: "Send " + id, Status: approvals.Pending,
@@ -58,8 +82,8 @@ func TestStatusBoundsTheApprovalList(t *testing.T) {
 		id := fmt.Sprintf("a%d", i)
 		queue[id] = pendingApproval(id, statusNow.Add(time.Duration(i-10)*time.Minute))
 	}
-	store := &accountStates{states: map[string]ports.State{"owner": {Approvals: queue}}}
-	output := statusAs(t, New(Options{Store: store, Now: func() time.Time { return statusNow }}), "owner")
+	gate := &accountApprovals{byAccount: map[string]map[string]approvals.Approval{"owner": queue}}
+	output := statusAs(t, New(Options{Approvals: gate, Now: func() time.Time { return statusNow }}), "owner")
 
 	if !strings.Contains(output, "**Pending approvals:** 8") {
 		t.Fatalf("count missing: %q", output)
@@ -84,11 +108,11 @@ func TestStatusBoundsTheApprovalList(t *testing.T) {
 // An approval past its expiry can no longer be approved, so it is not counted
 // as waiting; it is mentioned once so the owner knows why it disappeared.
 func TestStatusDoesNotCountExpiredApprovalsAsWaiting(t *testing.T) {
-	store := &accountStates{states: map[string]ports.State{"owner": {Approvals: map[string]approvals.Approval{
+	gate := &accountApprovals{byAccount: map[string]map[string]approvals.Approval{"owner": {
 		"fresh": pendingApproval("fresh", statusNow.Add(-time.Minute)),
 		"stale": pendingApproval("stale", statusNow.Add(-time.Hour)),
-	}}}}
-	output := statusAs(t, New(Options{Store: store, Now: func() time.Time { return statusNow }}), "owner")
+	}}}
+	output := statusAs(t, New(Options{Approvals: gate, Now: func() time.Time { return statusNow }}), "owner")
 	if !strings.Contains(output, "**Pending approvals:** 1") || !strings.Contains(output, "Send fresh") {
 		t.Fatalf("fresh approval not reported as the one waiting: %q", output)
 	}
@@ -101,11 +125,11 @@ func TestStatusDoesNotCountExpiredApprovalsAsWaiting(t *testing.T) {
 }
 
 func TestStatusReportsOnlyTheCallingAccountsApprovals(t *testing.T) {
-	store := &accountStates{states: map[string]ports.State{
-		"owner":   {Approvals: map[string]approvals.Approval{"mine": pendingApproval("mine", statusNow)}},
-		"partner": {Approvals: map[string]approvals.Approval{"theirs": pendingApproval("theirs", statusNow)}},
+	gate := &accountApprovals{byAccount: map[string]map[string]approvals.Approval{
+		"owner":   {"mine": pendingApproval("mine", statusNow)},
+		"partner": {"theirs": pendingApproval("theirs", statusNow)},
 	}}
-	output := statusAs(t, New(Options{Store: store, Now: func() time.Time { return statusNow }}), "owner")
+	output := statusAs(t, New(Options{Approvals: gate, Now: func() time.Time { return statusNow }}), "owner")
 	if !strings.Contains(output, "Send mine") || strings.Contains(output, "theirs") {
 		t.Fatalf("status crossed accounts: %q", output)
 	}
@@ -167,7 +191,7 @@ func TestStatusReportsTheSharedGoogleConnectionAndHowToRecover(t *testing.T) {
 func TestStatusReportsTheRestWhenOneReadFails(t *testing.T) {
 	service := New(Options{
 		AgentRuntime: &fakeModels{selected: "fast"},
-		Store:        &accountStates{err: errors.New("disk on fire")},
+		Approvals:    &failingApprovals{},
 		Google:       &fakeGoogleRuntime{statusErr: errors.New("grant unreadable")},
 	})
 	output := statusAs(t, service, "owner")

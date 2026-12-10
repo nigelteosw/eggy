@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"errors"
+	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,6 +180,8 @@ func (g *fakeApprovalGate) Mode(context.Context) (ports.ApprovalMode, error) {
 	}
 	return g.mode, nil
 }
+
+func (g *fakeApprovalGate) Pending(context.Context) ([]approvals.Approval, error) { return nil, nil }
 
 func (g *fakeApprovalGate) SetMode(_ context.Context, mode ports.ApprovalMode) error {
 	g.mode = mode

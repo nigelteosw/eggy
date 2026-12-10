@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"github.com/nigelteosw/eggy/internal/core/events"
 	"github.com/nigelteosw/eggy/internal/ports"
 )
@@ -188,7 +187,7 @@ type memoryStore struct {
 }
 
 func newMemoryStore() *memoryStore {
-	return &memoryStore{state: ports.State{SchemaVersion: 1, ProcessedEvents: map[string]time.Time{}, Approvals: map[string]approvals.Approval{}}}
+	return &memoryStore{state: ports.State{SchemaVersion: 1, ProcessedEvents: map[string]time.Time{}}}
 }
 
 func (s *memoryStore) Load(context.Context) (ports.State, error) {

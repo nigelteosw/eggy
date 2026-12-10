@@ -78,6 +78,7 @@ func (s *Service) OwnerMessage(ctx context.Context, message ports.Message, sourc
 // it to proposing. Its reply is recorded once delivered, as a reminder's is,
 // so the next run of a recurring schedule can see what this one said.
 func (s *Service) ScheduledTurn(ctx context.Context, text string) error {
+	ctx, _ = services.WithScheduledDelivery(ctx)
 	return s.run(ctx, ports.Message{Role: ports.RoleUser, Content: text}, ScheduledTools(), Policy{
 		Extra:       []ports.Message{agent.ScheduledTurnMessage()},
 		RecordReply: true,

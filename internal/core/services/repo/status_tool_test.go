@@ -14,7 +14,7 @@ import (
 func TestStatusToolReturnsBoundedOperationalView(t *testing.T) {
 	store := newMemoryStore()
 	store.state.Repositories = map[string]ports.Repository{"eggy": {Name: "eggy"}}
-	store.state.Approvals["a"] = approvals.Approval{ID: "a", Status: approvals.Pending}
+	_ = store.CreateApproval(context.Background(), approvals.Approval{ID: "a", Status: approvals.Pending})
 	tool := NewStatusTool(store, stubSchedules{{ID: "morning"}})
 	result, err := tool.Execute(context.Background(), json.RawMessage(`{}`))
 	if err != nil {
@@ -41,16 +41,16 @@ func TestStatusToolReturnsBoundedOperationalView(t *testing.T) {
 func TestStatusToolNamesWhatEachPendingApprovalIsFor(t *testing.T) {
 	store := newMemoryStore()
 	older := time.Date(2026, 7, 24, 9, 0, 0, 0, time.UTC)
-	store.state.Approvals["zoo"] = approvals.Approval{
+	_ = store.CreateApproval(context.Background(), approvals.Approval{
 		ID: "zoo", Action: "calendar_create", Summary: "Create [L+N] Zoo on Sat 25 July",
 		Status: approvals.Pending, CreatedAt: older.Add(time.Hour), ExpiresAt: older.Add(48 * time.Hour),
 		Payload: json.RawMessage(`{"title":"[L+N] Zoo"}`),
-	}
-	store.state.Approvals["dinner"] = approvals.Approval{
+	})
+	_ = store.CreateApproval(context.Background(), approvals.Approval{
 		ID: "dinner", Action: "calendar_create", Summary: "Create dinner on Fri",
 		Status: approvals.Pending, CreatedAt: older,
-	}
-	store.state.Approvals["done"] = approvals.Approval{ID: "done", Status: approvals.Approved, Summary: "already decided"}
+	})
+	_ = store.CreateApproval(context.Background(), approvals.Approval{ID: "done", Status: approvals.Approved, Summary: "already decided"})
 
 	result, err := NewStatusTool(store, stubSchedules{}).Execute(context.Background(), json.RawMessage(`{}`))
 	if err != nil {

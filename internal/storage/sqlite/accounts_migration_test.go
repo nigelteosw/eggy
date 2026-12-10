@@ -138,8 +138,8 @@ func TestMigrateAccountsAssignsEveryLegacyRecordToTheNamedAccount(t *testing.T) 
 	if state.Version != 12 || state.ApprovalMode != ports.ModeStrict || state.Agent.SelectedModel != "deepseek-pro" || state.Repositories["eggy"].CloneURL != "https://x/eggy.git" {
 		t.Fatalf("state=%#v", state)
 	}
-	if _, ok := state.Approvals["a1"]; !ok {
-		t.Fatalf("legacy approval kept for the single owner: %#v", state.Approvals)
+	if _, err := store.State().GetApproval(nigel, "a1"); err != nil {
+		t.Fatalf("legacy approval not kept for the single owner: %v", err)
 	}
 	if _, ok := state.ProcessedEvents["telegram:99"]; !ok {
 		t.Fatalf("dedup window lost: %#v", state.ProcessedEvents)
@@ -184,8 +184,8 @@ func TestMigrateAccountsInvalidatesPendingApprovalsOnConversion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(state.Approvals) != 0 {
-		t.Fatalf("legacy approvals survived conversion: %#v", state.Approvals)
+	if list, err := store.State().ListApprovals(as("nigel")); err != nil || len(list) != 0 {
+		t.Fatalf("legacy approvals survived conversion: %#v err=%v", list, err)
 	}
 	if _, ok := state.ProcessedEvents["telegram:99"]; !ok {
 		t.Fatal("dedup window must survive conversion so a replayed update is not delivered again")

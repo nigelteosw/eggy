@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"os"
 	"path/filepath"
 	"sort"
@@ -156,15 +157,32 @@ func importStateFile(ctx context.Context, tx *sql.Tx, path string) (int, error) 
 	if err := json.Unmarshal(body, &state); err != nil {
 		return 0, fmt.Errorf("decode state: %w", err)
 	}
+	// Approvals are no longer part of State, so the file's are decoded on
+	// their own and written as rows.
+	var legacy struct {
+		Approvals map[string]approvals.Approval `json:"approvals"`
+	}
+	if err := json.Unmarshal(body, &legacy); err != nil {
+		return 0, fmt.Errorf("decode state approvals: %w", err)
+	}
 	state.SchemaVersion = MachineStateVersion
 	// Written unowned: state.json predates accounts, and MigrateAccounts
 	// assigns it in the same boot once the owner is known.
 	if err := saveState(ctx, tx, "", state); err != nil {
 		return 0, err
 	}
+	for id, approval := range legacy.Approvals {
+		record, err := json.Marshal(approval)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO approvals (id, account_id, record) VALUES (?, '', ?)`, id, string(record)); err != nil {
+			return 0, fmt.Errorf("write approval %s: %w", id, err)
+		}
+	}
 	// One record for the state row itself, plus every collection entry, so
 	// the reported count matches what an owner would see restored.
-	return 1 + len(state.Approvals) + len(state.ProcessedEvents) + len(state.ProactiveMessages), nil
+	return 1 + len(legacy.Approvals) + len(state.ProcessedEvents) + len(state.ProactiveMessages), nil
 }
 
 // legacyJob is the YAML shape cron files were written in. It is duplicated

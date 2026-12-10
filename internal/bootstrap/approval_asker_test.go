@@ -89,7 +89,10 @@ func (t *askerTool) Execute(_ context.Context, raw json.RawMessage) (json.RawMes
 	return json.RawMessage(`{"ok":true}`), nil
 }
 
-type askerStateStore struct{ state ports.State }
+type askerStateStore struct {
+	approvalRows
+	state ports.State
+}
 
 func newAskerStateStore() *askerStateStore { return &askerStateStore{} }
 

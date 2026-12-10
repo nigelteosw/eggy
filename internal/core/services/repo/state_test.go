@@ -5,11 +5,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"github.com/nigelteosw/eggy/internal/ports"
 )
 
 type memoryStore struct {
+	approvalRows
 	mu    sync.Mutex
 	state ports.State
 }
@@ -18,7 +18,6 @@ func newMemoryStore() *memoryStore {
 	return &memoryStore{state: ports.State{
 		SchemaVersion:   1,
 		ProcessedEvents: map[string]time.Time{},
-		Approvals:       map[string]approvals.Approval{},
 	}}
 }
 

@@ -17,7 +17,7 @@ import (
 )
 
 type ApprovalService struct {
-	store ports.StateStore
+	store ports.MachineStore
 	now   func() time.Time
 	ttl   time.Duration
 	// defaultMode is what config.yaml asked for, used only until the owner
@@ -45,7 +45,7 @@ func (s *ApprovalService) currentGeneration(ctx context.Context) uint64 {
 	return s.generation(ctx)
 }
 
-func NewApprovalService(store ports.StateStore, now func() time.Time, ttl time.Duration, defaultMode ports.ApprovalMode) *ApprovalService {
+func NewApprovalService(store ports.MachineStore, now func() time.Time, ttl time.Duration, defaultMode ports.ApprovalMode) *ApprovalService {
 	if !defaultMode.Valid() {
 		defaultMode = ports.ModeNormal
 	}
@@ -68,15 +68,33 @@ func (s *ApprovalService) Request(ctx context.Context, action approvals.Action, 
 		Destination:           destination.FromContext(ctx),
 		AccountID:             principal.AccountID,
 		IntegrationGeneration: s.currentGeneration(ctx),
+		Turn:                  TurnIDFromContext(ctx),
 	}
-	_, err = s.store.Update(ctx, func(state *ports.State) error {
-		if state.Approvals == nil {
-			state.Approvals = map[string]approvals.Approval{}
+	return approval, s.store.CreateApproval(ctx, approval)
+}
+
+// Get is one of the calling account's approvals.
+func (s *ApprovalService) Get(ctx context.Context, id string) (approvals.Approval, error) {
+	return s.store.GetApproval(ctx, id)
+}
+
+// TurnApprovals is every approval the given turn raised, oldest first.
+func (s *ApprovalService) TurnApprovals(ctx context.Context, turn string) ([]approvals.Approval, error) {
+	if turn == "" {
+		return nil, nil
+	}
+	all, err := s.store.ListApprovals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var raised []approvals.Approval
+	for _, approval := range all {
+		if approval.Turn == turn {
+			raised = append(raised, approval)
 		}
-		state.Approvals[approval.ID] = approval
-		return nil
-	})
-	return approval, err
+	}
+	slices.SortFunc(raised, func(a, b approvals.Approval) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	return raised, nil
 }
 
 func (s *ApprovalService) Decide(ctx context.Context, id string, approved bool) error {
@@ -88,17 +106,12 @@ func (s *ApprovalService) Decide(ctx context.Context, id string, approved bool) 
 	// count of "approvals waiting" could only ever grow. Nothing else can
 	// retire one, since Decide is the only path that checks the window.
 	expired := false
-	_, err := s.store.Update(ctx, func(state *ports.State) error {
-		approval, ok := state.Approvals[id]
-		if !ok {
-			return approvals.ErrNotAuthorized
-		}
+	_, err := s.store.UpdateApproval(ctx, id, func(approval *approvals.Approval) error {
 		if approval.Status != approvals.Pending {
 			return approvals.DecidedError{Status: approval.Status}
 		}
 		if !s.now().Before(approval.ExpiresAt) {
 			approval.Status = approvals.Expired
-			state.Approvals[id] = approval
 			expired = true
 			return nil
 		}
@@ -108,9 +121,11 @@ func (s *ApprovalService) Decide(ctx context.Context, id string, approved bool) 
 			approval.Status = approvals.Rejected
 		}
 		approval.DecidedAt = s.now()
-		state.Approvals[id] = approval
 		return nil
 	})
+	if errors.Is(err, ports.ErrApprovalNotFound) {
+		return approvals.ErrNotAuthorized
+	}
 	if err != nil {
 		return err
 	}
@@ -129,12 +144,12 @@ func (s *ApprovalService) Decide(ctx context.Context, id string, approved bool) 
 // see ExpiresAt is what makes a stale approval explicable instead of a
 // phantom.
 func (s *ApprovalService) Pending(ctx context.Context) ([]approvals.Approval, error) {
-	state, err := s.store.Load(ctx)
+	all, err := s.store.ListApprovals(ctx)
 	if err != nil {
 		return nil, err
 	}
-	pending := make([]approvals.Approval, 0, len(state.Approvals))
-	for _, approval := range state.Approvals {
+	pending := make([]approvals.Approval, 0, len(all))
+	for _, approval := range all {
 		if approval.Status == approvals.Pending {
 			pending = append(pending, approval)
 		}
@@ -184,13 +199,28 @@ func (s *ApprovalService) SetMode(ctx context.Context, mode ports.ApprovalMode) 
 // Invalidate marks a pending approval unusable without changing approvals
 // that were already decided or consumed.
 func (s *ApprovalService) Invalidate(ctx context.Context, id string) error {
-	_, err := s.store.Update(ctx, func(state *ports.State) error {
-		approval, ok := state.Approvals[id]
-		if !ok || approval.Status != approvals.Pending {
+	_, err := s.store.UpdateApproval(ctx, id, func(approval *approvals.Approval) error {
+		if approval.Status != approvals.Pending {
 			return approvals.ErrNotAuthorized
 		}
 		approval.Status, approval.DecidedAt = approvals.Invalidated, s.now()
-		state.Approvals[id] = approval
+		return nil
+	})
+	if errors.Is(err, ports.ErrApprovalNotFound) {
+		return approvals.ErrNotAuthorized
+	}
+	return err
+}
+
+// Settle records how an approved call ended. Authorize marks it Used before
+// it runs; a call that then failed is Failed, so a resumed turn can tell the
+// model it did not happen.
+func (s *ApprovalService) Settle(ctx context.Context, id string, failure error) error {
+	if failure == nil {
+		return nil
+	}
+	_, err := s.store.UpdateApproval(ctx, id, func(approval *approvals.Approval) error {
+		approval.Status, approval.Failure = approvals.Failed, failure.Error()
 		return nil
 	})
 	return err
@@ -211,10 +241,9 @@ func (s *ApprovalService) Authorize(ctx context.Context, action approvals.Action
 	// when the mutation errors, so returning the error here would throw the
 	// status change away and leave the approval looking usable.
 	var refusal error
-	_, err = s.store.Update(ctx, func(state *ports.State) error {
+	_, err = s.store.UpdateApproval(ctx, approvalID, func(approval *approvals.Approval) error {
 		refusal = nil
-		approval, ok := state.Approvals[approvalID]
-		if !ok || approval.Action != action || approval.Status != approvals.Approved {
+		if approval.Action != action || approval.Status != approvals.Approved {
 			return approvals.ErrNotAuthorized
 		}
 		// The store only returned this account's approvals, so a mismatch
@@ -226,7 +255,6 @@ func (s *ApprovalService) Authorize(ctx context.Context, action approvals.Action
 		}
 		if !s.now().Before(approval.ExpiresAt) {
 			approval.Status = approvals.Expired
-			state.Approvals[approvalID] = approval
 			refusal = approvals.ErrExpired
 			return nil
 		}
@@ -236,14 +264,15 @@ func (s *ApprovalService) Authorize(ctx context.Context, action approvals.Action
 		if approval.IntegrationGeneration != generation {
 			approval.Status = approvals.Invalidated
 			approval.DecidedAt = s.now()
-			state.Approvals[approvalID] = approval
 			refusal = approvals.ErrStaleGeneration
 			return nil
 		}
 		approval.Status = approvals.Used
-		state.Approvals[approvalID] = approval
 		return nil
 	})
+	if errors.Is(err, ports.ErrApprovalNotFound) {
+		return approvals.ErrNotAuthorized
+	}
 	if err != nil {
 		return err
 	}

@@ -2,7 +2,7 @@
 
 Arguments that were had once, kept so they are not re-had by accident. They
 record why things are as they are, not rules: reopen one by saying what has
-changed since. Security decisions are not here; they stay in `AGENTS.md`.
+changed since. Security decisions are stated in `AGENTS.md`; their reasoning is in `agents-rationale.md`.
 
 ## Design decisions
 

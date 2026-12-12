@@ -73,7 +73,7 @@ function splitQuote(text: string): { quote: string | null; ownMessage: boolean; 
   const match = REPLY_PREFIX.exec(text);
   return match ? { quote: match[2], ownMessage: match[1] !== undefined, body: match[3] } : { quote: null, ownMessage: false, body: text };
 }
-type PendingApproval = { id: string; summary: string; details?: string };
+type PendingApproval = { id: string; summary: string; details?: string; expires_at?: string };
 // How long a finger rests on a message before its actions open.
 const LONG_PRESS_MS = 500;
 // Where the floating Reply button sits, relative to the scrolling transcript.
@@ -324,11 +324,13 @@ function TurnActivity({
   steps,
   seconds,
   live,
+  onOpenTraces,
 }: {
   thoughts: string[];
   steps: Step[];
   seconds: number | null;
   live: boolean;
+  onOpenTraces?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const tools = steps.length > 0 ? `${steps.length} ${steps.length === 1 ? "tool" : "tools"}` : "";
@@ -384,6 +386,17 @@ function TurnActivity({
                 );
               })}
             </ul>
+          )}
+          {!live && onOpenTraces && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onOpenTraces}
+                className="text-caption font-medium text-neutral-700 underline-offset-2 hover:text-foreground hover:underline"
+              >
+                View trace
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -469,13 +482,27 @@ function ThreadTitle({ title, renamable, onRename }: { title: string; renamable:
 // The approval card: the sentence the owner is deciding on, the arguments
 // behind it one tap away for anyone who wants to check, and the two answers.
 // Details stay closed by default so the decision reads as one plain sentence.
+function formatApprovalExpiry(expiresAt?: string): string | null {
+  if (!expiresAt) return null;
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.getTime())) return null;
+  const mins = Math.max(0, Math.round((date.getTime() - Date.now()) / 60000));
+  if (mins === 0) return "Expiring soon";
+  if (mins <= 60) return `Expires in ${mins} min`;
+  return `Expires at ${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 export function ApprovalCard({ approval, onDecide }: { approval: PendingApproval; onDecide: (approved: boolean) => void }) {
   const [showDetails, setShowDetails] = useState(false);
+  const expiry = formatApprovalExpiry(approval.expires_at);
   return (
     <div className="ml-[2.6rem] max-w-lg animate-fade-in-up self-start rounded-card bg-yolk-soft p-[18px] text-small text-yolk-ink">
-      <div className="mb-2 flex items-center gap-2 text-caption font-semibold">
-        <LockIcon className="h-3.5 w-3.5" />
-        Needs your approval
+      <div className="mb-2 flex items-center justify-between gap-2 text-caption font-semibold">
+        <span className="flex items-center gap-2">
+          <LockIcon className="h-3.5 w-3.5" />
+          Needs your approval
+        </span>
+        {expiry && <span className="font-normal opacity-80">{expiry}</span>}
       </div>
       <p className="mb-3 leading-relaxed">{approval.summary}</p>
       {approval.details && (
@@ -516,6 +543,7 @@ export function ChatPage({
   onRenamed,
   onOpenSidebar,
   onNewChat,
+  onOpenTraces,
 }: {
   threadId: string | null;
   title: string;
@@ -527,6 +555,7 @@ export function ChatPage({
   onOpenSidebar?: () => void;
   // Shown on a phone beside the title, so starting over takes one tap.
   onNewChat?: () => void;
+  onOpenTraces?: () => void;
 }) {
   const [history, setHistory] = useState<ChatMessage[]>([]);
   // Whether the primary pointer is a finger, which decides whether a message's
@@ -885,6 +914,7 @@ export function ChatPage({
             if (isUser) {
               const { quote: quoted, body: recorded } = splitQuote(message.text);
               const { body, attachments } = splitAttachments(recorded);
+              const isQueued = typing && message.id.startsWith("pending-");
               return (
                 <div key={message.id} data-message-id={message.id} data-role="user" className="group flex animate-fade-in-up flex-col items-end gap-1">
                   <div className="max-w-[88%] rounded-card bg-surface px-4 py-3 text-small text-foreground sm:max-w-[72%] sm:px-5">
@@ -899,13 +929,16 @@ export function ChatPage({
                         {attachments.map((attachment, i) => (
                           <span key={i} className="flex max-w-full items-center gap-1.5 rounded-control bg-black/5 px-2 py-1 text-caption text-foreground/80">
                             <PaperclipIcon className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">{attachment.kind === "image" ? "Image" : attachment.name}</span>
+                            <span className="truncate">{attachment.name || (attachment.kind === "image" ? "Image" : "File")}</span>
                           </span>
                         ))}
                       </div>
                     )}
                     {body.trim() && <MessageBody text={body} isUserBubble />}
                   </div>
+                  {isQueued && (
+                    <span className="px-1 text-caption text-muted-foreground">Queued for next step</span>
+                  )}
                   {/* A finger has no hover to reveal a footer with, and a 44 px
                       row under every message made the phone scroll mostly
                       chrome; a long press opens the same actions and the time. */}
@@ -920,7 +953,7 @@ export function ChatPage({
               if (hasReply || typing) return null;
               return (
                 <div key={message.id} data-role="assistant" className="animate-fade-in-up">
-                  <TurnActivity thoughts={thoughtsBefore(messages, index + 1)} steps={[]} seconds={null} live={false} />
+                  <TurnActivity thoughts={thoughtsBefore(messages, index + 1)} steps={[]} seconds={null} live={false} onOpenTraces={onOpenTraces} />
                 </div>
               );
             }
@@ -934,7 +967,7 @@ export function ChatPage({
             return (
               <div key={message.id} data-message-id={message.id} data-role="assistant" className="group flex animate-fade-in-up flex-col gap-3 text-small">
                 {((activity?.steps.length ?? 0) > 0 || thoughts.length > 0) && (
-                  <TurnActivity thoughts={thoughts} steps={activity?.steps ?? []} seconds={activity?.seconds ?? null} live={false} />
+                  <TurnActivity thoughts={thoughts} steps={activity?.steps ?? []} seconds={activity?.seconds ?? null} live={false} onOpenTraces={onOpenTraces} />
                 )}
                 <MessageBody text={message.text} isUserBubble={false} />
                 {(!touch || isLatest) && (

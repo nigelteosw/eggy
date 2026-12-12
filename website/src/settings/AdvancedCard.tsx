@@ -4,9 +4,11 @@ import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { errorMessage } from "../lib/utils";
 import { CodeEditor } from "../components/ui/code-editor";
+import { SaveBar } from "../components/ui/save-bar";
 
 export function AdvancedCard() {
   const [config, setConfig] = useState("");
+  const [savedConfig, setSavedConfig] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [rejection, setRejection] = useState<string | null>(null);
@@ -14,7 +16,10 @@ export function AdvancedCard() {
 
   useEffect(() => {
     getRawConfig()
-      .then(setConfig)
+      .then((loaded) => {
+        setConfig(loaded);
+        setSavedConfig(loaded);
+      })
       .catch((err) => {
         setRejection(errorMessage(err, "Could not read config.yaml"));
       })
@@ -27,6 +32,7 @@ export function AdvancedCard() {
     setSaved(false);
     try {
       await saveRawConfig(config);
+      setSavedConfig(config);
       setSaved(true);
     } catch (err) {
       setRejection(errorMessage(err, "Eggy refused the config"));
@@ -72,9 +78,10 @@ export function AdvancedCard() {
       )}
       {saved && (
         <p className="mt-3 rounded-control bg-neutral-100 px-3 py-2 text-small text-neutral-700" role="status">
-          Saved. Restart Eggy for it to take effect — the button below, or /restart in chat.
+          Saved. Restart Eggy for it to take effect — use the Restart banner above, or /restart in chat.
         </p>
       )}
+      <SaveBar dirty={!loading && config !== savedConfig} saving={saving} label="Validate and save" onSave={handleSave} />
     </div>
   );
 }

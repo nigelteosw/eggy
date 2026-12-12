@@ -71,7 +71,7 @@ function TelegramSection({ input, update, completed }: { input: SetupInput; upda
         description={
           <>
             Enable Eggy's Telegram channel. This requires TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET in the deployment
-            environment; pairing a chat happens later, from the accounts settings.
+            environment; pairing a chat happens later, from Settings → My account.
           </>
         }
       />

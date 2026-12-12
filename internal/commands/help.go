@@ -105,6 +105,8 @@ func HelpText() string {
 		"/clear -- forget recent messages; I keep durable memory",
 		"/web -- a one-tap sign-in link to the web panel",
 		"/settings -- your model, check-ins and when I ask",
+		"/soul -- see or edit how I sound",
+		"/plugin -- browse and manage marketplace skills",
 		"/status -- how I'm running",
 		"",
 		"More: /help model, /help mode, /help checkins, /help admin",

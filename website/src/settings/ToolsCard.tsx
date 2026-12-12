@@ -79,7 +79,7 @@ export function ToolsCard() {
         )}
         <p className="text-caption text-neutral-700">
           The list is read-only. Kernel tools are compiled in; <code className="rounded-mark bg-neutral-100 px-1 py-0.5 text-[0.9em]">mcp</code>{" "}
-          tools come from the servers above and appear or disappear as those connect, reload, or are logged out of.
+          tools come from the servers configured in Customize → Connectors and appear or disappear as those connect, reload, or are logged out of.
         </p>
         {error && (
           <ErrorBanner>

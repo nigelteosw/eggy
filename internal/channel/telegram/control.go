@@ -132,6 +132,7 @@ func (c *Control) Callback(ctx context.Context, data, messageID, callbackID stri
 	p, ok := c.pending[parts[1]]
 	if !ok || p.owner != owner || p.messageID != messageID || index < 0 || index >= len(p.options) {
 		c.mu.Unlock()
+		notice = "This menu is out of date. Send /menu to open a new one."
 		return nil
 	}
 	if !c.now().Before(p.expires) {

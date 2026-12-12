@@ -27,8 +27,8 @@ test("the composer is one box with the send control inside, and respects the pho
   );
 
   // The send box takes images and PDFs, the same list the server sniffs for;
-  // + is where they are added from, and nothing else waits behind it.
-  expect(html).toContain('aria-label="Add"');
+  // attaching opens the picker directly with the supported types and limits in its label.
+  expect(html).toContain('aria-label="Attach images or PDFs (up to 10 files, 20 MB each)"');
   expect(html).toContain('accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"');
   expect(html).not.toContain("Eggy can make mistakes.");
   expect(html).not.toContain("Run settings");

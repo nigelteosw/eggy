@@ -502,6 +502,8 @@ func (r webRoutes) mountAgent() {
 	r.mount("POST /api/agent/heartbeat", personal, newAgentHeartbeatHandler(agent, mode))
 	r.mount("GET /api/context/watch", personal, newWatchGetRoute(web.Documents))
 	r.mount("POST /api/context/watch", personal, newWatchSetRoute(web.Documents))
+	r.mount("GET /api/context/memory", personal, newMemoryGetRoute(web.Documents))
+	r.mount("POST /api/context/memory", personal, newMemorySetRoute(web.Documents))
 	r.mount("GET /api/context/soul", personal, newSoulGetRoute(web.Documents))
 	r.mount("POST /api/context/soul", admin, newSoulSetRoute(web.Documents))
 	r.mount("GET /api/schedules", personal, newScheduleListHandler(web.Schedules))
@@ -614,6 +616,10 @@ func webUIHandlerFor(assets fs.FS) http.Handler {
 }
 
 func isApplicationRoute(path string) bool {
+	if strings.HasPrefix(path, "/chat/") {
+		rest := strings.TrimSuffix(strings.TrimPrefix(path, "/chat/"), "/")
+		return rest != "" && !strings.Contains(rest, "/")
+	}
 	switch path {
 	case "/home", "/home/", "/settings", "/settings/", "/traces", "/traces/", "/scheduled", "/scheduled/", "/customize", "/customize/", "/finance", "/finance/", "/extensions", "/extensions/", "/auth/link":
 		return true

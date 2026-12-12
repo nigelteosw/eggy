@@ -25,7 +25,7 @@ function record(respond: (path: string, method: string) => unknown) {
 }
 
 test("a user sees only their own settings, an admin sees everything", () => {
-  expect(visibleSections(false).map((section) => section.id)).toEqual(["personal", "automation", "permissions", "account"]);
+  expect(visibleSections(false).map((section) => section.id)).toEqual(["personal", "memory", "automation", "permissions", "account"]);
   expect(visibleSections(true).map((section) => section.id)).toEqual(SECTIONS.map((section) => section.id));
   expect(visibleSections(true).map((section) => section.id)).toContain("accounts");
   const account = SECTIONS.find((section) => section.id === "account")!;

@@ -64,6 +64,8 @@ func (s *CommandService) model(ctx context.Context, args []string) (string, bool
 		return s.modelAvailable(ctx, args[1:]), true, nil
 	case "add":
 		return s.modelAdd(args[1:]), true, nil
+	case "remove":
+		return s.modelRemove(args[1:]), true, nil
 	}
 	if len(args) != 1 {
 		return modelUsage, true, nil
@@ -260,4 +262,15 @@ func (s *CommandService) modelAdd(args []string) string {
 		return fmt.Sprintf("Could not add %s: %v", alias, err)
 	}
 	return fmt.Sprintf("Added **%s** -> %s %s.\n\nRestart for it to become selectable: /restart", alias, provider, modelID)
+}
+
+func (s *CommandService) modelRemove(args []string) string {
+	if len(args) != 1 {
+		return "Usage: /model remove <alias>"
+	}
+	alias := args[0]
+	if err := config.RemoveModelAlias(s.ConfigPath, alias); err != nil {
+		return fmt.Sprintf("Could not remove %s: %v", alias, err)
+	}
+	return fmt.Sprintf("Removed **%s**.\n\nRestart for the change to take effect: /restart", alias)
 }

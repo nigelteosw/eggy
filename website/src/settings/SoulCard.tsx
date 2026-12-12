@@ -4,6 +4,7 @@ import { CardHeader } from "../components/ui/card-header";
 import { ErrorBanner } from "../components/ui/error-banner";
 import { buttonVariants } from "../components/ui/button";
 import { SaveBar } from "../components/ui/save-bar";
+import { useConfirm } from "../components/ui/confirm";
 import { errorMessage } from "../lib/utils";
 import { CodeEditor } from "../components/ui/code-editor";
 
@@ -20,6 +21,7 @@ export function SoulCard() {
   // The text last read from or written to the server, so the bar knows whether
   // there is anything to save.
   const [savedSoul, setSavedSoul] = useState("");
+  const [confirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     getSoul()
@@ -89,13 +91,18 @@ export function SoulCard() {
         </button>
         <button
           type="button"
-          onClick={() => save("")}
+          onClick={async () => {
+            if (await confirm({ title: "Reset SOUL.md?", body: "This replaces everyone's shared soul with Eggy's built-in default.", confirmLabel: "Reset soul", destructive: true })) {
+              void save("");
+            }
+          }}
           disabled={loading || saving}
           className="text-caption text-neutral-700 underline-offset-4 hover:underline"
         >
           Reset to built-in soul
         </button>
       </div>
+      {confirmDialog}
       <SaveBar dirty={!loading && soul !== savedSoul} saving={saving} label="Save soul" onSave={() => save(soul)} />
       {status && (
         <p className="mt-3 text-caption text-neutral-700" role="status">

@@ -10,6 +10,7 @@ import { cn, errorMessage } from "../lib/utils";
 import { CardHeader } from "../components/ui/card-header";
 import { SelectedCheckIcon } from "../components/ui/icons";
 import { ErrorBanner } from "../components/ui/error-banner";
+import { useConfirm } from "../components/ui/confirm";
 import { type LookOption, gradientStop, swatchStyle } from "../lib/theme";
 
 // Three equal modes, named for what the person sees. "Match system" follows the
@@ -46,6 +47,7 @@ export function AppearanceCard({
   const [busy, setBusy] = useState(false);
   const [themeName, setThemeName] = useState("");
   const [themeDescription, setThemeDescription] = useState("");
+  const [confirm, confirmDialog] = useConfirm();
   const current = look?.options.find((option) => option.name === look.look);
 
   useEffect(() => {
@@ -138,6 +140,7 @@ export function AppearanceCard({
         <>
           <p className={cn(FIELD_LABEL, "mb-1.5 mt-5")}>Themes</p>
           <Group label="Themes">
+            {confirmDialog}
             {look.options.map((option) => {
                 const selected = look.look === option.name;
                 return (
@@ -163,7 +166,11 @@ export function AppearanceCard({
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void write(() => deleteAgentTheme(option.name), "Could not delete the theme")}
+                        onClick={async () => {
+                          if (await confirm({ title: `Delete ${option.label}?`, body: "This removes the theme for everyone using it.", confirmLabel: "Delete theme", destructive: true })) {
+                            void write(() => deleteAgentTheme(option.name), "Could not delete the theme");
+                          }
+                        }}
                         aria-label={`Delete the ${option.label} theme`}
                         className="mr-2 shrink-0 rounded-control px-2.5 py-1.5 text-caption text-neutral-700 transition-colors hover:bg-neutral-200 hover:text-tomato"
                       >

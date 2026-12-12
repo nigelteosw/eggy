@@ -1,5 +1,6 @@
 import { Field } from "../components/ui/field";
 import { SaveBar } from "../components/ui/save-bar";
+import { useConfirm } from "../components/ui/confirm";
 import { useCallback, useEffect, useState } from "react";
 import { CommandResult, MCPServerInput, listMCPServers, removeMCPServer, setMCPServer } from "../lib/api";
 import { errorMessage } from "../lib/utils";
@@ -28,6 +29,7 @@ export function McpCard() {
   // The server whose enable review is open. Enabling is a trust decision, so a
   // disabled server is never switched on from the row alone.
   const [reviewing, setReviewing] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [transport, setTransport] = useState("streamable-http");
@@ -81,6 +83,7 @@ export function McpCard() {
   }
 
   async function handleRemove(serverName: string) {
+    if (!(await confirm({ title: `Remove ${serverName}?`, body: "This removes the MCP server from config.yaml for everyone.", confirmLabel: "Remove server", destructive: true }))) return;
     setError(null);
     try {
       await removeMCPServer(serverName);
@@ -93,6 +96,7 @@ export function McpCard() {
   return (
     <section className="flex flex-col gap-3">
       <CardHeader title="MCP servers" description="External tool servers Eggy can call during a turn." />
+      {confirmDialog}
         <Group>
         <DataTable
           headers={result?.table_headers}

@@ -453,6 +453,7 @@ export function FinancePage({ onClose, onOpenSidebar }: { onClose?: () => void; 
   const [addOpen, setAddOpen] = useState(false);
   // The currency the owner picked for the figures; null follows the server's choice.
   const [currency, setCurrency] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; month?: string } | null>(null);
   // The search, filter and sort the list is asked for. Changing it asks only
   // for the list again; the month's totals do not depend on it.
   const [view, setView] = useState<EntryView>(initialView);
@@ -579,17 +580,44 @@ export function FinancePage({ onClose, onOpenSidebar }: { onClose?: () => void; 
             }
           />
           {summary && (
-            <div className="-ml-3 flex items-center self-start">
-              <button type="button" aria-label="Previous month" onClick={() => setMonth(shiftMonth(summary.month, -1))} className={buttonVariants({ variant: "ghost", size: "icon" })}>
+            <div className="-ml-3 flex flex-wrap items-center gap-1 self-start">
+              <button type="button" aria-label="Previous month" onClick={() => { setNotice(null); setMonth(shiftMonth(summary.month, -1)); }} className={buttonVariants({ variant: "ghost", size: "icon" })}>
                 <ChevronDownIcon className="h-4 w-4 rotate-90" />
               </button>
               <span className="min-w-[8.5rem] text-center text-body font-semibold tabular-nums">{monthLabel(summary.month)}</span>
-              <button type="button" aria-label="Next month" onClick={() => setMonth(shiftMonth(summary.month, 1))} className={buttonVariants({ variant: "ghost", size: "icon" })}>
+              <button type="button" aria-label="Next month" onClick={() => { setNotice(null); setMonth(shiftMonth(summary.month, 1)); }} className={buttonVariants({ variant: "ghost", size: "icon" })}>
                 <ChevronDownIcon className="h-4 w-4 -rotate-90" />
               </button>
+              {month !== "" && (
+                <button
+                  type="button"
+                  onClick={() => { setNotice(null); setMonth(""); }}
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                >
+                  Current month
+                </button>
+              )}
             </div>
           )}
         </header>
+        {notice && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-neutral-100 px-3 py-2 text-small text-neutral-700">
+            <span>{notice.text}</span>
+            {notice.month && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = notice.month!;
+                  setNotice(null);
+                  setMonth(target);
+                }}
+                className="text-caption font-medium text-foreground underline underline-offset-2"
+              >
+                View {monthLabel(notice.month)}
+              </button>
+            )}
+          </div>
+        )}
         {error && <ErrorBanner>{error}</ErrorBanner>}
         {!summary || !list ? (
           !error && <p className="text-small text-muted-foreground">Loading...</p>
@@ -631,7 +659,15 @@ export function FinancePage({ onClose, onOpenSidebar }: { onClose?: () => void; 
               busy={busy}
               open={addOpen}
               onOpenChange={setAddOpen}
-              onCreate={(input) => mutate(() => createFinanceEntry(input), "Could not add the entry")}
+              onCreate={async (input) => {
+                setNotice(null);
+                const ok = await mutate(() => createFinanceEntry(input), "Could not add the entry");
+                if (ok && input.date && summary && !input.date.startsWith(summary.month)) {
+                  const entryMonth = input.date.slice(0, 7);
+                  setNotice({ text: `Entry saved in ${monthLabel(entryMonth)}.`, month: entryMonth });
+                }
+                return ok;
+              }}
             />
             <CategoriesPanel
               categories={summary.categories}

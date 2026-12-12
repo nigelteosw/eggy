@@ -17,14 +17,13 @@ const (
 	notePrefix     = "📝 Noted: "
 )
 
-// memoryNotes collects what a turn wrote to USER.md and MEMORY.md, so the
-// person sees what was kept without the model announcing it. The model is told
-// to curate silently -- an "I've noted that" in every reply is noise -- and
-// this line is the turn's account of the writes, drawn from the same tool
+// memoryNotes collects what a turn wrote to USER.md, MEMORY.md, and WATCH.md,
+// so the person sees what was kept without the model announcing it. The model
+// is told to curate silently -- an "I've noted that" in every reply is noise --
+// and this line is the turn's account of the writes, drawn from the same tool
 // events the trace records, so it cannot claim a write that did not happen.
 //
-// SOUL.md is left out because the model announces that change itself, and
-// WATCH.md because it is the heartbeat's own working notes.
+// SOUL.md is left out because the model announces that change itself.
 type memoryNotes struct {
 	mu      sync.Mutex
 	entries []string
@@ -50,12 +49,23 @@ func (n *memoryNotes) observe(event agent.Event) {
 		Text    string `json:"text"`
 		OldText string `json:"old_text"`
 	}
-	if json.Unmarshal(event.Call.Arguments, &input) != nil || (input.File != "user" && input.File != "memory") {
+	if json.Unmarshal(event.Call.Arguments, &input) != nil {
 		return
 	}
-	entry := input.Text
-	if input.Action == "remove" {
-		entry = "Forgot: " + input.OldText
+	var entry string
+	switch input.File {
+	case "user", "memory":
+		entry = input.Text
+		if input.Action == "remove" {
+			entry = "Forgot: " + input.OldText
+		}
+	case "watch":
+		entry = "Watching: " + input.Text
+		if input.Action == "remove" {
+			entry = "Stopped watching: " + input.OldText
+		}
+	default:
+		return
 	}
 	entry = shortenNote(entry)
 	if entry == "" {

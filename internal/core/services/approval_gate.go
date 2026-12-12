@@ -354,8 +354,9 @@ func approvalSummary(call gatedCall) string {
 }
 
 // argumentPreview is one argument as a person reads it: a string quoted and
-// bounded, a number or boolean as written, and anything nested as a mark that
-// there is more under Details.
+// bounded, a number or boolean as written, and nested JSON compacted and
+// bounded so surfaces without a Details drawer (Telegram, Discord) still show
+// what is being approved.
 func argumentPreview(raw json.RawMessage) string {
 	var text string
 	if json.Unmarshal(raw, &text) == nil {
@@ -367,7 +368,11 @@ func argumentPreview(raw json.RawMessage) string {
 	}
 	trimmed := strings.TrimSpace(string(raw))
 	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
-		return "(see details)"
+		compact := strings.Join(strings.Fields(trimmed), " ")
+		if utf8.RuneCountInString(compact) > 60 {
+			return string([]rune(compact)[:60]) + "…"
+		}
+		return compact
 	}
 	return trimmed
 }

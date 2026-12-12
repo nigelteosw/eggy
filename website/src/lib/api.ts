@@ -692,7 +692,7 @@ export type ChatEvent = {
   text?: string;
   // A progress event's account of what the step was asked for, e.g. a query.
   detail?: string;
-  approval?: { id: string; summary: string; details?: string };
+  approval?: { id: string; summary: string; details?: string; expires_at?: string };
 };
 
 export type Thread = { id: string; title: string; updatedAt: string };
@@ -830,6 +830,19 @@ export function getWatchList(): Promise<CommandResult> {
 
 export function saveWatchList(content: string): Promise<CommandResult> {
   return request("/api/context/watch", { method: "POST", body: JSON.stringify({ content }) });
+}
+
+export type MemoryDocuments = {
+  user: string;
+  memory: string;
+};
+
+export function getMemoryDocuments(): Promise<MemoryDocuments> {
+  return request("/api/context/memory");
+}
+
+export function saveMemoryDocument(document: "user" | "memory", content: string): Promise<CommandResult> {
+  return request("/api/context/memory", { method: "POST", body: JSON.stringify({ document, content }) });
 }
 
 // SOUL.md, Eggy's identity, shared by everyone. Read as a turn reads it --

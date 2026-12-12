@@ -52,6 +52,7 @@ test("settings navigation groups configuration by user intent", () => {
 
   expect(labels).toEqual([
     "Preferences",
+    "Memory",
     "Check-ins",
     "Pending approvals",
     "My account",

@@ -333,7 +333,7 @@ func (s *Service) reportFailure(ctx context.Context, alias string, input ports.M
 	case errors.Is(runErr, context.Canceled) && ctx.Err() == nil:
 		// Stopped by the owner, not by the surface going away: the notice
 		// goes out on ctx so it still reaches them.
-		notice = "Stopped. The workspace is left as it was, so you can look at it or ask me to continue."
+		notice = "Stopped. Ask whenever you want to continue."
 	case errors.Is(runErr, agent.ErrToolStepLimit):
 		notice = "I ran out of tool-call steps working on that before I could finish. Try a narrower request, or ask me to continue."
 	case errors.Is(runErr, ports.ErrUnsupportedInput) && len(input.Parts) > 0:

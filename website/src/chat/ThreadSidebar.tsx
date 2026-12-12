@@ -1,7 +1,6 @@
 import { CACHE, recall, remember } from "../lib/cache";
 import { SkeletonRows } from "../components/ui/skeleton";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { useConfirm } from "../components/ui/confirm";
 import { Thread, deleteThread, listApprovals, listThreads, renameThread, type Account, type Theme } from "../lib/api";
 import { AccountMenu } from "../app/AccountMenu";
 import { ClockIcon, HomeIcon, PanelIcon, PlugIcon, PlusIcon, SearchIcon, SlidersIcon } from "../components/ui/icons";
@@ -218,7 +217,6 @@ export function ThreadSidebar({
   theme?: Theme;
   onThemeChange?: (theme: Theme) => void;
 }) {
-  const [confirm, confirmDialog] = useConfirm();
   const [threads, setThreads] = useState<Thread[]>(() => recall<Thread[]>(CACHE.threads) ?? []);
   // Whether the list has answered once, so the rail does not say "No chats
   // yet" in the moment before it has looked.
@@ -392,11 +390,9 @@ export function ThreadSidebar({
   // A deleted chat leaves the list at once, but the server delete waits out a
   // short window so Undo can put the row back where it was. Only one delete is
   // held at a time: starting another one makes the held one final.
-  async function handleDelete(thread: Thread) {
+  function handleDelete(thread: Thread) {
     setMenuFor(null);
     setError(null);
-    const name = thread.title || "this chat";
-    if (!(await confirm({ title: `Delete ${name}?`, body: "Its messages are deleted too.", confirmLabel: "Delete chat", destructive: true }))) return;
     finishDelete();
     const index = threads.findIndex((row) => row.id === thread.id);
     setThreads((current) => current.filter((row) => row.id !== thread.id));
@@ -451,7 +447,6 @@ export function ThreadSidebar({
       className="relative flex h-full w-[min(90vw,22rem)] shrink-0 flex-col bg-neutral-100 shadow-[inset_-1px_0_0_var(--hairline)] lg:w-[var(--sidebar-width)]"
       style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
     >
-      {confirmDialog}
       {/* The header strip drags the window when Eggy runs in an app window with
           its title bar hidden, the way the sidebar's top edge does in Claude's
           desktop app. The collapse control opts out so it still takes clicks. */}

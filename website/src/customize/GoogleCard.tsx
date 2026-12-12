@@ -359,6 +359,7 @@ export function ExpectedGoogleAccount({ current }: { current: string }) {
         <Button type="submit" disabled={saving} className="self-start">
           {saving ? "Saving..." : "Save expected account"}
         </Button>
+        <SaveBar saving={saving} label="Save expected account" />
       </form>
     </details>
   );

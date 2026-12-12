@@ -2,6 +2,7 @@ package webchat
 
 import (
 	"context"
+	"time"
 
 	"github.com/nigelteosw/eggy/internal/core/approvals"
 	"github.com/nigelteosw/eggy/internal/core/destination"
@@ -99,7 +100,16 @@ func (c *Channel) ShowProgress(ctx context.Context, progress ports.Progress) err
 
 func (c *Channel) DeliverApproval(ctx context.Context, approval approvals.Approval) error {
 	if accountID, threadID, ok := c.thread(ctx); ok {
-		c.hub.Broadcast(accountID, threadID, Event{Kind: EventApproval, Approval: &ApprovalPayload{ID: approval.ID, Summary: approval.Summary, Details: approvalDetails(approval.Payload)}})
+		var expiresAt string
+		if !approval.ExpiresAt.IsZero() {
+			expiresAt = approval.ExpiresAt.UTC().Format(time.RFC3339)
+		}
+		c.hub.Broadcast(accountID, threadID, Event{Kind: EventApproval, Approval: &ApprovalPayload{
+			ID:        approval.ID,
+			Summary:   approval.Summary,
+			Details:   approvalDetails(approval.Payload),
+			ExpiresAt: expiresAt,
+		}})
 	}
 	return nil
 }

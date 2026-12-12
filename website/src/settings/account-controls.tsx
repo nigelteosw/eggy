@@ -66,7 +66,7 @@ export function TelegramLinkControl({ linked, available, onError }: { linked: bo
         <ol className="list-decimal pl-5">
           <li>Open the link below on the device where you use Telegram.</li>
           <li>Tap <strong>Start</strong> in the chat that opens.</li>
-          <li>Come back here — this page updates when it&apos;s done.</li>
+          <li>Come back here and click <strong>I&apos;ve done this</strong>.</li>
         </ol>
         <div className="flex flex-wrap items-center gap-2">
           <a href={pairing.url} target="_blank" rel="noreferrer" className={cn(buttonVariants(), "inline-flex items-center")}>
@@ -128,7 +128,7 @@ export function DiscordLinkControl({ linked, available, onError }: { linked: boo
         <ol className="list-decimal pl-5">
           <li>Open a direct message with the Eggy bot.</li>
           <li>Send it the command below, exactly as shown.</li>
-          <li>Come back here — this page updates when it&apos;s done.</li>
+          <li>Come back here and click <strong>I&apos;ve done this</strong>.</li>
         </ol>
         <code className="break-all rounded-control bg-background px-2 py-1 text-caption">{link.command}</code>
         <div className="flex flex-wrap items-center gap-2">

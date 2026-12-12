@@ -10,7 +10,43 @@ import { FIELD_COMPACT, FIELD_LABEL } from "../components/ui/form";
 import { buttonVariants } from "../components/ui/button";
 import { SummaryRows } from "../components/ui/summary-rows";
 
-const RETENTION_PRESETS = ["24h", "72h", "168h", "720h"];
+const RETENTION_DAY_PRESETS = ["1", "3", "7", "30"];
+const BYTES_PER_MB = 1024 * 1024;
+
+function durationToDays(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const hoursMatch = /^(\d+)h$/.exec(trimmed);
+  if (hoursMatch) {
+    const hours = Number(hoursMatch[1]);
+    if (hours > 0 && hours % 24 === 0) return String(hours / 24);
+  }
+  return trimmed;
+}
+
+function daysToDuration(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (/^\d+$/.test(trimmed)) return `${Number(trimmed) * 24}h`;
+  return trimmed;
+}
+
+function bytesToMB(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num <= 0) return trimmed;
+  const mb = num / BYTES_PER_MB;
+  return Number.isInteger(mb) ? String(mb) : String(Number(mb.toFixed(2)));
+}
+
+function mbToBytes(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num <= 0) return trimmed;
+  return String(Math.round(num * BYTES_PER_MB));
+}
 
 export function TracingCard() {
   const { result, error, saving, save } = useConfigSection("tracing");
@@ -25,8 +61,8 @@ export function TracingCard() {
     if (!row) return;
     setEnabled(row[0] !== "off");
     setKeepTurns(row[1] ?? "");
-    setRetention(row[2] ?? "");
-    setMaxBodyBytes(row[3] ?? "");
+    setRetention(durationToDays(row[2] ?? ""));
+    setMaxBodyBytes(bytesToMB(row[3] ?? ""));
   }, [result]);
 
   async function handleSubmit(event: React.FormEvent) {
@@ -34,8 +70,8 @@ export function TracingCard() {
     await save({
       enabled: enabled ? "true" : "false",
       keep_turns: keepTurns,
-      retention,
-      max_body_bytes: maxBodyBytes,
+      retention: daysToDuration(retention),
+      max_body_bytes: mbToBytes(maxBodyBytes),
     });
   }
 
@@ -75,18 +111,18 @@ export function TracingCard() {
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="tracing-retention" className={FIELD_LABEL}>
-                  Kept for
+                  Kept for (days)
                 </Label>
-                <Input id="tracing-retention" list="tracing-retention-presets" placeholder="168h" value={retention} onChange={(e) => setRetention(e.target.value)} className={FIELD_COMPACT} />
+                <Input id="tracing-retention" list="tracing-retention-presets" placeholder="7" value={retention} onChange={(e) => setRetention(e.target.value)} className={FIELD_COMPACT} />
                 <datalist id="tracing-retention-presets">
-                  {RETENTION_PRESETS.map((preset) => <option key={preset} value={preset} />)}
+                  {RETENTION_DAY_PRESETS.map((preset) => <option key={preset} value={preset} />)}
                 </datalist>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="tracing-max-body" className={FIELD_LABEL}>
-                  Max body (bytes)
+                  Max body (MB)
                 </Label>
-                <Input id="tracing-max-body" inputMode="numeric" placeholder="1048576" value={maxBodyBytes} onChange={(e) => setMaxBodyBytes(e.target.value)} className={FIELD_COMPACT} />
+                <Input id="tracing-max-body" inputMode="decimal" placeholder="1" value={maxBodyBytes} onChange={(e) => setMaxBodyBytes(e.target.value)} className={FIELD_COMPACT} />
               </div>
             </div>
             <p className="mt-2.5 text-caption text-neutral-700">Blank fields use defaults. The first limit reached drops the oldest traces.</p>

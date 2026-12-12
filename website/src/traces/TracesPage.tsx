@@ -747,10 +747,17 @@ export function TraceBrowser({
   );
 }
 
-export function TracesPage({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
+export function TracesPage({
+  onOpenSidebar,
+  onOpenTracingSettings,
+}: {
+  onOpenSidebar?: () => void;
+  onOpenTracingSettings?: () => void;
+}) {
   const [traces, setTraces] = useState<TraceSummary[]>([]);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  const [tracingDisabled, setTracingDisabled] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const fail = useCallback(
@@ -765,6 +772,7 @@ export function TracesPage({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
     listTraces()
       .then((rows) => {
         setTraces(rows);
+        setTracingDisabled(false);
         setError("");
       })
       .catch((reason) => {
@@ -773,9 +781,11 @@ export function TracesPage({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
         // owner looking for a turn that was never going to appear.
         if (reason instanceof TracingDisabledError) {
           setTraces([]);
-          setError("Tracing is switched off. Set tracing.enabled to true in config.yaml and restart to record turns.");
+          setTracingDisabled(true);
+          setError("");
           return;
         }
+        setTracingDisabled(false);
         fail(reason);
       })
       .finally(() => setLoading(false));
@@ -802,6 +812,20 @@ export function TracesPage({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
           </Button>
         }
       />
+      {tracingDisabled && (
+        <div role="status" className="mx-5 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card p-4 text-small text-neutral-700">
+          <span>
+            {onOpenTracingSettings
+              ? "Tracing is switched off. Turn it on in Settings → Advanced and restart Eggy to record turns."
+              : "Tracing is switched off. Ask an admin to enable it in Settings → Advanced."}
+          </span>
+          {onOpenTracingSettings && (
+            <Button variant="outline" onClick={onOpenTracingSettings} className="shrink-0 rounded-control">
+              Open tracing settings
+            </Button>
+          )}
+        </div>
+      )}
       {error && (
         <ErrorBanner className="mx-5 mb-5 p-4 leading-relaxed">
           {error}
@@ -810,7 +834,7 @@ export function TracesPage({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
       {traces.length ? (
         <TraceBrowser traces={traces} titles={titles} />
       ) : (
-        !error && (
+        !error && !tracingDisabled && (
           <div role="status" className="p-12 text-center text-small text-neutral-700">
             {loading ? "Loading turns…" : "No turns recorded yet. Send a message and it will appear here."}
           </div>

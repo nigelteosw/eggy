@@ -1,8 +1,8 @@
 import { CACHE, recall, remember } from "../lib/cache";
 import { enterSendsMessage, usesTouchKeyboard } from "../lib/composer";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentSelection, getAgent, getSlashCommands, setAgentEffort, setAgentModel, setApprovalMode, type SlashCommand } from "../lib/api";
-import { ArrowUpIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PaperclipIcon, PlusIcon, ReturnIcon } from "../components/ui/icons";
+import { ArrowUpIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PaperclipIcon, ReturnIcon } from "../components/ui/icons";
 import { IconSwap } from "../components/ui/icon-swap";
 import { APPROVAL_MODES } from "../settings/PersonalSettingsCard";
 import { MAX_UPLOAD_FILES, UPLOAD_TYPES, uploadProblem } from "../lib/uploads";
@@ -229,47 +229,18 @@ function ModeMenu({
   );
 }
 
-// What + offers: today only files, the one thing the web chat can carry
-// besides words.
-function AddMenu({ onUpload, disabled }: { onUpload: () => void; disabled: boolean }) {
-  const [open, setOpen] = useMenu();
+// Direct file upload button with upfront type/size tooltip (no redundant 1-item menu).
+function UploadButton({ onUpload, disabled }: { onUpload: () => void; disabled: boolean }) {
   return (
-    <div className="relative shrink-0">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="Add"
-        disabled={disabled}
-        onClick={() => setOpen(!open)}
-        className={cn(CHIP, "w-8 justify-center px-0 text-foreground [@media(pointer:coarse)]:w-11", open && "bg-neutral-100")}
-      >
-        <PlusIcon className="h-4 w-4" />
-      </button>
-      {open && (
-        <>
-          <Backdrop onClose={() => setOpen(false)} />
-          <div role="menu" aria-label="Add" className={cn(PANEL, "absolute bottom-full left-0 z-20 mb-2 w-60")}>
-            <MenuButton
-              icon={<PaperclipIcon className="h-4 w-4" />}
-              label="Upload files"
-              onClick={() => {
-                setOpen(false);
-                onUpload();
-              }}
-            />
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function MenuButton({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
-  return (
-    <button type="button" role="menuitem" onClick={onClick} className={cn(ROW, "justify-start gap-2.5")}>
-      <span className="text-muted-foreground">{icon}</span>
-      {label}
+    <button
+      type="button"
+      aria-label="Attach images or PDFs (up to 10 files, 20 MB each)"
+      title="Attach images or PDFs (up to 10 files, 20 MB each)"
+      disabled={disabled}
+      onClick={onUpload}
+      className={cn(CHIP, "w-8 justify-center px-0 text-foreground [@media(pointer:coarse)]:w-11")}
+    >
+      <PaperclipIcon className="h-4 w-4" />
     </button>
   );
 }
@@ -393,10 +364,14 @@ export function Composer({
   // Switching conversations brings that conversation's draft back. The draft
   // is written as it is typed, not from an effect, so a switch can never write
   // one chat's text under the other's key. Picked files belong to the chat
-  // they were picked in, and are not kept across a switch.
+  // they were picked in; if any were attached, notify the user instead of
+  // silently dropping them.
   useEffect(() => {
     setDraft(readDraft(draftKey));
-    setFiles([]);
+    setFiles((prev) => {
+      if (prev.length > 0) setNote("Attachments from the previous chat were cleared.");
+      return [];
+    });
   }, [draftKey]);
 
   function updateDraft(text: string) {
@@ -475,7 +450,8 @@ export function Composer({
   }
 
   const hasContent = draft.trim() !== "" || files.length > 0;
-  const showStop = running && onStop && !hasContent;
+  const showStopOnly = running && onStop && !hasContent;
+  const showStopBesideSend = running && onStop && hasContent;
   const mode = agent?.approval_mode;
 
   return (
@@ -608,41 +584,53 @@ export function Composer({
               placeholder={quote ? "Reply to the quote" : "Message Eggy"}
               className="scrollbar-slim min-w-0 flex-1 resize-none bg-transparent py-2 text-field leading-6 outline-none placeholder:text-muted-foreground/70"
             />
-            {/* One button that turns from send into stop and back. On a
-                keyboard it is drawn as Return, the key it stands for. */}
-            <div className="group/send relative shrink-0">
-              <button
-                type={showStop ? "button" : "submit"}
-                onClick={showStop ? onStop : undefined}
-                disabled={!showStop && !hasContent}
-                aria-label={showStop ? "Stop" : "Send message"}
-                title={touch || showStop ? (showStop ? "Stop this reply" : "Send") : undefined}
-                className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-control transition-[background-color,color,opacity,transform] duration-200 active:scale-95 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
-                  showStop
-                    ? "bg-foreground text-background hover:opacity-85"
-                    : hasContent
-                      ? touch
-                        ? "bg-primary text-primary-foreground"
-                        : "text-foreground hover:bg-neutral-100"
-                      : "text-muted-foreground/60",
-                )}
-              >
-                <IconSwap
-                  on={Boolean(showStop)}
-                  onIcon={<span className="block h-3 w-3 rounded-mark bg-current" />}
-                  offIcon={touch ? <ArrowUpIcon className="h-4 w-4" /> : <ReturnIcon className="h-4 w-4" />}
-                />
-              </button>
-              {!touch && !showStop && (
-                <span
-                  role="tooltip"
-                  className="pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-control border border-border bg-card px-2 py-1 text-caption text-foreground opacity-0 shadow-lift transition-opacity delay-300 group-hover/send:opacity-100"
+            {/* Keep Stop accessible even while typing a steering message. */}
+            <div className="flex shrink-0 items-center gap-1">
+              {showStopBesideSend && (
+                <button
+                  type="button"
+                  onClick={onStop}
+                  aria-label="Stop"
+                  title="Stop this reply"
+                  className="flex h-9 w-9 items-center justify-center rounded-control bg-foreground text-background transition-[opacity,transform] duration-200 hover:opacity-85 active:scale-95 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                 >
-                  Send message
-                  <ReturnIcon className="h-3 w-3 text-muted-foreground" />
-                </span>
+                  <span className="block h-3 w-3 rounded-mark bg-current" />
+                </button>
               )}
+              <div className="group/send relative shrink-0">
+                <button
+                  type={showStopOnly ? "button" : "submit"}
+                  onClick={showStopOnly ? onStop : undefined}
+                  disabled={!showStopOnly && !hasContent}
+                  aria-label={showStopOnly ? "Stop" : "Send message"}
+                  title={touch || showStopOnly ? (showStopOnly ? "Stop this reply" : "Send") : undefined}
+                  className={cn(
+                    "flex h-9 w-9 items-center justify-center rounded-control transition-[background-color,color,opacity,transform] duration-200 active:scale-95 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
+                    showStopOnly
+                      ? "bg-foreground text-background hover:opacity-85"
+                      : hasContent
+                        ? touch
+                          ? "bg-primary text-primary-foreground"
+                          : "text-foreground hover:bg-neutral-100"
+                        : "text-muted-foreground/60",
+                  )}
+                >
+                  <IconSwap
+                    on={Boolean(showStopOnly)}
+                    onIcon={<span className="block h-3 w-3 rounded-mark bg-current" />}
+                    offIcon={touch ? <ArrowUpIcon className="h-4 w-4" /> : <ReturnIcon className="h-4 w-4" />}
+                  />
+                </button>
+                {!touch && !showStopOnly && (
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-control border border-border bg-card px-2 py-1 text-caption text-foreground opacity-0 shadow-lift transition-opacity delay-300 group-hover/send:opacity-100"
+                  >
+                    {running ? "Queue follow-up" : "Send message"}
+                    <ReturnIcon className="h-3 w-3 text-muted-foreground" />
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -658,7 +646,7 @@ export function Composer({
           }}
         />
         <div className="relative mt-1.5 flex items-center gap-1">
-          <AddMenu onUpload={() => picker.current?.click()} disabled={files.length >= MAX_UPLOAD_FILES} />
+          <UploadButton onUpload={() => picker.current?.click()} disabled={files.length >= MAX_UPLOAD_FILES} />
           <div className="ml-auto flex min-w-0 items-center gap-0.5">
             {agent && agent.models.length > 0 && (
               <ModelMenu

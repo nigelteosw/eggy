@@ -334,7 +334,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// sender is told why instead; a failed reply is not worth a retry
 		// of the update that caused it.
 		if incoming.Message != nil && h.replier != nil {
-			_ = h.replier.Deliver(verified, "I couldn't read that message: "+err.Error()+".")
+			_ = h.replier.Deliver(verified, humanMediaError(err))
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -504,5 +504,25 @@ func documentMediaType(mediaType, fileName string) string {
 		return "application/pdf"
 	default:
 		return ""
+	}
+}
+
+// humanMediaError turns low-level Telegram download/sniff errors into a plain
+// sentence while preserving already-friendly unsupported-message explanations.
+func humanMediaError(err error) string {
+	if errors.Is(err, errFileUnavailable) {
+		return "Telegram couldn't deliver that file right now — please send it again."
+	}
+	raw := err.Error()
+	msg := strings.ToLower(raw)
+	switch {
+	case strings.Contains(msg, "exceeds") || strings.Contains(msg, "too large"):
+		return "That Telegram file is too large for me to read (limit is 20 MB)."
+	case strings.Contains(msg, "media type mismatch"):
+		return "That Telegram file's contents didn't match its file type, so I couldn't read it."
+	case strings.Contains(msg, "download telegram file:"):
+		return "I couldn't download that Telegram file right now — please send it again."
+	default:
+		return "I couldn't read that message: " + raw + "."
 	}
 }

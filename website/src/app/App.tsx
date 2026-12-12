@@ -17,7 +17,7 @@ import { RestartBar } from "./RestartBar";
 import { ThreadSidebar } from "../chat/ThreadSidebar";
 import { PanelIcon } from "../components/ui/icons";
 import { useStoredFlag } from "../components/ui/sidebar";
-import { pathForView, viewForPath, type View } from "./routing";
+import { pathForThread, pathForView, threadIdForPath, viewForPath, type View } from "./routing";
 import { isEdgeSwipe, useVisibleFrame, useWide } from "../lib/viewport";
 
 type Status = "checking" | "setup" | "authenticated" | "unauthenticated";
@@ -53,7 +53,9 @@ export function App() {
   const [view, setView] = useState<View>(() =>
     viewForPath(typeof window === "undefined" ? "/" : window.location.pathname),
   );
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : threadIdForPath(window.location.pathname),
+  );
   const [activeThreadTitle, setActiveThreadTitle] = useState("New chat");
   const [draftChatOpen, setDraftChatOpen] = useState(false);
   const [sidebarReloadKey, setSidebarReloadKey] = useState(0);
@@ -102,6 +104,7 @@ export function App() {
   useEffect(() => {
     const handlePopState = () => {
       setView(viewForPath(window.location.pathname));
+      setActiveThreadId(threadIdForPath(window.location.pathname));
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -114,8 +117,27 @@ export function App() {
   const [underView, setUnderView] = useState<View>(() => (view === "settings" ? "chat" : view));
   const shownView: View = view === "settings" && wide ? underView : view;
 
+  function openThread(id: string | null) {
+    setActiveThreadId(id);
+    setDraftChatOpen(id === null);
+    const nextPath = id ? pathForThread(id) : pathForView("chat");
+    if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
+  }
+
+  function startNewChatWithDraft(draft?: string) {
+    if (draft) {
+      try {
+        sessionStorage.setItem("eggy.draft.new", draft);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    openThread(null);
+    goTo("chat");
+  }
+
   function navigate(next: View) {
-    const path = pathForView(next);
+    const path = next === "chat" && activeThreadId ? pathForThread(activeThreadId) : pathForView(next);
     if (window.location.pathname !== path) window.history.pushState({}, "", path);
     if (next === "settings" && view !== "settings") setUnderView(view);
     setView(next);
@@ -332,21 +354,14 @@ export function App() {
       <RailFrame open={sidebarOpen}>
         <ThreadSidebar
           activeThreadId={activeThreadId}
-          onSelect={(id) => {
-            setActiveThreadId(id);
-            setDraftChatOpen(false);
-          }}
-          onStartNew={() => {
-            setActiveThreadId(null);
-            setDraftChatOpen(true);
-          }}
+          onSelect={(id) => openThread(id)}
+          onStartNew={() => openThread(null)}
           onActiveTitleChange={setActiveThreadTitle}
           onCollapse={() => setSidebarOpen(false)}
           onDeleted={(id) => {
             // Only the open chat needs clearing; deleting some other row
             // should leave the current conversation alone.
-            if (activeThreadId === id) setDraftChatOpen(true);
-            setActiveThreadId((current) => (current === id ? null : current));
+            if (activeThreadId === id) openThread(null);
           }}
           reloadKey={sidebarReloadKey}
           draftOpen={draftChatOpen}
@@ -403,11 +418,7 @@ export function App() {
               onOpenSidebar={() => setSidebarOpen(true)}
               onNavigate={(next) => goTo(next)}
               onOpenSettings={openSettings}
-              onNewChat={() => {
-                setActiveThreadId(null);
-                setDraftChatOpen(true);
-                goTo("chat");
-              }}
+              onNewChat={() => startNewChatWithDraft()}
             />
           </div>
         ) : shownView === "chat" ? (
@@ -424,22 +435,43 @@ export function App() {
                 onThreadCreated={(id) => {
                   setActiveThreadId(id);
                   setDraftChatOpen(false);
+                  const nextPath = pathForThread(id);
+                  if (window.location.pathname !== nextPath) window.history.replaceState({}, "", nextPath);
                 }}
                 onOpenSidebar={sidebarOpen ? undefined : () => setSidebarOpen(true)}
-                onNewChat={() => {
-                  setActiveThreadId(null);
-                  setDraftChatOpen(true);
-                }}
+                onNewChat={() => openThread(null)}
+                onOpenTraces={() => goTo("traces")}
               />
             </div>
           ) : (
-            <div className="app-canvas flex flex-1 items-center justify-center px-6 text-center">
+            <div className="app-canvas flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
               <p className="text-small text-muted-foreground">Select a chat or start a new one.</p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openThread(null)}
+                  className="inline-flex h-9 items-center justify-center rounded-control bg-foreground px-4 text-small font-medium text-background transition-opacity hover:opacity-90"
+                >
+                  New chat
+                </button>
+                {!sidebarOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setSidebarOpen(true)}
+                    className="inline-flex h-9 items-center justify-center rounded-control border border-border px-4 text-small font-medium text-foreground transition-colors hover:bg-neutral-100"
+                  >
+                    Open sidebar
+                  </button>
+                )}
+              </div>
             </div>
           )
         ) : shownView === "scheduled" ? (
           <div className="min-h-0 min-w-0 flex-1">
-            <SchedulesPage onOpenSidebar={() => setSidebarOpen(true)} />
+            <SchedulesPage
+              onOpenSidebar={() => setSidebarOpen(true)}
+              onNewSchedule={() => startNewChatWithDraft("Remind me ")}
+            />
           </div>
         ) : shownView === "customize" ? (
           <div className="min-h-0 min-w-0 flex-1">
@@ -447,7 +479,10 @@ export function App() {
           </div>
         ) : shownView === "traces" ? (
           <div className="min-h-0 min-w-0 flex-1">
-            <TracesPage onOpenSidebar={() => setSidebarOpen(true)} />
+            <TracesPage
+              onOpenSidebar={() => setSidebarOpen(true)}
+              onOpenTracingSettings={admin ? () => openSettings("advanced") : undefined}
+            />
           </div>
         ) : shownView === "settings" ? (
           <div className="min-h-0 min-w-0 flex-1">

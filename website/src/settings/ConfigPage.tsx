@@ -14,6 +14,7 @@ import { AppearanceCard } from "./AppearanceCard";
 import { AdvancedCard } from "./AdvancedCard";
 import { AccountsCard } from "./AccountsCard";
 import { PersonalSettingsCard } from "./PersonalSettingsCard";
+import { MemoryCard } from "./MemoryCard";
 import { MyAccountCard } from "./MyAccountCard";
 import {
   CheckShieldIcon,
@@ -29,7 +30,7 @@ import {
   WrenchIcon,
 } from "../components/ui/icons";
 
-export type SectionId = "personal" | "automation" | "permissions" | "account" | "accounts" | "models" | "tools" | "soul" | "advanced";
+export type SectionId = "personal" | "memory" | "automation" | "permissions" | "account" | "accounts" | "models" | "tools" | "soul" | "advanced";
 
 // Settings fall into three areas with different owners. "My settings" is
 // the signed-in person's own runtime state and documents; "People" is the
@@ -68,6 +69,7 @@ export const SCOPE_LABEL: Record<GroupId, string> = {
 
 export const SECTIONS: Section[] = [
   { id: "personal", group: "personal", label: "Preferences", title: "Preferences", description: "Your model, reasoning effort, whether you see thinking, and when Eggy asks. In Telegram and on the web.", terms: ["My settings", "Model", "Reasoning effort", "Show thinking", "Thinking", "When Eggy asks", "Approval mode", "GitHub token", "Theme", "Light", "Dark", "Match system", "Themes", "Look", "Font", "Code font"], icon: <CpuIcon /> },
+  { id: "memory", group: "personal", label: "Memory", title: "Memory", description: "What Eggy remembers about you, your ongoing notes, and what it watches for you.", terms: ["Memory", "USER.md", "MEMORY.md", "WATCH.md", "About you", "Notes", "Watch list"], icon: <FileCodeIcon /> },
   { id: "automation", group: "personal", label: "Check-ins", title: "Check-ins", description: "Whether Eggy checks in on you, what it keeps an eye on, and how often. Schedules are on the Scheduled page.", terms: ["Heartbeat", "Check in on me", "Your check-ins", "Watch list", "How often I check", "How often", "Interval", "Only between certain hours", "Active from", "Active hours", "Instruction"], icon: <ClockIcon /> },
   { id: "permissions", group: "personal", label: "Pending approvals", title: "Pending approvals", description: "Actions waiting on you.", terms: ["Waiting on you", "Approve", "Decline", "Approval"], icon: <CheckShieldIcon /> },
   { id: "account", group: "personal", label: "My account", title: "My account", description: "Your name, username and email, your password, your linked chats, and every device you're signed in on.", terms: ["Profile", "Name", "Username", "Email", "Password", "Change password", "Telegram", "Discord", "Link Telegram", "Sessions", "Devices", "Sign out", "Sign out other devices", "Signed in", "Where you're signed in", "Log out", "Browser"], icon: <LockIcon /> },
@@ -241,6 +243,12 @@ export function ConfigPage({
             <>
               <PersonalSettingsCard />
               <AppearanceCard theme={theme} onThemeChange={onThemeChange} />
+            </>
+          )}
+          {section.id === "memory" && (
+            <>
+              <MemoryCard />
+              <WatchCard />
             </>
           )}
           {section.id === "models" && (

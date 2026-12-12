@@ -88,10 +88,24 @@ func (s *ApprovalService) TurnApprovals(ctx context.Context, turn string) ([]app
 		return nil, err
 	}
 	var raised []approvals.Approval
+	now := s.now()
 	for _, approval := range all {
-		if approval.Turn == turn {
-			raised = append(raised, approval)
+		if approval.Turn != turn {
+			continue
 		}
+		if approval.Status == approvals.Pending && !approval.ExpiresAt.IsZero() && !now.Before(approval.ExpiresAt) {
+			if updated, updateErr := s.store.UpdateApproval(ctx, approval.ID, func(candidate *approvals.Approval) error {
+				if candidate.Status == approvals.Pending && !now.Before(candidate.ExpiresAt) {
+					candidate.Status = approvals.Expired
+				}
+				return nil
+			}); updateErr == nil {
+				approval = updated
+			} else {
+				approval.Status = approvals.Expired
+			}
+		}
+		raised = append(raised, approval)
 	}
 	slices.SortFunc(raised, func(a, b approvals.Approval) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	return raised, nil

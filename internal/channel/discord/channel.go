@@ -3,6 +3,7 @@ package discord
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/nigelteosw/eggy/internal/core/approvals"
@@ -131,7 +132,18 @@ func (c *Channel) SendTyping(ctx context.Context) error {
 // DeliverApproval is a notice, not a decision surface: the pending record
 // already exists, and the owner decides in the authenticated panel.
 func (c *Channel) DeliverApproval(ctx context.Context, approval approvals.Approval) error {
-	text := "**Approval needed**\n" + approval.Summary + "\n\nDecide it in the Eggy web panel"
+	text := "**Approval needed**\n" + approval.Summary
+	if !approval.ExpiresAt.IsZero() {
+		if !approval.CreatedAt.IsZero() && approval.ExpiresAt.After(approval.CreatedAt) {
+			mins := int(approval.ExpiresAt.Sub(approval.CreatedAt).Minutes())
+			if mins > 0 {
+				text += fmt.Sprintf("\nExpires in %d min.", mins)
+			}
+		} else {
+			text += "\nExpires at " + approval.ExpiresAt.UTC().Format("15:04 UTC") + "."
+		}
+	}
+	text += "\n\nDecide it in the Eggy web panel"
 	if c.panelURL != "" {
 		text += ": " + c.panelURL
 	}

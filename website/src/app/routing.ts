@@ -14,7 +14,24 @@ export function pathForView(view: View): string {
   return VIEW_PATHS[view];
 }
 
+export function pathForThread(id: string): string {
+  return `/chat/${encodeURIComponent(id)}`;
+}
+
+export function threadIdForPath(pathname: string): string | null {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (!path.startsWith("/chat/")) return null;
+  const rest = path.slice("/chat/".length);
+  if (!rest || rest.includes("/")) return null;
+  try {
+    return decodeURIComponent(rest);
+  } catch {
+    return rest;
+  }
+}
+
 export function viewForPath(pathname: string): View {
+  if (threadIdForPath(pathname)) return "chat";
   const path = pathname.replace(/\/+$/, "") || "/";
   const match = (Object.entries(VIEW_PATHS) as [View, string][]).find(([, candidate]) => candidate === path);
   return match ? match[0] : "chat";

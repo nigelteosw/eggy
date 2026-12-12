@@ -105,7 +105,18 @@ func (c *Client) DeliverApproval(ctx context.Context, approval approvals.Approva
 		{"text": "Approve", "callback_data": "approval:" + approval.ID + ":approve"},
 		{"text": "Decline", "callback_data": "approval:" + approval.ID + ":reject"},
 	}}}
-	_, err := c.deliver(ctx, approval.Summary, map[string]any{"reply_markup": markup})
+	text := approval.Summary
+	if !approval.ExpiresAt.IsZero() {
+		if !approval.CreatedAt.IsZero() && approval.ExpiresAt.After(approval.CreatedAt) {
+			mins := int(approval.ExpiresAt.Sub(approval.CreatedAt).Minutes())
+			if mins > 0 {
+				text += fmt.Sprintf("\n\nExpires in %d min.", mins)
+			}
+		} else {
+			text += "\n\nExpires at " + approval.ExpiresAt.UTC().Format("15:04 UTC") + "."
+		}
+	}
+	_, err := c.deliver(ctx, text, map[string]any{"reply_markup": markup})
 	return err
 }
 

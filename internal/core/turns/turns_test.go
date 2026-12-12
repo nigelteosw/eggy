@@ -938,9 +938,8 @@ func memoryWrite(arguments string) agent.Event {
 // What Eggy wrote down about someone is shown to them in one quiet line under
 // the reply, drawn by the turn rather than written by the model: the model is
 // told not to announce writes, and the person still sees what was kept and can
-// correct it. SOUL.md is announced by the model itself, and WATCH.md is the
-// heartbeat's working notes, so neither gets a line; nor does a write that
-// failed or is waiting on an approval.
+// correct it. SOUL.md is announced by the model itself, so it gets no line;
+// nor does a write that failed or is waiting on an approval.
 func TestATurnThatRemembersSomethingSaysWhatItNoted(t *testing.T) {
 	events := []agent.Event{
 		memoryWrite(`{"action":"add","file":"user","text":"Prefers  amounts in SGD"}`),
@@ -951,7 +950,7 @@ func TestATurnThatRemembersSomethingSaysWhatItNoted(t *testing.T) {
 		{Kind: agent.EventToolEnd, Call: ports.ToolCall{Name: "memory", Arguments: json.RawMessage(`{"action":"add","file":"user","text":"awaiting"}`)}, Output: `{"status":"awaiting_approval"}`},
 		{Kind: agent.EventToolError, Call: ports.ToolCall{Name: "memory", Arguments: json.RawMessage(`{"action":"add","file":"user","text":"failed"}`)}, Err: errors.New("full")},
 	}
-	want := "Sure.\n\n📝 Noted: Prefers amounts in SGD · Finance lessons covered: bonds, yield to maturity · Forgot: Lives in Penang"
+	want := "Sure.\n\n📝 Noted: Prefers amounts in SGD · Finance lessons covered: bonds, yield to maturity · Forgot: Lives in Penang · and 1 more"
 	for name, tt := range map[string]struct {
 		hide bool
 		want string

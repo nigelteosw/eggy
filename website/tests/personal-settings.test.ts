@@ -17,7 +17,7 @@ test("settings are grouped into my settings, people, and shared deployment, with
   expect(GROUPS[1].note).toContain("Trusted users");
   expect(GROUPS[2].note).toContain("affect everyone");
   const personal = SECTIONS.filter((section) => section.group === "personal").map((section) => section.id);
-  expect(personal).toEqual(["personal", "automation", "permissions", "account"]);
+  expect(personal).toEqual(["personal", "memory", "automation", "permissions", "account"]);
   const shared = SECTIONS.filter((section) => section.group === "shared").map((section) => section.id);
   expect(shared).toContain("models");
   expect(shared).toContain("tools");

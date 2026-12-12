@@ -35,6 +35,11 @@ func (s *Service) Approval(ctx context.Context, decision events.ApprovalDecision
 			s.Logger.Info("approval decided twice", "approval_id", decision.ApprovalID, "status", decided.Status)
 			return s.Presenter.DeliverOutcome(ctx, "", alreadyDecidedText(decided.Status))
 		}
+		if errors.Is(err, approvals.ErrExpired) {
+			s.Logger.Info("approval expired on tap", "approval_id", decision.ApprovalID)
+			outcomeErr := s.Presenter.DeliverOutcome(ctx, decision.MessageID, alreadyDecidedText(approvals.Expired))
+			return errors.Join(outcomeErr, s.resumeAfterApprovals(ctx, approval.Turn))
+		}
 		s.Logger.Error("approval decision refused", "approval_id", decision.ApprovalID, "approved", decision.Approved, "error", err)
 		failure := s.deliverApprovalFailure(ctx, decision.MessageID, err)
 		return errors.Join(failure, s.resumeAfterApprovals(ctx, approval.Turn))

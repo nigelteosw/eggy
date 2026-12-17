@@ -25,6 +25,7 @@ Eggy reads `config.yaml` from its home directory, from `EGGY_CONFIG`, or from an
 | `google` | Optional Google Workspace grant, Eggy's expected identity, products, and approval overrides |
 | `tavily` | Optional web search and page extraction |
 | `finance` | Optional expense tracker: a `finance` tool and a Finance page, listed under Extensions |
+| `eggyflow` | Optional browser recording and batch transcription extension with saved audio, speakers, prep and summaries |
 | `agent_runner` | Optional coding runner: changes allowed repositories and opens pull requests for review |
 | `discord` | Optional Discord DM bot; the token is set from the panel, not here |
 | `heartbeat` | Optional periodic check-in that speaks only when warranted |
@@ -39,6 +40,7 @@ Each section links to the guide that explains it:
 [Google Workspace](/eggy/configure/google-workspace/),
 [web search](/eggy/configure/web-search/),
 [finance](/eggy/configure/finance/),
+[EggyFlow](/eggy/configure/eggyflow/),
 [Agent Runner](/eggy/configure/agent-runner/),
 [Discord](/eggy/configure/discord/),
 [repositories](/eggy/configure/repositories/),

@@ -66,7 +66,7 @@ RUN --mount=type=cache,id=s/cc7841e4-c1b2-4f12-b20b-4d45d6e948d7-/go/pkg/mod,tar
 
 FROM debian:bookworm-slim
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends ca-certificates curl git openssh-client tini zsh \
+    && apt-get install --yes --no-install-recommends ca-certificates curl ffmpeg git openssh-client tini zsh \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 # Every login shell (bash through /etc/profile, zsh through its zprofile)

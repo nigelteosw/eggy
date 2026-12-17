@@ -520,7 +520,7 @@ export function convertToAccounts(input: ConvertInput): Promise<CommandResult> {
   return request("/api/config/accounts/convert", { method: "POST", body: JSON.stringify(input) });
 }
 
-export type ConfigSection = "providers" | "models" | "google" | "heartbeat" | "tracing" | "finance" | "marketplace" | "agent_runner" | "terminal";
+export type ConfigSection = "providers" | "models" | "google" | "heartbeat" | "tracing" | "finance" | "marketplace" | "agent_runner" | "terminal" | "eggyflow";
 
 // The palette is the signed-in person's own choice, stored with their other
 // settings so it follows them to any browser. An empty theme clears the choice.
@@ -644,6 +644,17 @@ export function setConfig(section: ConfigSection, values: Record<string, string>
 // owner turns a row into an alias.
 export function discoverModels(provider: string): Promise<CommandResult> {
   return request(`/api/config/models/available?provider=${encodeURIComponent(provider)}`);
+}
+
+// VoiceModelOption is one speech-to-text model OpenRouter lists.
+export type VoiceModelOption = { id: string; name?: string; diarize?: boolean; timestamps?: boolean };
+
+// discoverVoiceModels lists OpenRouter's speech-to-text models for the voice
+// model selector. provider optionally names which configured OpenRouter entry
+// to ask.
+export function discoverVoiceModels(provider: string): Promise<CommandResult & { rows?: VoiceModelOption[] }> {
+  const query = provider ? `?provider=${encodeURIComponent(provider)}` : "";
+  return request(`/api/config/models/voice${query}`);
 }
 
 export function removeModelAlias(alias: string): Promise<CommandResult> {
@@ -1253,4 +1264,111 @@ export function setMCPApproval(name: string, enabled: boolean, requireApproval: 
     method: "PUT",
     body: JSON.stringify({ enabled, require_approval: requireApproval, tools }),
   });
+}
+
+// --- EggyFlow ------------------------------------------------------------------
+// Recordings are private per account. Capture parts are uploaded as raw audio
+// with the session CSRF header, not through request()'s JSON Content-Type.
+export type EggyFlowRecording = {
+  id: string;
+  title: string;
+  context: string;
+  template: string;
+  language: string;
+  provider: string;
+  model: string;
+  status: "draft" | "recording" | "interrupted" | "finalizing" | "queued" | "transcribing" | "summarizing" | "ready" | "failed";
+  audio_mime: string;
+  audio_bytes: number;
+  audio_seconds: number;
+  error?: string;
+  summary_error?: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EggyFlowSegment = { start_ms: number; end_ms: number; speaker: string; text: string; part_index: number };
+export type EggyFlowSpeaker = { part_index: number; local_speaker: number; canonical_id: string; display_name: string };
+export type EggyFlowArtifact = { body: string; model_alias: string; cost_usd: number; created_at: string };
+export type EggyFlowDetail = {
+  recording: EggyFlowRecording;
+  segments: EggyFlowSegment[];
+  speakers: EggyFlowSpeaker[];
+  parts_done: number;
+  parts_total: number;
+  prep?: EggyFlowArtifact;
+  summary?: EggyFlowArtifact;
+  audio_available: boolean;
+  total_cost_usd: number;
+};
+
+export function listEggyFlowRecordings(): Promise<{ recordings: EggyFlowRecording[] }> {
+  return request<{ recordings: EggyFlowRecording[] }>("/api/eggyflow/recordings");
+}
+
+export function createEggyFlowRecording(input: { title: string; context: string; template: string; language: string }): Promise<EggyFlowRecording> {
+  return request<EggyFlowRecording>("/api/eggyflow/recordings", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function getEggyFlowDetail(id: string): Promise<EggyFlowDetail> {
+  return request<EggyFlowDetail>(`/api/eggyflow/recordings/${encodeURIComponent(id)}`);
+}
+
+export function patchEggyFlowRecording(id: string, input: { title?: string; context?: string; template?: string }): Promise<EggyFlowRecording> {
+  return request<EggyFlowRecording>(`/api/eggyflow/recordings/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
+}
+
+export function deleteEggyFlowRecording(id: string): Promise<EggyFlowRecording> {
+  return request<EggyFlowRecording>(`/api/eggyflow/recordings/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function finishEggyFlowRecording(id: string): Promise<EggyFlowRecording> {
+  return request<EggyFlowRecording>(`/api/eggyflow/recordings/${encodeURIComponent(id)}/finish`, { method: "POST", body: "{}" });
+}
+
+export function transcribeEggyFlowRecording(id: string): Promise<EggyFlowRecording> {
+  return request<EggyFlowRecording>(`/api/eggyflow/recordings/${encodeURIComponent(id)}/transcribe`, { method: "POST", body: "{}" });
+}
+
+export function heartbeatEggyFlow(id: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/eggyflow/recordings/${encodeURIComponent(id)}/heartbeat`, { method: "POST", body: "{}" });
+}
+
+export function generateEggyFlowPrep(id: string): Promise<EggyFlowArtifact> {
+  return request<EggyFlowArtifact>(`/api/eggyflow/recordings/${encodeURIComponent(id)}/prep`, { method: "POST", body: "{}" });
+}
+
+export function generateEggyFlowSummary(id: string): Promise<EggyFlowArtifact> {
+  return request<EggyFlowArtifact>(`/api/eggyflow/recordings/${encodeURIComponent(id)}/summary`, { method: "POST", body: "{}" });
+}
+
+export function updateEggyFlowSpeakers(id: string, speakers: EggyFlowSpeaker[]): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/eggyflow/recordings/${encodeURIComponent(id)}/speakers`, { method: "PUT", body: JSON.stringify({ speakers }) });
+}
+
+export async function uploadEggyFlowCapture(id: string, seq: number, blob: Blob, mediaType: string): Promise<EggyFlowRecording> {
+  const csrf = currentSession()?.csrf;
+  const response = await fetch(`/api/eggyflow/recordings/${encodeURIComponent(id)}/capture/${seq}`, {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": mediaType,
+      ...(csrf ? { "X-Eggy-CSRF": csrf } : {}),
+    },
+    body: blob,
+  });
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await response.json()) as Record<string, unknown>;
+  } catch {
+    // keep empty body for the error message below
+  }
+  if (response.status === 401) {
+    expireSession();
+    throw new SessionExpiredError(body.title as string | undefined ?? "Not authenticated");
+  }
+  if (!response.ok) {
+    throw new RequestError((body.title as string) ?? "Could not upload audio", response.status, body);
+  }
+  return body as unknown as EggyFlowRecording;
 }

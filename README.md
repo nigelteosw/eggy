@@ -37,7 +37,7 @@ The web panel has Home (what needs you, what Eggy is watching, what is coming
 up), Chat, Scheduled, Customize (skills, MCP and Google connectors, and
 marketplace plugins when enabled), and Traces, which shows each turn as it ran.
 Settings opens over any of them at `/settings`, and enabled extensions such as
-Finance add their own entry to the rail.
+Finance and EggyFlow add their own entry to the rail.
 
 Every surface is a view onto one administration authority: each config write
 goes through `internal/config` under the same file lock with the same
@@ -145,7 +145,7 @@ Capability families (`internal/`)
 
 Extensions (`internal/extensions/`)
 
-- `finance`, `agentrunner`, `marketplace` — optional features, each behind one `<name>.enabled` key; when off they cost no schema, route, goroutine, or prompt bytes. Their files in shared packages are named `ext_<name>.go`.
+- `finance`, `agentrunner`, `marketplace`, `terminal`, `eggyflow` — optional features, each behind one `<name>.enabled` key; when off they cost no schema, route, goroutine, or prompt bytes. Their files in shared packages are named `ext_<name>.go`.
 
 ## Development
 

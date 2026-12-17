@@ -38,6 +38,17 @@ func (a *App) Run(ctx context.Context) error {
 			}
 		})
 	}
+	// The EggyFlow worker processes queued recordings and recovers stale
+	// interrupted ones. Its state is SQLite, so a restart resumes.
+	if a.eggyFlow != nil {
+		flowCtx, stopFlow := context.WithCancel(ctx)
+		defer stopFlow()
+		a.workers.Go(func() {
+			if err := a.eggyFlow.Run(flowCtx); err != nil {
+				slog.Error("eggyflow worker stopped", "error", err)
+			}
+		})
+	}
 	// Thread-attached checkouts are durable, so a restart inherits whatever
 	// the last process left on the volume. Reconcile before serving a turn:
 	// a binding whose directory is gone must not resolve.

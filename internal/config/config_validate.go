@@ -66,6 +66,7 @@ func (c Config) Validate() error {
 		c.validateFinance,
 		c.validateWeather,
 		c.validateAgentRunner,
+		c.validateEggyFlow,
 		c.validateApprovals,
 		c.validateTracing,
 	} {
@@ -537,6 +538,11 @@ func (c Config) validateSecrets(s Secrets) error {
 	}
 	if c.Tavily.Enabled && c.Tavily.APIKeyEnv != "" {
 		require(c.Tavily.APIKeyEnv, s.TavilyAPIKey)
+	}
+	if c.EggyFlow.Enabled {
+		if name, provider, err := c.EggyFlowProvider(); err == nil {
+			require(provider.APIKeyEnv, s.ProviderAPIKeys[name])
+		}
 	}
 	if missing != "" {
 		return fmt.Errorf("required environment variable %s is missing", missing)

@@ -30,6 +30,7 @@ var configSections = map[string]configSection{
 	"terminal":     {readTerminal, writeTerminal},
 	"marketplace":  {readMarketplace, writeMarketplace},
 	"finance":      {readFinance, writeFinance},
+	"eggyflow":     {readEggyFlow, writeEggyFlow},
 }
 
 // savedOrOff titles a save for a section that can be switched off, since
@@ -94,16 +95,25 @@ func readModels(cfg config.Config, web WebUIConfig) webResult {
 	}
 	result.Fields = []webField{
 		{Label: "openrouter_providers", Value: strings.Join(openRouter, ",")},
+		{Label: "default_model", Value: cfg.Agent.DefaultModel},
 		{Label: "image_model", Value: cfg.Agent.ImageModel},
+		{Label: "voice_model", Value: cfg.EggyFlow.Model},
+		{Label: "voice_provider", Value: cfg.EggyFlow.Provider},
 	}
 	return result
 }
 
 func writeModels(configPath string, named map[string]string, _ WebUIConfig) (string, error) {
-	// The image model is a choice among the aliases, so it is saved from the
-	// same card rather than a section of its own.
+	// Each default model is a single choice saved from the same card rather
+	// than a section of its own.
+	if defaultModel, sent := named["default_model"]; sent {
+		return "Saved the default text model.", config.SetDefaultModel(configPath, defaultModel)
+	}
 	if imageModel, sent := named["image_model"]; sent {
 		return "Saved the image model.", config.SetImageModel(configPath, imageModel)
+	}
+	if voiceModel, sent := named["voice_model"]; sent {
+		return "Saved the voice model.", config.SetVoiceModel(configPath, voiceModel)
 	}
 	input, err := config.Values(named).ModelAliasInput(named["alias"])
 	if err != nil {
@@ -307,4 +317,19 @@ func readFinance(cfg config.Config, _ WebUIConfig) webResult {
 func writeFinance(configPath string, named map[string]string, _ WebUIConfig) (string, error) {
 	enabled := named["enabled"] == "true"
 	return savedOrOff(enabled, "Saved finance.", "Finance turned off."), config.SetFinance(configPath, enabled, named["currency"])
+}
+
+func readEggyFlow(cfg config.Config, _ WebUIConfig) webResult {
+	return webResult{State: webSuccess, Fields: []webField{
+		enabledField(cfg.EggyFlow.Enabled),
+		{Label: "provider", Value: cfg.EggyFlow.Provider},
+		{Label: "model", Value: cfg.EggyFlow.Model},
+		{Label: "language", Value: cfg.EggyFlow.Language},
+		{Label: "openrouter_providers", Value: strings.Join(cfg.OpenRouterProviders(), ",")},
+	}}
+}
+
+func writeEggyFlow(configPath string, named map[string]string, _ WebUIConfig) (string, error) {
+	enabled := named["enabled"] == "true"
+	return savedOrOff(enabled, "Saved EggyFlow.", "EggyFlow turned off."), config.SetEggyFlow(configPath, enabled, named["provider"], named["model"], named["language"])
 }

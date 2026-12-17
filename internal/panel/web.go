@@ -150,6 +150,12 @@ type WebUIConfig struct {
 	// Terminal is the terminal extension, or nil when terminal.enabled is off
 	// or the sandbox probe failed. Nil mounts no routes and reports no feature.
 	Terminal TerminalService
+	// EggyFlow is the recording/transcription extension, or nil when
+	// eggyflow.enabled is off. Nil mounts no routes and reports no feature.
+	EggyFlow EggyFlowService
+	// VoiceModels lists OpenRouter STT models for the Models card. Nil leaves
+	// the voice model picker empty rather than failing the section.
+	VoiceModels VoiceModelCatalog
 	// Weather is the shared live-weather report for the home page. Bootstrap
 	// always supplies it; nil leaves the report route unmounted.
 	Weather WeatherService
@@ -388,6 +394,9 @@ func enabledFeatures(web WebUIConfig) []string {
 	if web.Terminal != nil {
 		features = append(features, "terminal")
 	}
+	if web.EggyFlow != nil {
+		features = append(features, "eggyflow")
+	}
 	return features
 }
 
@@ -400,6 +409,9 @@ func (r webRoutes) mountSettings() {
 		r.mount("POST /api/config/"+name, admin, webConfigSetRoute(path, name, section, web))
 	}
 	r.mount("GET /api/config/models/available", admin, newModelDiscoveryHandler(web.ModelDiscovery))
+	if web.VoiceModels != nil {
+		r.mount("GET /api/config/models/voice", admin, newVoiceModelsHandler(web.VoiceModels))
+	}
 	r.mount("DELETE /api/config/models/{alias}", admin, webModelRemoveRoute(path))
 	r.mount("GET /api/config/raw", admin, rawConfigGetRoute(path))
 	r.mount("POST /api/config/raw", admin, rawConfigSetRoute(path, web.Getenv, nil))
@@ -537,6 +549,9 @@ func (r webRoutes) mountFeatures() {
 	}
 	if web.Terminal != nil {
 		mountTerminalRoutes(r.mount, web, web.Terminal, sessionRevalidator(web, r.now))
+	}
+	if web.EggyFlow != nil {
+		mountEggyFlowRoutes(r.mount, web.EggyFlow)
 	}
 	if web.AgentRunner != nil {
 		mountAgentRunnerRoutes(r.mount, r.configPath, web.AgentRunner, web.Restarter, web.Getenv)

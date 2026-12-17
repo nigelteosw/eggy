@@ -54,6 +54,7 @@ export const navigation: readonly DocNavGroup[] = [
       { title: "Web search", path: "/configure/web-search", description: "Search the open web and read pages with Tavily." },
       { title: "Marketplace", path: "/configure/marketplace", description: "Install reviewed skills and remote MCP servers from catalogs on GitHub." },
       { title: "Finance", path: "/configure/finance", description: "Log spending by chat or receipt photo and see it under Extensions → Finance." },
+      { title: "EggyFlow", path: "/configure/eggyflow", description: "Record lectures and meetings in the browser, keep the audio, and transcribe with speakers." },
       { title: "Discord", path: "/configure/discord", description: "Talk to Eggy in a private Discord DM, with the bot added from the panel." },
       { title: "Repository inspection", path: "/configure/repositories", description: "Configure trusted read-only repository access." },
       { title: "Agent Runner", path: "/configure/agent-runner", description: "Let Eggy change allowed repositories, run their checks, and open a pull request for review." },

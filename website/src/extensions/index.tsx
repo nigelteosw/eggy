@@ -1,7 +1,8 @@
 import { Suspense, lazy, type ReactNode } from "react";
 import { FinancePage } from "./finance/FinancePage";
-import { FileCodeIcon, TerminalIcon, WalletIcon } from "../components/ui/icons";
+import { FileCodeIcon, MicIcon, TerminalIcon, WalletIcon } from "../components/ui/icons";
 import { AgentRunnerPage } from "./agent-runner/AgentRunnerPage";
+import { EggyFlowPage } from "./eggyflow/EggyFlowPage";
 // The terminal page carries xterm.js, the largest thing in the panel, so it is
 // fetched only when someone opens a running terminal extension.
 const TerminalPage = lazy(() => import("./terminal/TerminalPage").then((m) => ({ default: m.TerminalPage })));
@@ -35,6 +36,13 @@ export const EXTENSIONS: ExtensionDef[] = [
     icon: <FileCodeIcon className="h-4 w-4" />,
     feature: "agent_runner",
     Panel: ({ onClose, onOpenSidebar }) => <AgentRunnerPage onClose={onClose} onOpenSidebar={onOpenSidebar} />,
+  },
+  {
+    id: "eggyflow",
+    label: "EggyFlow",
+    icon: <MicIcon className="h-4 w-4" />,
+    feature: "eggyflow",
+    Panel: ({ onClose, onOpenSidebar }) => <EggyFlowPage onClose={onClose} onOpenSidebar={onOpenSidebar} />,
   },
   {
     id: "terminal",

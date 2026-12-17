@@ -34,6 +34,22 @@ type ModelDiscoverer interface {
 // serves several hundred entries, so the panel filters client-side -- one
 // round trip and instant typing beats a request per keystroke, and the
 // provider's catalog is small enough in bytes to make that the easy choice.
+// newVoiceModelsHandler answers the voice model selector with OpenRouter's
+// transcription catalog. Unlike free-text model IDs, a select needs the list.
+func newVoiceModelsHandler(catalog VoiceModelCatalog) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		models, err := catalog.VoiceModels(r.Context(), r.URL.Query().Get("provider"))
+		if err != nil {
+			writeWebError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		if models == nil {
+			models = []VoiceModelInfo{}
+		}
+		writeJSON(w, map[string]any{"state": webSuccess, "rows": models})
+	}
+}
+
 func newModelDiscoveryHandler(discovery ModelDiscoverer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		headers := []string{"Model", "Name", "Context", "Reasoning efforts"}

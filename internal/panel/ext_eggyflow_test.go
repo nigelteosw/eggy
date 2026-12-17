@@ -106,10 +106,10 @@ func (f *fakeEggyFlow) GeneratePrep(ctx context.Context, id string) (ports.EggyF
 	f.prepID = id
 	return f.artifact, f.err
 }
-func (f *fakeEggyFlow) GenerateSummary(ctx context.Context, id string) (ports.EggyFlowArtifact, error) {
+func (f *fakeEggyFlow) QueueSummary(ctx context.Context, id string) (ports.EggyFlowRecording, error) {
 	f.note(ctx)
 	f.summaryID = id
-	return f.artifact, f.err
+	return f.recording, f.err
 }
 func (f *fakeEggyFlow) AudioFile(ctx context.Context, id string) (*os.File, ports.EggyFlowRecording, error) {
 	f.note(ctx)

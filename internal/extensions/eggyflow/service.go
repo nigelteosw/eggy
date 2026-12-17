@@ -705,30 +705,39 @@ func (s *Service) GeneratePrep(ctx context.Context, id string) (ports.EggyFlowAr
 	return artifact, nil
 }
 
-// GenerateSummary regenerates the post-recording summary from the merged
-// transcript.
-func (s *Service) GenerateSummary(ctx context.Context, id string) (ports.EggyFlowArtifact, error) {
+// QueueSummary asks the worker to regenerate the summary notes from the
+// current transcript and speaker names. A long transcript can take the text
+// model longer than the server's write timeout, so the notes are never written
+// inside the request; the panel polls the recording until it is ready again.
+func (s *Service) QueueSummary(ctx context.Context, id string) (ports.EggyFlowRecording, error) {
 	rec, err := s.opts.Store.GetEggyFlowRecording(ctx, id)
 	if err != nil {
-		return ports.EggyFlowArtifact{}, err
+		return ports.EggyFlowRecording{}, err
 	}
-	artifact, err := s.generateSummary(ctx, rec)
+	if s.opts.Completer == nil {
+		return ports.EggyFlowRecording{}, invalid("no text model is available for summaries")
+	}
+	if rec.Status != ports.EggyFlowStateReady {
+		return ports.EggyFlowRecording{}, invalid("notes can be written once the transcript is ready")
+	}
+	parts, err := s.opts.Store.ListEggyFlowTranscriptionParts(ctx, id)
 	if err != nil {
-		_, _ = s.opts.Store.UpdateEggyFlowRecording(ctx, id, func(r *ports.EggyFlowRecording) error {
-			r.SummaryError = err.Error()
-			r.UpdatedAt = s.opts.Now()
-			return nil
-		})
-		return ports.EggyFlowArtifact{}, err
+		return ports.EggyFlowRecording{}, err
 	}
-	if _, err := s.opts.Store.UpdateEggyFlowRecording(ctx, id, func(r *ports.EggyFlowRecording) error {
+	if len(mergeSegments(parts, nil)) == 0 {
+		return ports.EggyFlowRecording{}, invalid("recording has no transcript yet")
+	}
+	updated, err := s.opts.Store.UpdateEggyFlowRecording(ctx, id, func(r *ports.EggyFlowRecording) error {
+		r.Status = ports.EggyFlowStateQueued
 		r.SummaryError = ""
 		r.UpdatedAt = s.opts.Now()
 		return nil
-	}); err != nil {
-		return ports.EggyFlowArtifact{}, err
+	})
+	if err != nil {
+		return ports.EggyFlowRecording{}, err
 	}
-	return artifact, nil
+	s.Wake()
+	return updated, nil
 }
 
 func (s *Service) generateSummary(ctx context.Context, rec ports.EggyFlowRecording) (ports.EggyFlowArtifact, error) {

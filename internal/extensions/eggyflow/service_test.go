@@ -195,8 +195,16 @@ func TestRecordingIsSavedContinuouslyTranscribedAndRetainsAudio(t *testing.T) {
 		t.Fatalf("renamed segments = %+v", detail.Segments)
 	}
 	f.completer.prompts = nil
-	if _, err := f.svc.GenerateSummary(ctx, rec.ID); err != nil {
+	queued, err := f.svc.QueueSummary(ctx, rec.ID)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if queued.Status != ports.EggyFlowStateQueued || len(f.completer.prompts) != 0 {
+		t.Fatalf("queued summary = %+v prompts=%d (must not run in the request)", queued, len(f.completer.prompts))
+	}
+	f.svc.process(ctx)
+	if again, _ := f.svc.Detail(ctx, rec.ID); again.Recording.Status != ports.EggyFlowStateReady || f.transcriber.calls != 2 {
+		t.Fatalf("after summary: status=%s transcriber calls=%d", again.Recording.Status, f.transcriber.calls)
 	}
 	if len(f.completer.prompts) != 1 || !strings.Contains(f.completer.prompts[0], "[02:00] Lecturer: Welcome back") {
 		t.Fatalf("summary prompt = %q", f.completer.prompts)

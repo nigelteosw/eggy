@@ -140,19 +140,43 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+// A network drop surfaces from fetch as a bare TypeError ("Failed to fetch",
+// "Load failed", "NetworkError ..."); only those, and 5xx, are worth retrying.
+export function isNetworkError(err: unknown): boolean {
+  return err instanceof TypeError;
+}
+
+function retryable(err: unknown): boolean {
+  if (isNetworkError(err)) return true;
+  const status = (err as { status?: number } | null)?.status;
+  return typeof status === "number" && (status >= 500 || status === 408 || status === 429);
+}
+
+const UPLOAD_BACKOFF_MS = [500, 1000, 2000, 4000, 8000, 15000];
+
 export async function uploadStoredPart(recordingId: string, seq: number, blob: Blob, mediaType: string): Promise<void> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     try {
       await uploadEggyFlowCapture(recordingId, seq, blob, mediaType);
       await deleteCapturePart(recordingId, seq);
       return;
     } catch (err) {
-      lastError = err;
-      if (attempt < 2) await delay(500 * (attempt + 1));
+      if (attempt >= UPLOAD_BACKOFF_MS.length || !retryable(err)) throw err;
+      await delay(UPLOAD_BACKOFF_MS[attempt]);
     }
   }
-  throw lastError;
+}
+
+// uploadPendingParts re-sends every part still held locally (an upload that
+// failed while recording, or a tab that closed mid-recording). Parts already on
+// the server are accepted again idempotently.
+export async function uploadPendingParts(recordingId: string, fallbackMediaType: string): Promise<number> {
+  const parts = await listCaptureParts(recordingId);
+  const mediaType = baseMediaType(fallbackMediaType || parts[0]?.blob.type || "audio/webm");
+  for (const part of parts) {
+    await uploadStoredPart(recordingId, part.seq, part.blob, mediaType);
+  }
+  return parts.length;
 }
 
 // ContinuousRecorder owns one getUserMedia stream and one MediaRecorder. Each

@@ -177,17 +177,6 @@ func extensionForMIME(mediaType string) string {
 	}
 }
 
-func formatForMIME(mediaType string) string {
-	switch mediaType {
-	case "audio/ogg":
-		return "ogg"
-	case "audio/mp4":
-		return "m4a"
-	default:
-		return "webm"
-	}
-}
-
 func (s *Service) principal(ctx context.Context) (ports.Principal, error) {
 	return ports.PrincipalFromContext(ctx)
 }
@@ -225,34 +214,6 @@ func capturePartPath(dir string, seq int) string {
 
 func transcriptionPartPath(dir string, index int) string {
 	return filepath.Join(dir, "transcribe", fmt.Sprintf("part-%04d.wav", index))
-}
-
-func writeAtomic(path string, data []byte, mode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-	if err := tmp.Chmod(mode); err != nil {
-		tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpPath, path)
 }
 
 // CreateRecording starts a draft. No audio dir is created until the first

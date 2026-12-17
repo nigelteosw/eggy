@@ -278,9 +278,7 @@ func (s *Service) transcribeParts(ctx context.Context, rec ports.EggyFlowRecordi
 		}
 		segments := make([]ports.EggyFlowTranscriptSegment, 0, len(result.Segments))
 		for _, seg := range result.Segments {
-			segments = append(segments, ports.EggyFlowTranscriptSegment{
-				StartMS: seg.StartMS, EndMS: seg.EndMS, Speaker: seg.Speaker, Text: seg.Text,
-			})
+			segments = append(segments, ports.EggyFlowTranscriptSegment(seg))
 		}
 		part.State = ports.EggyFlowPartDone
 		part.Segments = segments

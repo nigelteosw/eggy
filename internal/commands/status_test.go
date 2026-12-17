@@ -14,25 +14,6 @@ import (
 
 var statusNow = time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
 
-// accountStates is a state store that keeps each account's state apart, as
-// the real one does: Load answers for the principal on ctx and nobody else.
-type accountStates struct {
-	states map[string]ports.State
-	err    error
-}
-
-func (s *accountStates) Load(ctx context.Context) (ports.State, error) {
-	if s.err != nil {
-		return ports.State{}, s.err
-	}
-	principal, _ := ports.PrincipalFromContext(ctx)
-	return s.states[principal.AccountID], nil
-}
-
-func (s *accountStates) Update(context.Context, func(*ports.State) error) (ports.State, error) {
-	return ports.State{}, errors.New("status must not write state")
-}
-
 // failingApprovals cannot read the approval list.
 type failingApprovals struct{ fakeApprovalGate }
 

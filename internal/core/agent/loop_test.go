@@ -511,10 +511,13 @@ func TestLoopRunsTheToolCallsOfOneStepConcurrentlyAndKeepsTheirOrder(t *testing.
 		}}},
 		{Message: ports.Message{Role: ports.RoleAssistant, Content: "done"}},
 	}}
-	// slow only returns once fast has run: if the loop were serial, fast
-	// would never start and the turn would hang on the timeout.
+	// slow only returns once the loop has reported fast's tool_end: if the
+	// loop were serial, fast would never start and the turn would hang on the
+	// timeout. Waiting for the event rather than just fast's return makes the
+	// observed order deterministic under the race detector.
 	fastRan := make(chan struct{})
-	slow := &blockingTool{name: "slow", release: fastRan, result: json.RawMessage(`{"tool":"slow"}`)}
+	fastEnded := make(chan struct{})
+	slow := &blockingTool{name: "slow", release: fastEnded, result: json.RawMessage(`{"tool":"slow"}`)}
 	fast := &signalTool{name: "fast", ran: fastRan, result: json.RawMessage(`{"tool":"fast"}`)}
 	loop := NewSelectedLoop(map[string]ModelTarget{"model": {Model: model, ModelID: "id"}}, StaticTools{slow, fast}, ContextPolicy{})
 
@@ -525,6 +528,9 @@ func TestLoopRunsTheToolCallsOfOneStepConcurrentlyAndKeepsTheirOrder(t *testing.
 		OnEvent: func(event Event) {
 			if event.Kind == EventToolEnd {
 				ends = append(ends, event.Call.Name)
+				if event.Call.Name == "fast" {
+					close(fastEnded)
+				}
 			}
 		},
 	}); err != nil {

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { applyLook, applyTheme, checkSession, clearLook, clearSession, getAgent, getMode, logout, sessionEvents, writes, type Account, type Login, type Mode, type Theme } from "../lib/api";
 import { isTheme } from "../lib/theme";
 import { LoginPage } from "../auth/LoginPage";
@@ -18,7 +18,7 @@ import { ThreadSidebar } from "../chat/ThreadSidebar";
 import { PanelIcon } from "../components/ui/icons";
 import { useStoredFlag } from "../components/ui/sidebar";
 import { pathForThread, pathForView, threadIdForPath, viewForPath, type View } from "./routing";
-import { isEdgeSwipe, useVisibleFrame, useWide } from "../lib/viewport";
+import { isEdgeSwipe, useMediaQuery, useVisibleFrame, useWide } from "../lib/viewport";
 
 type Status = "checking" | "setup" | "authenticated" | "unauthenticated";
 
@@ -63,18 +63,27 @@ export function App() {
   // as a popup rather than replacing the view, so the owner returns to the same
   // chat or page when it closes.
   const [activeExtension, setActiveExtension] = useState<string | null>(null);
-  // Whether the rail is showing. It is one flag across both layouts, remembered
-  // per device: below lg the rail is an off-canvas overlay (there is no room for
-  // a static column beside the content on a phone or an upright iPad), and at lg and up it is an
-  // inline column that the owner can close to give the content the whole
-  // window. The stored default is open, so a first visit lands on the list.
-  // The first-visit default depends on the screen: open on a desktop, where the
-  // rail sits beside the content, but closed on a phone, where it would cover
-  // the one thing the owner came for. An explicit choice is remembered after that.
-  const [sidebarOpen, setSidebarOpen] = useStoredFlag(
-    "eggy.chat.sidebar",
-    typeof window === "undefined" || window.matchMedia(RAIL_PINNED).matches,
+  // Whether the rail is showing. Two layouts, two flags. At lg and up the rail
+  // is an inline column the owner can close to give the content the whole
+  // window; that choice is remembered per device and starts open. Below lg the
+  // rail is an off-canvas drawer, and it always starts closed and is never
+  // remembered: one flag for both meant that leaving the column open on a
+  // laptop opened the drawer over the page on the next phone-sized visit (an
+  // iPad turned upright, a narrowed window), and closing the drawer on a phone
+  // closed the column on the desktop too.
+  const railPinned = useMediaQuery(RAIL_PINNED);
+  const [pinnedOpen, setPinnedOpen] = useStoredFlag("eggy.chat.sidebar", true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const sidebarOpen = railPinned ? pinnedOpen : drawerOpen;
+  const setSidebarOpen = useCallback(
+    (next: boolean) => (railPinned ? setPinnedOpen(next) : setDrawerOpen(next)),
+    [railPinned, setPinnedOpen],
   );
+  // Crossing the breakpoint closes the drawer, so growing a window past lg and
+  // back never brings the drawer back on its own.
+  useEffect(() => {
+    if (railPinned) setDrawerOpen(false);
+  }, [railPinned]);
 
   // The phone's gestures for the rail: a swipe from the left edge opens it, and
   // a swipe left closes it. Only a touch starts either, so a mouse is unaffected.
@@ -529,11 +538,13 @@ export function RailFrame({ open, children }: { open: boolean; children: ReactNo
       {...({ inert: open ? undefined : "" } as Record<string, string | undefined>)}
       data-rail-frame
       className={`absolute inset-y-0 left-0 z-30 shrink-0 transition-[transform,grid-template-columns] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none lg:static lg:grid lg:grid-rows-[minmax(0,1fr)] lg:translate-x-0 ${
-        open ? "translate-x-0 shadow-lift lg:grid-cols-[1fr] lg:shadow-none" : "-translate-x-full lg:grid-cols-[0fr]"
+        open ? "translate-x-0 shadow-lift lg:grid-cols-[minmax(0,1fr)] lg:shadow-none" : "-translate-x-full lg:grid-cols-[minmax(0,0fr)]"
       }`}
     >
-      {/* w-max keeps the rail its own width while min-w-0 lets the column
-          shrink under it, so -100% is the rail's width, not the column's. */}
+      {/* w-max keeps the rail its own width, so -100% is the rail's width,
+          not the column's. The column's floor is 0 (minmax), not the rail's
+          min-content: a bare 0fr track floors at its item's width, so the
+          column never closed and left an empty rail-wide gutter. */}
       <div
         data-rail-inner
         className={`h-full w-max min-w-0 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${

@@ -525,10 +525,10 @@ export function ApprovalCard({ approval, onDecide }: { approval: PendingApproval
       )}
       <div className="flex gap-2">
         <Button type="button" size="sm" className="rounded-control" onClick={() => onDecide(true)}>
-          Approve
+          Allow
         </Button>
         <Button type="button" size="sm" className="rounded-control bg-neutral-100 text-foreground hover:bg-neutral-200" onClick={() => onDecide(false)}>
-          Decline
+          Don't allow
         </Button>
       </div>
     </div>
@@ -544,6 +544,8 @@ export function ChatPage({
   onOpenSidebar,
   onNewChat,
   onOpenTraces,
+  initialMessage,
+  onInitialMessageSent,
 }: {
   threadId: string | null;
   title: string;
@@ -556,6 +558,9 @@ export function ChatPage({
   // Shown on a phone beside the title, so starting over takes one tap.
   onNewChat?: () => void;
   onOpenTraces?: () => void;
+  // A question asked on Home, sent once as this new chat's first message.
+  initialMessage?: { text: string; key: number };
+  onInitialMessageSent?: () => void;
 }) {
   const [history, setHistory] = useState<ChatMessage[]>([]);
   // Whether the primary pointer is a finger, which decides whether a message's
@@ -791,6 +796,16 @@ export function ChatPage({
     }
   }
 
+  const sentInitial = useRef<number | null>(null);
+  useEffect(() => {
+    if (!initialMessage || threadId || sentInitial.current === initialMessage.key) return;
+    sentInitial.current = initialMessage.key;
+    onInitialMessageSent?.();
+    void handleSend(initialMessage.text, null);
+    // handleSend reads refs and setters only; the key is what decides a send.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialMessage?.key, threadId]);
+
   // retry sends the owner's message behind a reply again, as a new turn. The
   // earlier exchange stays in the transcript, so a retry never rewrites history.
   // A message's files are not kept, so one sent with files and no words has
@@ -990,7 +1005,7 @@ export function ChatPage({
           {decisions.map((decision) => (
             <p key={decision.id} className="flex items-center gap-2 text-caption text-muted-foreground">
               <span className="font-medium text-foreground">
-                {decision.approved ? "Approved" : "Declined"}
+                {decision.approved ? "Allowed" : "Not allowed"}
               </span>
               <span className="truncate">{decision.summary}</span>
             </p>

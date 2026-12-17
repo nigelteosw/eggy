@@ -11,7 +11,7 @@ import { cn, errorMessage } from "../lib/utils";
 import { buttonVariants } from "../components/ui/button";
 import { GROUP_ROW } from "../components/ui/group";
 import { useConfirm } from "../components/ui/confirm";
-import { TrashIcon } from "../components/ui/icons";
+import { ReturnIcon, TrashIcon } from "../components/ui/icons";
 import { FIELD_COMPACT } from "../components/ui/form";
 import { rewriteWatch, watchItems, type WatchItem } from "./watch-edit";
 import { WeatherCard } from "../weather/WeatherCard";
@@ -37,6 +37,7 @@ export function HomePage({
   onNavigate,
   onOpenSettings,
   onNewChat,
+  onAsk,
   onOpenSidebar,
   name,
   features = [],
@@ -51,6 +52,9 @@ export function HomePage({
   onNavigate: (view: "scheduled" | "chat") => void;
   onOpenSettings: (section: "automation") => void;
   onNewChat: () => void;
+  // Sends text as the first message of a new chat, or with send false opens
+  // a new chat with it waiting in the box.
+  onAsk?: (text: string, send: boolean) => void;
 }) {
   // The watch list is kept as the document it is, so an edit made here can be
   // written back without disturbing the lines Home does not show.
@@ -153,6 +157,8 @@ export function HomePage({
           below the sky sit side by side. */}
         <WeatherCard heading={{ title: greeting(new Date().getHours(), name), onOpenSidebar }} />
 
+        {onAsk && <AskEggy onAsk={onAsk} />}
+
         {error && <p className="rounded-control bg-tomato-soft px-3 py-2 text-small text-tomato" role="alert">{error}</p>}
 
         <div className="grid gap-8 xl:grid-cols-2 xl:items-start xl:gap-10">
@@ -224,7 +230,7 @@ export function HomePage({
 
         <section aria-labelledby="home-watching" className="flex min-w-0 flex-col gap-3">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id="home-watching" className={SECTION_HEADING}>Watching</h2>
+            <h2 id="home-watching" className={SECTION_HEADING}>Keeping an eye on</h2>
             {watchDraft === null ? (
               <button type="button" onClick={() => editWatch(false)} disabled={watch === null} className={HEADER_BUTTON}>
                 Edit
@@ -323,5 +329,64 @@ function ChecklistRow({ done, label, action, onAction }: { done: boolean; label:
         </button>
       )}
     </li>
+  );
+}
+
+// Starter ideas under the Ask box. One that ends in "…" is the start of a
+// sentence, so it opens a chat with the words waiting to be finished; the rest
+// are whole questions and are sent as they are.
+export const STARTERS = ["Remind me to…", "Plan dinners for this week", "What's on this weekend?", "Add to the shopping list…"];
+
+// AskEggy is the front door on Home: the person types what they want and it
+// becomes the first message of a new chat, without finding New chat first.
+export function AskEggy({ onAsk }: { onAsk: (text: string, send: boolean) => void }) {
+  const [text, setText] = useState("");
+  const ask = () => {
+    const trimmed = text.trim();
+    if (trimmed) onAsk(trimmed, true);
+  };
+  return (
+    <section aria-label="Ask Eggy" className="flex flex-col gap-3 rounded-card border border-border bg-card p-4 shadow-card sm:p-5">
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          ask();
+        }}
+      >
+        <label htmlFor="home-ask" className="sr-only">
+          Ask Eggy
+        </label>
+        <input
+          id="home-ask"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Ask Eggy anything"
+          autoComplete="off"
+          enterKeyHint="send"
+          className="min-w-0 flex-1 bg-transparent py-2 text-field outline-none placeholder:text-muted-foreground/70"
+        />
+        <button
+          type="submit"
+          aria-label="Send"
+          disabled={text.trim() === ""}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:bg-neutral-200 disabled:text-muted-foreground"
+        >
+          <ReturnIcon className="h-4 w-4" />
+        </button>
+      </form>
+      <div className="flex flex-wrap gap-2">
+        {STARTERS.map((starter) => (
+          <button
+            key={starter}
+            type="button"
+            onClick={() => (starter.endsWith("…") ? onAsk(starter.slice(0, -1).trimEnd() + " ", false) : onAsk(starter, true))}
+            className="inline-flex min-h-9 items-center rounded-full bg-neutral-200 px-3.5 text-small text-foreground transition-colors hover:bg-yolk-soft hover:text-yolk-ink"
+          >
+            {starter}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

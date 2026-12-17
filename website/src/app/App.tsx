@@ -133,6 +133,16 @@ export function App() {
     if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
   }
 
+  // A question asked on Home, waiting for the new chat to send it. It is held
+  // here rather than in storage so a reload never sends it twice.
+  const [askOnOpen, setAskOnOpen] = useState<{ text: string; key: number } | null>(null);
+  function askFromHome(text: string, send: boolean) {
+    if (!send) return startNewChatWithDraft(text);
+    setAskOnOpen((current) => ({ text, key: (current?.key ?? 0) + 1 }));
+    openThread(null);
+    goTo("chat");
+  }
+
   function startNewChatWithDraft(draft?: string) {
     if (draft) {
       try {
@@ -428,6 +438,7 @@ export function App() {
               onNavigate={(next) => goTo(next)}
               onOpenSettings={openSettings}
               onNewChat={() => startNewChatWithDraft()}
+              onAsk={askFromHome}
             />
           </div>
         ) : shownView === "chat" ? (
@@ -450,6 +461,8 @@ export function App() {
                 onOpenSidebar={sidebarOpen ? undefined : () => setSidebarOpen(true)}
                 onNewChat={() => openThread(null)}
                 onOpenTraces={() => goTo("traces")}
+                initialMessage={activeThreadId ? undefined : askOnOpen ?? undefined}
+                onInitialMessageSent={() => setAskOnOpen(null)}
               />
             </div>
           ) : (

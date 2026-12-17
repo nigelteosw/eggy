@@ -57,18 +57,18 @@ export function ApprovalsCard() {
     <div className="flex flex-col gap-7">
       <div>
         <CardHeader
-          title="Waiting on you"
+          title="Needs your OK"
           className="mb-3"
           // Why an expired approval is still listed is said only when one is:
           // before that, it is a paragraph explaining a row nobody can see.
           description={
             rows.some((row) => row[STATE] === "expired") ? (
               <>
-                Protected actions, oldest first. An expired one still counts as pending until it is decided, which is
-                why it stays here.
+                Things Eggy wants to do once you say yes, oldest first. An expired one stays here until you decide
+                it.
               </>
             ) : (
-              "Protected actions, oldest first."
+              "Things Eggy wants to do once you say yes, oldest first."
             )
           }
         />
@@ -76,7 +76,7 @@ export function ApprovalsCard() {
           <SkeletonRows rows={2} rowClassName="h-12" />
         ) : rows.length === 0 ? (
           <p className="rounded-control bg-neutral-100 px-4 py-6 text-center text-small text-neutral-700">
-            Nothing is waiting on you.
+            Nothing needs your OK.
           </p>
         ) : (
           <div className="flex flex-col">
@@ -104,7 +104,7 @@ export function ApprovalsCard() {
                     onClick={() => decide(row, true)}
                     className="min-h-8 whitespace-nowrap rounded-control px-2.5 text-small text-foreground transition-colors hover:bg-neutral-100 disabled:pointer-events-none disabled:opacity-50"
                   >
-                    Approve
+                    Allow
                   </button>
                   <button
                     type="button"
@@ -112,7 +112,7 @@ export function ApprovalsCard() {
                     onClick={() => decide(row, false)}
                     className="min-h-8 whitespace-nowrap rounded-control px-2.5 text-small text-tomato transition-colors hover:bg-tomato-soft disabled:pointer-events-none disabled:opacity-50"
                   >
-                    Decline
+                    Don't allow
                   </button>
                 </span>
               </div>

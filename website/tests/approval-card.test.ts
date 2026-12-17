@@ -16,11 +16,11 @@ test("the card leads with the sentence, and the arguments stay behind Show detai
   expect(html).not.toContain("<pre");
 });
 
-test("the two answers are Approve and Decline, and a card with no details has no disclosure", () => {
+test("the two answers are Allow and Don't allow, and a card with no details has no disclosure", () => {
   const html = renderToStaticMarkup(
     createElement(ApprovalCard, { approval: { id: "a2", summary: "Cancel the schedule \"s1\"." }, onDecide: () => {} }),
   );
-  expect(html).toContain(">Approve<");
-  expect(html).toContain(">Decline<");
+  expect(html).toContain(">Allow<");
+  expect(html).toContain(">Don&#x27;t allow<");
   expect(html).not.toContain("Show details");
 });

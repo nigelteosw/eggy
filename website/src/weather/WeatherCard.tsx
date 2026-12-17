@@ -77,9 +77,11 @@ export function WeatherCard({ heading }: { heading?: WeatherHeading }) {
       <section aria-label="Weather" data-sky={isNightAt(now) ? "night" : "day"} className="weather-sky flex min-h-[148px] flex-col justify-between gap-6 rounded-card p-5">
         {heading && <Greeting heading={heading} />}
         {error ? (
-          <p className="text-small" role="alert">
-            {error}{" "}
-            <button type="button" onClick={() => load(true)} className="font-semibold underline underline-offset-2">
+          // The raw reason ("could not reach data.gov.sg") means nothing to
+          // most of the family; it is kept as the tooltip for whoever debugs it.
+          <p className="weather-soft text-small" title={error}>
+            The weather isn't available right now.{" "}
+            <button type="button" onClick={() => load(true)} className="font-medium underline underline-offset-2">
               Try again
             </button>
           </p>

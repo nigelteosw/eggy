@@ -58,7 +58,7 @@ func TestSetLookStoresAndSelectsACustomLook(t *testing.T) {
 	if err := runtime.SetLook(ctx, ports.LookChange{Look: ptr("cast-iron")}); err != nil {
 		t.Fatal(err)
 	}
-	if view, _ = runtime.Look(ctx); view.Look != "cast-iron" || view.Overrides.Dark["background"] != "18.5% 0.006 60" || !view.HasCustom {
+	if view, _ = runtime.Look(ctx); view.Look != "cast-iron" || view.Overrides.Dark["background"] != "18.5% 0.007 60" || !view.HasCustom {
 		t.Fatalf("view=%+v", view)
 	}
 	if err := runtime.SetLook(ctx, ports.LookChange{Look: ptr(LookCustom)}); err != nil {
@@ -163,10 +163,10 @@ func TestLookOptionsComeFromTheThemesFile(t *testing.T) {
 			t.Fatalf("incomplete option %+v", option)
 		}
 	}
-	if !slices.Equal(names, []string{"eggshell", "cast-iron", "lavender"}) {
+	if !slices.Equal(names, []string{"eggshell", "cast-iron", "lavender", "sage", "harbour"}) {
 		t.Fatalf("options = %v", names)
 	}
-	if view.Options[2].Light != "97% 0.012 300" {
+	if view.Options[2].Light != "97.2% 0.012 305" {
 		t.Fatalf("lavender light = %q", view.Options[2].Light)
 	}
 }

@@ -71,7 +71,7 @@ func (s *Service) run(ctx context.Context, input ports.Message, options agent.Ru
 	// would be a way to forget one of them.
 	ctx, outcome := s.execute(ctx, ownerContext, input, durableText, turn, policy)
 	steered = outcome.steered
-	if handled, err := s.reportFailure(ctx, turn.alias, input, outcome); handled || err != nil {
+	if handled, err := s.reportFailure(ctx, turn.alias, input, outcome, policy); handled || err != nil {
 		return err
 	}
 	outcome.result.Message.Content = s.scheduledMessage(ctx, outcome.result.Message.Content, input.Content)
@@ -325,7 +325,7 @@ func (s *Service) beginTrace(ctx context.Context, durableText string, turn prepa
 
 // reportFailure records the turn's usage and, when the loop ended without an
 // answer, tells the owner why. It reports whether the turn is over.
-func (s *Service) reportFailure(ctx context.Context, alias string, input ports.Message, outcome executed) (bool, error) {
+func (s *Service) reportFailure(ctx context.Context, alias string, input ports.Message, outcome executed, policy Policy) (bool, error) {
 	runErr := outcome.err
 	usageErr := s.Runtime.RecordUsage(ctx, alias, outcome.result.Usage)
 	var notice string
@@ -343,6 +343,17 @@ func (s *Service) reportFailure(ctx context.Context, alias string, input ports.M
 		// the provider's deserialization error.
 		notice = unsupportedPartsMessage(alias, partKinds(input.Parts))
 	case runErr != nil:
+		// Anything else -- a provider outage, a rate limit, a bad key, a
+		// timeout -- used to reach only the log, and the person who asked saw
+		// the typing indicator stop and nothing more. A turn someone is waiting
+		// on says so in a sentence; the cause stays in the log, since the
+		// provider's wording means nothing to most of the family. A turn
+		// nobody asked for (a schedule, a check-in) stays quiet as before.
+		if policy.Kind == ports.TraceKindOwner && ctx.Err() == nil {
+			if err := s.Channel.Deliver(ctx, failedReplyNotice); err != nil {
+				return true, errors.Join(runErr, err)
+			}
+		}
 		return true, runErr
 	}
 	if usageErr != nil {
@@ -353,6 +364,10 @@ func (s *Service) reportFailure(ctx context.Context, alias string, input ports.M
 	}
 	return true, s.Channel.Deliver(ctx, notice)
 }
+
+// failedReplyNotice is what a person sees when their turn failed for a reason
+// they cannot act on beyond trying again.
+const failedReplyNotice = "Sorry, I couldn't answer that. The AI service I use didn't respond properly. Please try again in a moment."
 
 func (s *Service) recordInput(ctx context.Context, durableText string, policy Policy) error {
 	conversationID := destination.FromContext(ctx).ConversationID()

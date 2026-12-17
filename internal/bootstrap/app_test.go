@@ -680,6 +680,43 @@ func TestHandleMessageRepliesGracefullyWhenToolStepLimitReached(t *testing.T) {
 	}
 }
 
+// TestHandleMessageTellsTheOwnerWhenTheModelFails proves that a provider
+// failure (here a 500 on every attempt) reaches the person as a plain sentence
+// rather than a stopped typing indicator and an ERROR line only an operator
+// sees. The error is still returned, so it is logged as before.
+func TestHandleMessageTellsTheOwnerWhenTheModelFails(t *testing.T) {
+	cfg := appTestConfig(t.TempDir())
+	var delivered []byte
+	client := &http.Client{Transport: appRoundTrip(func(request *http.Request) (*http.Response, error) {
+		switch {
+		case request.URL.Host == "deepseek.test":
+			return appJSON(500, `{"error":{"message":"upstream exploded"}}`), nil
+		case strings.Contains(request.URL.Path, "sendMessage"):
+			body, _ := io.ReadAll(request.Body)
+			delivered = body
+			return appJSON(200, `{"ok":true,"result":{}}`), nil
+		case strings.Contains(request.URL.Path, "setMyCommands"):
+			return appJSON(200, `{"ok":true,"result":true}`), nil
+		default:
+			return appJSON(404, `{}`), nil
+		}
+	})}
+	app, err := NewApp(cfg, appTestSecrets("key"), AppOptions{HTTPClient: client, TelegramBaseURL: "https://telegram.test", ProviderBaseURLs: map[string]string{"deepseek": "https://deepseek.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(events.Message{Text: "what's the weather"})
+	if err := app.HandleEvent(ownerCtx(), events.Event{ID: "fail-1", Type: events.TypeMessage, Owner: "42", Payload: payload}); err == nil {
+		t.Fatal("expected the provider failure to still be returned for the log")
+	}
+	if !strings.Contains(string(delivered), "couldn't answer that") {
+		t.Fatalf("the owner was not told the reply failed: %s", delivered)
+	}
+	if strings.Contains(string(delivered), "upstream exploded") {
+		t.Fatalf("the provider's raw error reached the owner: %s", delivered)
+	}
+}
+
 // TestToolCallSurfacesALiveIndicatorBeforeTheFinalReply covers the gap
 // flagged after the multi-thread chat rollout: an ordinary tool call (not
 // just a coding run's) should be visible mid-turn, not folded silently into

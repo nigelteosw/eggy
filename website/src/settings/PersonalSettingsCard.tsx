@@ -23,9 +23,9 @@ import { GitHubTokenField } from "./GitHubTokenField";
 // ("Read") said nothing about what it does to someone who had not opened the
 // menu, so the chip says the behaviour instead.
 export const APPROVAL_MODES: { value: string; label: string; chip: string; hint: string }[] = [
-  { value: "auto", label: "Auto", chip: "Never asks", hint: "I don't ask. I read, change and send things for you on my own." },
-  { value: "normal", label: "Read", chip: "Asks before changes", hint: "I read and look things up on my own, and ask before I change or send anything." },
-  { value: "strict", label: "Manual", chip: "Asks every time", hint: "I ask before every tool I use, even to read or look something up." },
+  { value: "strict", label: "Ask before everything", chip: "Asks before everything", hint: "Safest. I ask before every tool I use, even to look something up." },
+  { value: "normal", label: "Ask before changing things", chip: "Asks before changing things", hint: "I look things up on my own, and check with you before I send or change anything." },
+  { value: "auto", label: "Just do it", chip: "Never asks", hint: "I never ask. Only for people comfortable undoing a mistake." },
 ];
 
 // PinnedModel is the model row when an admin has chosen it for this person: the

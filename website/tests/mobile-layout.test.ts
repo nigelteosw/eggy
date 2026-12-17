@@ -159,3 +159,17 @@ test("chat header carries the menu control on a phone only while the rail is clo
   );
   expect(open).not.toContain('aria-label="Open sidebar"');
 });
+
+// A closed desktop rail must give its width back. A bare 0fr track floors at
+// its item's min-content, and the rail is w-max, so the column stayed 288 px
+// wide and left an empty gutter beside the page. Both states floor at zero.
+test("the desktop rail column collapses to nothing when closed", () => {
+  const classesOf = (open: boolean) => {
+    const window = new Window();
+    window.document.body.innerHTML = renderToStaticMarkup(createElement(RailFrame, { open }, createElement("div")));
+    return (window.document.querySelector("[data-rail-frame]")!.getAttribute("class") ?? "").split(/\s+/);
+  };
+  expect(classesOf(false)).toContain("lg:grid-cols-[minmax(0,0fr)]");
+  expect(classesOf(true)).toContain("lg:grid-cols-[minmax(0,1fr)]");
+  expect(classesOf(false).join(" ")).not.toMatch(/grid-cols-\[0fr\]/);
+});

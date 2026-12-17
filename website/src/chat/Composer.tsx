@@ -2,7 +2,7 @@ import { CACHE, recall, remember } from "../lib/cache";
 import { enterSendsMessage, usesTouchKeyboard } from "../lib/composer";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentSelection, getAgent, getSlashCommands, setAgentEffort, setAgentModel, setApprovalMode, type SlashCommand } from "../lib/api";
-import { ArrowUpIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PaperclipIcon, ReturnIcon } from "../components/ui/icons";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PaperclipIcon, ReturnIcon } from "../components/ui/icons";
 import { IconSwap } from "../components/ui/icon-swap";
 import { APPROVAL_MODES } from "../settings/PersonalSettingsCard";
 import { MAX_UPLOAD_FILES, UPLOAD_TYPES, uploadProblem } from "../lib/uploads";
@@ -609,16 +609,14 @@ export function Composer({
                     showStopOnly
                       ? "bg-foreground text-background hover:opacity-85"
                       : hasContent
-                        ? touch
-                          ? "bg-primary text-primary-foreground"
-                          : "text-foreground hover:bg-neutral-100"
+                        ? "bg-primary text-primary-foreground hover:opacity-90"
                         : "text-muted-foreground/60",
                   )}
                 >
                   <IconSwap
                     on={Boolean(showStopOnly)}
                     onIcon={<span className="block h-3 w-3 rounded-mark bg-current" />}
-                    offIcon={touch ? <ArrowUpIcon className="h-4 w-4" /> : <ReturnIcon className="h-4 w-4" />}
+                    offIcon={<ReturnIcon className="h-4 w-4" />}
                   />
                 </button>
                 {!touch && !showStopOnly && (

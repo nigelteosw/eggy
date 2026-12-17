@@ -156,7 +156,7 @@ func openDatabase(path string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 
-	for _, stmt := range []string{`PRAGMA journal_mode=WAL`, `PRAGMA busy_timeout=5000`, schema, machineSchema, sessionSchema, identityLinkSchema, financeSchema, agentRunnerSchema, marketplaceSchema, themeSchema} {
+	for _, stmt := range []string{`PRAGMA journal_mode=WAL`, `PRAGMA busy_timeout=5000`, schema, machineSchema, sessionSchema, identityLinkSchema, financeSchema, agentRunnerSchema, marketplaceSchema, themeSchema, eggyflowSchema} {
 		if _, err := db.Exec(stmt); err != nil {
 			_ = db.Close()
 			return nil, err

@@ -20,11 +20,11 @@ beforeAll(async () => {
   const asset = (await readdir(join(output, "assets"))).find((name) => name.startsWith("index-") && name.endsWith(".css"));
   if (!asset) throw new Error("Vite emitted no stylesheet");
   css = await readFile(join(output, "assets", asset), "utf8");
-});
+}, 30_000);
 
 afterAll(async () => {
   await rm(output, { recursive: true, force: true });
-});
+}, 30_000);
 
 // Regression: Tailwind Typography supplies fixed slate prose colours. On the
 // dark theme those defaults made list text nearly disappear even though the

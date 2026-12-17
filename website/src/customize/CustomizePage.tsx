@@ -15,6 +15,7 @@ import { FinanceCard } from "../extensions/finance/FinanceCard";
 import { TerminalCard } from "../extensions/terminal/TerminalCard";
 import { MarketplaceCard } from "../extensions/marketplace/MarketplaceCard";
 import { AgentRunnerCard } from "../extensions/agent-runner/AgentRunnerCard";
+import { EggyFlowCard } from "../extensions/eggyflow/EggyFlowCard";
 import { SharedLabel } from "../components/ui/shared-label";
 import { TelegramCard } from "./TelegramCard";
 import { DiscordCard } from "./DiscordCard";
@@ -200,6 +201,7 @@ export function CustomizePage({ features, admin, onOpenSidebar }: { features: st
                   <AgentRunnerCard running={features.includes("agent_runner")} />
                   <MarketplaceCard running={features.includes("marketplace")} />
                   <TerminalCard running={features.includes("terminal")} />
+                  <EggyFlowCard running={features.includes("eggyflow")} />
                 </>
               )}
             </div>

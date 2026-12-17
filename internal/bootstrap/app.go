@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nigelteosw/eggy/internal/extensions/agentrunner"
+	"github.com/nigelteosw/eggy/internal/extensions/eggyflow"
 	"github.com/nigelteosw/eggy/internal/extensions/terminal"
 
 	"github.com/nigelteosw/eggy/internal/channel/telegram"
@@ -77,7 +78,9 @@ type App struct {
 	// agentRunner is the coding-run extension, nil unless agent_runner.enabled.
 	agentRunner *agentrunner.Service
 	// terminal is the terminal extension, nil unless terminal.enabled.
-	terminal    *terminal.Service
+	terminal *terminal.Service
+	// eggyFlow is the recording/transcription extension, nil unless eggyflow.enabled.
+	eggyFlow    *eggyflow.Service
 	chatHub     *webchat.Hub
 	dispatcher  *services.Dispatcher
 	httpHandler http.Handler

@@ -1,8 +1,6 @@
 package sandbox
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -17,18 +15,10 @@ var ErrUnsupported = errors.New("sandbox unsupported on this platform")
 
 // Limits the sandbox enforces on every command. They are constants, not
 // config: a run's cost ceiling is part of what the owner agreed to.
-const (
-	defaultCommandTimeout = 5 * time.Minute
-	// outputTailBytes is how much of a command's output the model reads: the
-	// end, kept under the core's bound on one tool result so it is never cut
-	// from its start. maxFullOutput bounds the copy kept in the run directory.
-	outputTailBytes = 40 << 10
-	maxFullOutput   = 8 << 20
-	// sandboxExecExitFailed is what the sandbox-exec entry point returns when
-	// it cannot confine itself. The probe treats it as a failure, never as a
-	// denial that proves the sandbox works.
-	sandboxExecExitFailed = 125
-)
+// sandboxExecExitFailed is what the sandbox-exec entry point returns when it
+// cannot confine itself. The probe treats it as a failure, never as a denial
+// that proves the sandbox works.
+const sandboxExecExitFailed = 125
 
 // Spec is one command to run inside a run's sandbox.
 type Spec struct {
@@ -90,15 +80,6 @@ func MakeRunDirs(runDir string) error {
 	return nil
 }
 
-// newProbeID is a random suffix for the probe's scratch directory.
-func newProbeID() (string, error) {
-	var b [8]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b[:]), nil
-}
-
 // validRunDir refuses anything that is not an absolute path to a run's
 // directory. Paths come from server-chosen ids, but the sandbox-exec entry
 // point is a command line, so it checks again rather than trust its caller.
@@ -134,14 +115,6 @@ func terminalEnv(dir string) []string {
 		"HC_SESSION=eggy",
 		"HC_SOCKET="+filepath.Join(home, ".hc.sock"),
 	)
-}
-
-// envFor is the environment for a mode.
-func envFor(dir string, terminal bool) []string {
-	if terminal {
-		return terminalEnv(dir)
-	}
-	return runEnv(dir)
 }
 
 // lookPath resolves name against the PATH in env, never the parent's: the

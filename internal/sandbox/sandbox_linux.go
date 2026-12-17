@@ -4,6 +4,8 @@ package sandbox
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +25,34 @@ import (
 
 	"golang.org/x/sys/unix"
 )
+
+// Limits the sandbox enforces on every command. They are constants, not
+// config: a run's cost ceiling is part of what the owner agreed to.
+const (
+	defaultCommandTimeout = 5 * time.Minute
+	// outputTailBytes is how much of a command's output the model reads: the
+	// end, kept under the core's bound on one tool result so it is never cut
+	// from its start. maxFullOutput bounds the copy kept in the run directory.
+	outputTailBytes = 40 << 10
+	maxFullOutput   = 8 << 20
+)
+
+// envFor is the environment for a mode.
+func envFor(dir string, terminal bool) []string {
+	if terminal {
+		return terminalEnv(dir)
+	}
+	return runEnv(dir)
+}
+
+// newProbeID is a random suffix for the probe's scratch directory.
+func newProbeID() (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
 
 // Landlock rule types and the net-port attribute, from include/uapi/linux/landlock.h.
 // x/sys defines the access flags but not these two rule kinds.

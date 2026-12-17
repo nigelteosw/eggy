@@ -72,6 +72,7 @@ type Config struct {
 	Marketplace      MarketplaceConfig           `yaml:"marketplace,omitempty"`
 	AgentRunner      AgentRunnerConfig           `yaml:"agent_runner,omitempty"`
 	Terminal         TerminalConfig              `yaml:"terminal,omitempty"`
+	EggyFlow         EggyFlowConfig              `yaml:"eggyflow,omitempty"`
 	Heartbeat        HeartbeatConfig             `yaml:"heartbeat,omitempty"`
 	Appearance       AppearanceConfig            `yaml:"appearance,omitempty"`
 	Approvals        ApprovalsConfig             `yaml:"approvals,omitempty"`
@@ -708,6 +709,7 @@ func (c *Config) applyDefaults() error {
 	c.Google.ClientID = strings.TrimSpace(c.Google.ClientID)
 	c.Finance.Currency = normalizeFinanceCurrency(c.Finance.Currency)
 	c.Weather.Area = normalizeWeatherArea(c.Weather.Area)
+	normalizeEggyFlow(c)
 	if c.Tavily.APIKeyEnv == "" {
 		c.Tavily.APIKeyEnv = "TAVILY_API_KEY"
 	}

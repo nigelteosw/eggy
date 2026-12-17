@@ -85,6 +85,22 @@ an alias changes the shared `config.yaml`, so in `normal` mode it asks for your
 approval first. "Switch to sonnet" changes only your own `/model` choice, so
 it runs without asking. The new model answers from your next message on.
 
+## Default text, image and voice models
+
+**Settings → Models** has three defaults:
+
+- **Default text model** (`agent.default_model`) — the chat alias used when a
+  person has not chosen their own model. A person's own choice in
+  **Preferences** still wins.
+- **Image model** (`agent.image_model`) — see below.
+- **Voice model** (`eggyflow.model`) — the OpenRouter speech-to-text model used
+  by [EggyFlow](/eggy/configure/eggyflow/). Pick one from the transcription
+  catalog when available; the list marks models that report speaker
+  diarization. It can also be set in **Customize → Extensions → EggyFlow**.
+
+Changing these models may need a restart before new turns or recordings use
+them.
+
 ## Generated images
 
 Choose an **image model** in **Settings → Models** (`agent.image_model`). It

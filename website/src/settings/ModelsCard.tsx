@@ -3,7 +3,7 @@ import { SaveBar } from "../components/ui/save-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "../components/ui/confirm";
 import { useConfigSection } from "./useConfigSection";
-import { CommandResult, discoverModels, removeModelAlias } from "../lib/api";
+import { CommandResult, discoverModels, discoverVoiceModels, removeModelAlias } from "../lib/api";
 import { cn, errorMessage } from "../lib/utils";
 import { Button } from "../components/ui/button";
 import { GROUP_DISCLOSURE, Group } from "../components/ui/group";
@@ -65,10 +65,45 @@ export function catalogEffortsFor(catalog: CommandResult | null, model: string):
   return row ? row[3] ?? "" : null;
 }
 
+// modelFieldOf reads one model choice off the models section.
+export function modelFieldOf(result: CommandResult | null, label: string): string {
+  return result?.fields?.find((field) => field.label === label)?.value ?? "";
+}
+
 // imageModelOf reads the alias generate_image draws with off the models
 // section; "" when none is chosen.
 export function imageModelOf(result: CommandResult | null): string {
-  return result?.fields?.find((field) => field.label === "image_model")?.value ?? "";
+  return modelFieldOf(result, "image_model");
+}
+
+// DefaultModelPicker chooses the text model a fresh account or an account with
+// no valid choice uses, alongside the image and voice selectors.
+function DefaultModelPicker({
+  aliases,
+  current,
+  saving,
+  onChange,
+}: {
+  aliases: string[];
+  current: string;
+  saving: boolean;
+  onChange: (alias: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-control bg-neutral-100 p-4">
+      <p className="text-small font-medium">Default text model</p>
+      <p className="text-caption text-neutral-700">
+        The chat model used when a person has not picked their own. Their own choice in Preferences still wins.
+      </p>
+      <Select aria-label="Default text model" value={current} disabled={saving} onChange={(e) => onChange(e.target.value)} className="bg-background">
+        {aliases.map((alias) => (
+          <option key={alias} value={alias}>
+            {alias}
+          </option>
+        ))}
+      </Select>
+    </div>
+  );
 }
 
 // ImageModelPicker chooses the model every chat model draws with. Only
@@ -100,6 +135,67 @@ function ImageModelPicker({
           </option>
         ))}
       </Select>
+    </div>
+  );
+}
+
+type VoiceModelOption = { id: string; name?: string; diarize?: boolean };
+
+// VoiceModelPicker chooses the OpenRouter speech-to-text model EggyFlow uses.
+// Options come from OpenRouter's transcription catalog when reachable; the
+// saved value stays selectable if the catalog cannot be read.
+function VoiceModelPicker({
+  provider,
+  current,
+  saving,
+  onChange,
+}: {
+  provider: string;
+  current: string;
+  saving: boolean;
+  onChange: (model: string) => void;
+}) {
+  const [options, setOptions] = useState<VoiceModelOption[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!provider) {
+      setOptions([]);
+      setLoadError(null);
+      return;
+    }
+    let live = true;
+    discoverVoiceModels(provider)
+      .then((result) => {
+        if (!live) return;
+        setOptions((result.rows ?? []) as VoiceModelOption[]);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (live) setLoadError(err instanceof Error ? err.message : "Could not list voice models");
+      });
+    return () => {
+      live = false;
+    };
+  }, [provider]);
+  const known = options.some((option) => option.id === current);
+  return (
+    <div className="flex flex-col gap-2 rounded-control bg-neutral-100 p-4">
+      <p className="text-small font-medium">Voice model</p>
+      <p className="text-caption text-neutral-700">
+        OpenRouter speech-to-text model used for EggyFlow recordings. Prefer one that supports timestamps and speaker
+        diarization.
+      </p>
+      <Select aria-label="Voice model" value={current} disabled={saving} onChange={(e) => onChange(e.target.value)} className="bg-background">
+        <option value="">None — choose a voice model</option>
+        {current && !known && <option value={current}>{current}</option>}
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.id}
+            {option.diarize ? " · speakers" : ""}
+          </option>
+        ))}
+      </Select>
+      {loadError && <p className="text-caption text-neutral-700">Voice model list unavailable: {loadError}</p>}
     </div>
   );
 }
@@ -492,13 +588,29 @@ export function ModelsCard() {
         </details>
         </Group>
 
-        <div className="mt-3">
+        <div className="mt-3 flex flex-col gap-3">
+          <DefaultModelPicker
+            aliases={(result?.table_rows ?? []).map((row) => row[0])}
+            current={modelFieldOf(result, "default_model")}
+            saving={saving}
+            onChange={async (next) => {
+              if (await save({ default_model: next })) setRestartRequired(true);
+            }}
+          />
           <ImageModelPicker
             aliases={(result?.table_rows ?? []).filter((row) => openRouterProviders.includes(row[1] ?? "")).map((row) => row[0])}
             current={imageModelOf(result)}
             saving={saving}
             onChange={async (next) => {
               if (await save({ image_model: next })) setRestartRequired(true);
+            }}
+          />
+          <VoiceModelPicker
+            provider={modelFieldOf(result, "voice_provider") || openRouterProviders[0] || ""}
+            current={modelFieldOf(result, "voice_model")}
+            saving={saving}
+            onChange={async (next) => {
+              if (await save({ voice_model: next })) setRestartRequired(true);
             }}
           />
         </div>

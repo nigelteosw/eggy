@@ -60,12 +60,13 @@ type appBuilder struct {
 	activeTurns   *services.ActiveTurns
 	executors     map[approvals.Action]ApprovalExecutor
 
-	google      *googleAdmin
-	weather     *weather.Service
-	finance     *finance.Service
-	marketplace *marketplace.Service
-	discovery   *modelDiscovery
-	mcpAdmin    *mcpAdmin
+	google       *googleAdmin
+	weather      *weather.Service
+	finance      *finance.Service
+	marketplace  *marketplace.Service
+	discovery    *modelDiscovery
+	mcpAdmin     *mcpAdmin
+	voiceCatalog *voiceModelCatalog
 }
 
 // NewApp wires every configured adapter into the services a running daemon
@@ -385,6 +386,13 @@ func (b *appBuilder) wireExtensions() error {
 	app.agentRunner = runner
 	// The terminal has no tool: a terminal is the owner's, never the model's.
 	app.terminal, err = newTerminal(cfg, b.secrets, layout, box, runner)
+	if err != nil {
+		return err
+	}
+	b.voiceCatalog = newVoiceModelCatalog(cfg, b.secrets, b.options)
+	// EggyFlow is an extension, not a model tool. Enabled, it registers its
+	// routes, starts one worker in Run and reads the one SQLite store.
+	app.eggyFlow, _, err = newEggyFlow(cfg, b.secrets, b.stores.database, layout, b.options, app.runtime, b.catalog)
 	return err
 }
 
@@ -642,6 +650,9 @@ func (b *appBuilder) webConfig() (panel.WebUIConfig, error) {
 		DiscordRunning:       app.discord.running(),
 		DiscordApplicationID: cfg.Discord.ApplicationID,
 	}
+	if b.voiceCatalog != nil {
+		webConfig.VoiceModels = b.voiceCatalog
+	}
 	b.addOptionalWebFeatures(&webConfig)
 	return webConfig, nil
 }
@@ -674,5 +685,8 @@ func (b *appBuilder) addOptionalWebFeatures(webConfig *panel.WebUIConfig) {
 	}
 	if app.terminal != nil {
 		webConfig.Terminal = panelTerminal{svc: app.terminal}
+	}
+	if app.eggyFlow != nil {
+		webConfig.EggyFlow = app.eggyFlow
 	}
 }

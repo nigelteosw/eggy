@@ -107,6 +107,13 @@ export const FileCodeIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const MicIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="7.5" y="2.5" width="5" height="9" rx="2.5" />
+    <path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5M7.5 17.5h5" />
+  </Icon>
+);
+
 export const TerminalIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="2.5" y="3.5" width="15" height="13" rx="2" />

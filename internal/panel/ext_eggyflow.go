@@ -27,7 +27,7 @@ type EggyFlowService interface {
 	Detail(ctx context.Context, id string) (ports.EggyFlowDetail, error)
 	UpdateSpeakers(ctx context.Context, recordingID string, speakers []ports.EggyFlowSpeaker) error
 	GeneratePrep(ctx context.Context, id string) (ports.EggyFlowArtifact, error)
-	GenerateSummary(ctx context.Context, id string) (ports.EggyFlowArtifact, error)
+	QueueSummary(ctx context.Context, id string) (ports.EggyFlowRecording, error)
 	AudioFile(ctx context.Context, id string) (*os.File, ports.EggyFlowRecording, error)
 }
 
@@ -333,12 +333,12 @@ func eggyFlowTranscribe(svc EggyFlowService) http.HandlerFunc {
 
 func eggyFlowSummary(svc EggyFlowService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		artifact, err := svc.GenerateSummary(r.Context(), r.PathValue("id"))
+		rec, err := svc.QueueSummary(r.Context(), r.PathValue("id"))
 		if err != nil {
 			writeEggyFlowFailure(w, err)
 			return
 		}
-		writeJSON(w, eggyFlowArtifactJSON{Body: artifact.Body, ModelAlias: artifact.ModelAlias, CostUSD: artifact.CostUSD, CreatedAt: artifact.CreatedAt})
+		writeJSON(w, eggyFlowRecording(rec))
 	}
 }
 

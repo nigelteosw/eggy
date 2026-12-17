@@ -1338,8 +1338,9 @@ export function generateEggyFlowPrep(id: string): Promise<EggyFlowArtifact> {
   return request<EggyFlowArtifact>(`/api/eggyflow/recordings/${encodeURIComponent(id)}/prep`, { method: "POST", body: "{}" });
 }
 
-export function generateEggyFlowSummary(id: string): Promise<EggyFlowArtifact> {
-  return request<EggyFlowArtifact>(`/api/eggyflow/recordings/${encodeURIComponent(id)}/summary`, { method: "POST", body: "{}" });
+// Queues the notes: the worker writes them, so the page polls the recording.
+export function generateEggyFlowSummary(id: string): Promise<EggyFlowRecording> {
+  return request<EggyFlowRecording>(`/api/eggyflow/recordings/${encodeURIComponent(id)}/summary`, { method: "POST", body: "{}" });
 }
 
 export function updateEggyFlowSpeakers(id: string, speakers: EggyFlowSpeaker[]): Promise<{ ok: boolean }> {

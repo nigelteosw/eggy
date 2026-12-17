@@ -94,16 +94,6 @@ func (s *Service) finalizeStale(ctx context.Context) {
 }
 
 func (s *Service) processRecording(ctx context.Context, rec ports.EggyFlowRecording) error {
-	now := s.opts.Now()
-	rec, err := s.opts.Store.UpdateEggyFlowRecording(ctx, rec.ID, func(r *ports.EggyFlowRecording) error {
-		r.Status = ports.EggyFlowStateTranscribing
-		r.Error = ""
-		r.UpdatedAt = now
-		return nil
-	})
-	if err != nil {
-		return err
-	}
 	parts, err := s.opts.Store.ListEggyFlowTranscriptionParts(ctx, rec.ID)
 	if err != nil {
 		return err
@@ -115,6 +105,15 @@ func (s *Service) processRecording(ctx context.Context, rec ports.EggyFlowRecord
 		}
 	}
 	if !allDone {
+		rec, err = s.opts.Store.UpdateEggyFlowRecording(ctx, rec.ID, func(r *ports.EggyFlowRecording) error {
+			r.Status = ports.EggyFlowStateTranscribing
+			r.Error = ""
+			r.UpdatedAt = s.opts.Now()
+			return nil
+		})
+		if err != nil {
+			return err
+		}
 		if err := s.prepareTranscriptionParts(ctx, rec, parts); err != nil {
 			s.failRecording(ctx, rec, err)
 			return err

@@ -16,12 +16,12 @@ test("a rightward swipe from the left edge opens the sidebar; anything else does
 // on the keyboard rather than near the top of the screen with empty page
 // below it.
 test("the app fills the visible viewport where it is, falling back to the layout", () => {
-  expect(visibleFrame({ height: 520, pageTop: 0 }, 844)).toEqual({ height: 520, top: 0, keyboard: true });
-  expect(visibleFrame({ height: 520, pageTop: 300 }, 844)).toEqual({ height: 520, top: 300, keyboard: true });
+  expect(visibleFrame({ height: 520, pageTop: 0 }, 844)).toEqual({ height: 520, top: 0, below: 324, keyboard: true });
+  expect(visibleFrame({ height: 520, pageTop: 300 }, 844)).toEqual({ height: 520, top: 300, below: 24, keyboard: true });
   // An overscroll bounce reports a negative offset for a moment; the app
   // does not follow it above the page.
-  expect(visibleFrame({ height: 520, pageTop: -40 }, 844)).toEqual({ height: 520, top: 0, keyboard: true });
-  expect(visibleFrame(undefined, 844)).toEqual({ height: 844, top: 0, keyboard: false });
+  expect(visibleFrame({ height: 520, pageTop: -40 }, 844)).toEqual({ height: 520, top: 0, below: 324, keyboard: true });
+  expect(visibleFrame(undefined, 844)).toEqual({ height: 844, top: 0, below: 0, keyboard: false });
 });
 
 // The keyboard is what takes the bottom of the screen, so the frame says so and

@@ -9,7 +9,10 @@ export function isEdgeSwipe(start: { x: number; y: number }, end: { x: number; y
   return start.x <= 24 && dx >= 60 && dy <= dx / 2;
 }
 
-export type Frame = { height: number; top: number; keyboard: boolean };
+// below is how much of the layout lies under the visible frame: what the
+// keyboard covers. A bar or sheet fixed to the bottom of the layout sits that
+// much higher (--keyboard-inset in index.css).
+export type Frame = { height: number; top: number; below: number; keyboard: boolean };
 
 // A visual viewport this much shorter than the layout is the keyboard, not the
 // browser's own toolbar, which is smaller and comes and goes while scrolling.
@@ -25,8 +28,9 @@ const KEYBOARD_MIN_HEIGHT = 150;
 // taken the bottom of the screen, when the page drops the home-indicator
 // inset that the keyboard covers.
 export function visibleFrame(visual: { height: number; pageTop: number } | undefined, layout: number): Frame {
-  if (!visual) return { height: layout, top: 0, keyboard: false };
-  return { height: visual.height, top: Math.max(0, visual.pageTop), keyboard: visual.height < layout - KEYBOARD_MIN_HEIGHT };
+  if (!visual) return { height: layout, top: 0, below: 0, keyboard: false };
+  const top = Math.max(0, visual.pageTop);
+  return { height: visual.height, top, below: Math.max(0, layout - visual.height - top), keyboard: visual.height < layout - KEYBOARD_MIN_HEIGHT };
 }
 
 // useVisibleFrame tracks visibleFrame as the keyboard opens, closes and the
@@ -40,7 +44,7 @@ export function useVisibleFrame(): Frame | undefined {
     const update = () =>
       setFrame((current) => {
         const next = visibleFrame(visual, window.innerHeight);
-        return current && current.height === next.height && current.top === next.top && current.keyboard === next.keyboard ? current : next;
+        return current && current.height === next.height && current.top === next.top && current.below === next.below && current.keyboard === next.keyboard ? current : next;
       });
     update();
     visual.addEventListener("resize", update);
@@ -50,7 +54,23 @@ export function useVisibleFrame(): Frame | undefined {
       visual.removeEventListener("scroll", update);
     };
   }, []);
+  // The browser scrolls to the focused field before the app is resized to the
+  // space the keyboard left, which then hides the field again below the edge.
+  // So once the new size is drawn the field is brought back into view. A
+  // terminal's hidden input is not where its cursor is, and places itself.
+  useEffect(() => {
+    if (!frame?.keyboard) return;
+    const field = document.activeElement;
+    if (field?.matches("input, textarea, select") && !field.closest(".xterm")) field.scrollIntoView({ block: "nearest" });
+  }, [frame?.keyboard, frame?.height]);
   return frame;
+}
+
+// revealMenu is the ref of a menu that opens under its control inside a
+// scrolling page: near the bottom of the screen the menu would open past the
+// edge, so the page scrolls just far enough to show it.
+export function revealMenu(menu: HTMLElement | null): void {
+  menu?.scrollIntoView({ block: "nearest" });
 }
 
 // useMediaQuery follows one CSS media query, true while it matches.

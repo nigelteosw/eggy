@@ -7,6 +7,7 @@ import { ClockIcon, HomeIcon, PanelIcon, PlugIcon, PlusIcon, SearchIcon, Sliders
 import { runningExtensions } from "../extensions";
 import { EggyBrand } from "../components/ui/brand";
 import { cn, errorMessage } from "../lib/utils";
+import { revealMenu } from "../lib/viewport";
 import type { View } from "../app/routing";
 
 const initialThreadMaxAgeMs = 5 * 60 * 1000;
@@ -174,6 +175,7 @@ export function ThreadSidebar({
   activeThreadId,
   onSelect,
   onStartNew,
+  onListFailed,
   onDeleted,
   onActiveTitleChange,
   onCollapse,
@@ -192,6 +194,8 @@ export function ThreadSidebar({
   activeThreadId: string | null;
   onSelect: (threadId: string) => void;
   onStartNew: () => void;
+  // Called when the list could not be read, so no chat will be picked.
+  onListFailed?: () => void;
   onDeleted: (threadId: string) => void;
   // Reports the open chat's title so the chat pane can head itself with it.
   // It comes from here rather than from a fetch in ChatPage because this is
@@ -313,6 +317,7 @@ export function ThreadSidebar({
       .catch(() => {
         setThreads([]);
         setThreadsLoaded(true);
+        onListFailed?.();
       });
   }, [reloadKey]);
 
@@ -611,8 +616,9 @@ export function ThreadSidebar({
 
                     {menuFor === thread.id && (
                       <div
+                        ref={revealMenu}
                         onClick={(event) => event.stopPropagation()}
-                        className="absolute right-1 top-[calc(100%-0.25rem)] z-10 w-36 overflow-hidden rounded-card bg-card py-1 shadow-lift"
+                        className="absolute right-1 top-[calc(100%-0.25rem)] z-10 w-36 scroll-my-6 overflow-hidden rounded-card bg-card py-1 shadow-lift"
                       >
                         <button
                           type="button"

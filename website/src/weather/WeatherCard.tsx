@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { MenuIcon } from "../components/ui/icons";
 import { getWeather, type WeatherOutlook, type WeatherReport } from "../lib/api";
 import { timeAgo } from "../lib/time";
-import { errorMessage } from "../lib/utils";
+import { cn, errorMessage } from "../lib/utils";
 import { ReadingIcon, WeatherGlyph } from "./WeatherGlyph";
 import {
   clockTime,
@@ -74,7 +74,13 @@ export function WeatherCard({ heading }: { heading?: WeatherHeading }) {
 
   if (!report) {
     return (
-      <section aria-label="Weather" data-sky={isNightAt(now) ? "night" : "day"} className="weather-sky flex min-h-[148px] flex-col justify-between gap-6 rounded-card p-5">
+      <section
+        aria-label="Weather"
+        data-sky={isNightAt(now) ? "night" : "day"}
+        // Loading, the sky is as tall as the forecast it becomes, so nothing under it
+        // moves; without a forecast it is only as tall as what it says.
+        className={cn("weather-sky flex min-h-[148px] flex-col gap-6 rounded-card p-3 sm:p-4 xl:p-5", !error && "min-h-[830px] sm:min-h-[875px] xl:min-h-[512px]")}
+      >
         {heading && <Greeting heading={heading} />}
         {error ? (
           // The raw reason ("could not reach data.gov.sg") means nothing to

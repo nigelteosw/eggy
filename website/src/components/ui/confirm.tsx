@@ -47,14 +47,14 @@ export function ConfirmDialog({ title, body, confirmLabel, destructive = false, 
   }, [onAnswer]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-foreground/25 sm:items-center sm:p-6" onClick={() => onAnswer(false)}>
+    <div className="scrim fixed inset-0 bottom-[var(--keyboard-inset)] z-[60] flex items-end justify-center sm:items-center sm:p-6" onClick={() => onAnswer(false)}>
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby={body ? "confirm-body" : undefined}
         onClick={(event) => event.stopPropagation()}
-        className="flex w-full flex-col gap-4 rounded-t-card bg-card p-6 shadow-lift sm:max-w-sm sm:rounded-card"
+        className="flex w-full flex-col gap-4 rounded-t-card bg-card p-6 pb-[max(1.5rem,var(--safe-bottom))] shadow-lift sm:max-w-sm sm:rounded-card sm:pb-6"
       >
         <div className="flex flex-col gap-1.5">
           <h2 id="confirm-title" className="text-body font-semibold tracking-tight">

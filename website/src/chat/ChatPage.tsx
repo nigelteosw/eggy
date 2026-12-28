@@ -1,5 +1,5 @@
 import { CACHE, recall, remember } from "../lib/cache";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ChatEvent, approveChatDecision, createThread, getChatHistory, renameThread, sendChatMessage, stopChatTurn, expireSession } from "../lib/api";
@@ -39,7 +39,9 @@ function readActivity(raw: string | undefined): Activity | undefined {
 }
 // at is when the message was written, as an ISO time. A reply that has not come
 // back from history yet has none, so its footer shows no time.
-type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; activity?: Activity };
+// live marks one sent or received here that history has not been seen to hold,
+// and eventId is the server's name for it, which an edit refers to.
+type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; activity?: Activity; live?: boolean; eventId?: string };
 
 // The backend delivers a model's reasoning as its own assistant message with
 // this prefix when the owner has thinking shown (see turns.run). The web view
@@ -73,6 +75,93 @@ function splitQuote(text: string): { quote: string | null; ownMessage: boolean; 
   const match = REPLY_PREFIX.exec(text);
   return match ? { quote: match[2], ownMessage: match[1] !== undefined, body: match[3] } : { quote: null, ownMessage: false, body: text };
 }
+
+// Before the browser paints, where there is one; the server render that tests
+// use has none.
+const usePaintEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+// A row's id is the browser's own. The server's message ids start again at a
+// restart, so a chat left open through one would see the same id twice.
+let liveRows = 0;
+const liveId = () => `live-${++liveRows}`;
+
+// reconcile lays a fresh history over what the chat is showing. A message
+// keeps the id it is already drawn under, so its row stays the same row: a new
+// id would remove it and draw it in again, a flash on every turn.
+//
+// Rows match by who wrote them and what they say, the earliest first, so a
+// second "yes" is not taken for the first. A turn is not always recorded as it
+// was sent: text and its image become one row, and a "noted" line may be left
+// off. So a recorded reply may also take over a live one of the same turn when
+// one's words hold the other's, and any other live row those words cover goes.
+// What history will never hold (a failure notice) or does not hold yet stays,
+// after the row it followed. Reasoning goes once its reply is recorded.
+export function reconcile(fetched: ChatMessage[], shown: ChatMessage[]): ChatMessage[] {
+  const words = fetched.map((row) => row.text.trim());
+  const from = new Map<number, number>(); // fetched index -> shown index
+  const to = new Map<number, number>(); // shown index -> fetched index
+  const match = (recorded: number, drawn: number) => {
+    from.set(recorded, drawn);
+    to.set(drawn, recorded);
+  };
+  fetched.forEach((row, index) => {
+    const at = shown.findIndex((other, k) => !to.has(k) && other.role === row.role && other.text.trim() === words[index]);
+    if (at >= 0) match(index, at);
+  });
+
+  // The recorded replies to the owner message a shown row came after.
+  const repliesFor = (at: number): number[] => {
+    for (let k = at - 1; k >= 0; k--) {
+      const asked = shown[k].role === "user" ? to.get(k) : undefined;
+      if (asked === undefined) continue;
+      const replies: number[] = [];
+      for (let n = asked + 1; n < fetched.length && fetched[n].role === "assistant"; n++) replies.push(n);
+      return replies;
+    }
+    return [];
+  };
+  const kept = new Map<number, ChatMessage[]>(); // the fetched index they follow, -1 for before all
+  let anchor = -1;
+  shown.forEach((row, at) => {
+    const recorded = to.get(at);
+    if (recorded !== undefined) {
+      anchor = Math.max(anchor, recorded);
+      return;
+    }
+    if (!row.live) return;
+    if (row.role === "assistant") {
+      const replies = repliesFor(at);
+      if (replies.length > 0 && row.text.startsWith(THINKING_PREFIX)) return;
+      const said = row.text.trim();
+      const same = replies.filter((n) => said !== "" && words[n] !== "" && (words[n].includes(said) || said.includes(words[n])));
+      const free = same.find((n) => !from.has(n));
+      if (free !== undefined) {
+        match(free, at);
+        anchor = Math.max(anchor, free);
+        return;
+      }
+      if (same.some((n) => words[n].includes(said))) return;
+    }
+    kept.set(anchor, [...(kept.get(anchor) ?? []), row]);
+  });
+
+  const used = new Set([...to.keys()].map((at) => shown[at].id));
+  const rows = [...(kept.get(-1) ?? [])];
+  fetched.forEach((row, index) => {
+    const at = from.get(index);
+    let id = at === undefined ? row.id : shown[at].id;
+    while (at === undefined && used.has(id)) id += "+";
+    used.add(id);
+    // The trace may not have the turn's steps yet; the live ones stand in.
+    rows.push({ ...row, id, activity: row.activity ?? (at === undefined ? undefined : shown[at].activity) }, ...(kept.get(index) ?? []));
+  });
+  return rows;
+}
+
+// A message that arrives while the chat is open eases in. One that was there
+// when it opened does not: history's own ids mark those.
+const entrance = (id: string) => (id.startsWith("history-") ? "" : "animate-fade-in-up");
+
 type PendingApproval = { id: string; summary: string; details?: string; expires_at?: string };
 // How long a finger rests on a message before its actions open.
 const LONG_PRESS_MS = 500;
@@ -181,12 +270,12 @@ function MessageSheet({ at, onReply, onCopy, onClose }: { at?: string; onReply: 
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/25" onClick={onClose}>
+    <div className="scrim fixed inset-0 bottom-[var(--keyboard-inset)] z-50 flex items-end justify-center" onClick={onClose}>
       <div
         role="dialog"
         aria-label="Message actions"
         onClick={(event) => event.stopPropagation()}
-        className="flex w-full flex-col gap-1 rounded-t-card bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lift"
+        className="flex w-full flex-col gap-1 rounded-t-card bg-card p-3 pb-[max(0.75rem,var(--safe-bottom))] shadow-lift"
       >
         {at && (
           <p className="px-4 pb-1 pt-2 text-caption text-muted-foreground">
@@ -284,10 +373,10 @@ function MessageBody({ text, isUserBubble }: { text: string; isUserBubble: boole
       className={cn(
         "prose max-w-none break-words text-body leading-6 sm:leading-7",
         "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-        "prose-pre:rounded-control prose-pre:text-small prose-code:font-mono prose-code:text-[0.85em] prose-code:before:content-none prose-code:after:content-none",
+        "prose-pre:rounded-control prose-pre:text-small prose-pre:overscroll-x-contain prose-code:font-mono prose-code:text-[0.85em] prose-code:before:content-none prose-code:after:content-none",
         isUserBubble
           ? "user-message prose-pre:bg-black/20"
-          : "markdown prose-code:rounded-mark prose-code:bg-muted prose-code:px-1 prose-code:py-0.5",
+          : "markdown prose-pre:bg-muted [&_:not(pre)>code]:rounded-mark [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5",
       )}
     >
       <Markdown
@@ -562,17 +651,18 @@ export function ChatPage({
   initialMessage?: { text: string; key: number };
   onInitialMessageSent?: () => void;
 }) {
-  const [history, setHistory] = useState<ChatMessage[]>([]);
+  // Every message on screen, in the order it happened: history, and what was
+  // just sent or received and is not in history yet. The backend records a turn
+  // only once it finishes, so a refetch in the middle of one -- an SSE
+  // reconnect while the model thinks -- must not erase what was just typed;
+  // reconcile keeps it.
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Whether the primary pointer is a finger, which decides whether a message's
   // footer is always shown (a finger has no hover to reveal it).
   const touch = usesTouchKeyboard();
-  // pending holds our own just-sent messages that loadHistory hasn't
-  // corroborated yet. The backend only durably records a turn once the
-  // whole model turn finishes (see ConversationService.Record), so a
-  // history refetch mid-turn -- e.g. on an SSE auto-reconnect while the
-  // model is still thinking -- must never silently erase what the user
-  // just typed by replacing it wholesale.
-  const [pending, setPending] = useState<ChatMessage[]>([]);
+  // Whether this chat's history has answered, so an empty one is not greeted as
+  // a new chat in the moment before its messages land.
+  const [loaded, setLoaded] = useState(threadId === null);
   const [typing, setTyping] = useState(false);
   // liveSteps is the running turn's status lines ("Calling web_search..."),
   // shown as the turn's working-out. liveRef mirrors it for the SSE handlers,
@@ -580,21 +670,20 @@ export function ChatPage({
   const [liveSteps, setLiveSteps] = useState<Step[]>([]);
   const liveRef = useRef<Step[]>([]);
   const turnStartRef = useRef<number | null>(null);
-  // Finished turns' steps, keyed by the reply's index in history. The index
-  // is what survives the history refetch that follows every reply.
-  const [activityByIndex, setActivityByIndex] = useState<Record<number, Activity>>({});
-  const historyCountRef = useRef(0);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   // Decided approvals, kept as a one-line record in the transcript so the
   // owner can see what they allowed after the card is gone.
   const [decisions, setDecisions] = useState<{ id: string; summary: string; approved: boolean }[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   // Whether the transcript is scrolled to its end. New replies follow the end
   // only while the owner is there; scrolled up, they keep their place.
   const [atBottom, setAtBottom] = useState(true);
   const atBottomRef = useRef(true);
+  // Whether the transcript is on its way to the end after Jump to latest, when
+  // passing through the middle does not mean the owner scrolled there.
+  const jumpingRef = useRef(false);
   const [selection, clearSelection] = useSelectionAnchor(transcriptRef);
   const [quote, setQuote] = useState<Quote | null>(null);
   // The message a long press opened, on a touch screen: its actions in a sheet.
@@ -616,7 +705,6 @@ export function ChatPage({
   }
   const threadRef = useRef<string | null>(threadId);
   const previousThreadId = useRef<string | null>(threadId);
-  const messages = [...history, ...pending];
   const lastAssistantIndex = messages.map((message) => message.role).lastIndexOf("assistant");
   // previousUserIndex is the owner message a reply answers, or -1 if there is none.
   function previousUserIndex(index: number): number {
@@ -636,13 +724,13 @@ export function ChatPage({
           at: row[2] || undefined,
           activity: readActivity(row[3]),
         }));
-        setHistory(remember(CACHE.history(targetThreadId), fetched));
-        historyCountRef.current = fetched.length;
-        // Drop any pending optimistic send the server has now caught up on;
-        // keep the rest showing until it does.
-        setPending((current) => current.filter((message) => !fetched.some((row) => row.role === "user" && row.text === message.text)));
+        remember(CACHE.history(targetThreadId), fetched);
+        // An answer for a chat that has since been left is only remembered.
+        if (threadRef.current !== targetThreadId) return;
+        setMessages((shown) => reconcile(fetched, shown));
+        setLoaded(true);
       })
-      .catch(() => {});
+      .catch(() => setLoaded(true));
   }
 
   useEffect(() => {
@@ -650,20 +738,18 @@ export function ChatPage({
     threadRef.current = threadId;
     // A chat opened before draws what it showed then, while loadHistory below
     // fetches what is new.
-    const remembered = threadId ? (recall<ChatMessage[]>(CACHE.history(threadId)) ?? []) : [];
-    setHistory(remembered);
+    const remembered = threadId ? recall<ChatMessage[]>(CACHE.history(threadId)) : [];
+    setLoaded(remembered !== undefined);
     // The first send creates the durable thread and changes this prop while
     // its message is still in flight. Keep that optimistic message visible;
     // a normal switch between existing chats should reset the pane.
-    if (!createdFromDraft) setPending([]);
+    if (!createdFromDraft) setMessages(remembered ?? []);
     setApprovals([]);
     setDecisions([]);
     setTyping(false);
     liveRef.current = [];
     turnStartRef.current = null;
     setLiveSteps([]);
-    setActivityByIndex({});
-    historyCountRef.current = remembered.length;
     setQuote(null);
     previousThreadId.current = threadId;
     if (!threadId) return;
@@ -683,22 +769,26 @@ export function ChatPage({
     source.addEventListener("message", (raw) => {
       const event = JSON.parse((raw as MessageEvent).data) as ChatEvent;
       const text = event.text ?? "";
-      const index = historyCountRef.current;
+      let activity: Activity | undefined;
       // Reasoning arrives before the reply it belongs to, so the turn's steps
       // and its typing line are only closed off by the reply itself.
       if (!text.startsWith(THINKING_PREFIX)) {
         setTyping(false);
         if (liveRef.current.length > 0) {
           const seconds = turnStartRef.current === null ? null : Math.round((Date.now() - turnStartRef.current) / 1000);
-          const finished = { steps: liveRef.current, seconds };
-          setActivityByIndex((current) => ({ ...current, [index]: finished }));
+          activity = { steps: liveRef.current, seconds };
         }
         liveRef.current = [];
         turnStartRef.current = null;
         setLiveSteps([]);
       }
-      historyCountRef.current = index + 1;
-      setHistory((current) => [...current, { id: event.id ?? `msg-${current.length}`, role: "assistant", text }]);
+      // After the message it answers, which may not be in history yet either.
+      // A picture whose reply is already here, recorded with it, adds nothing.
+      setMessages((current) => {
+        const last = current[current.length - 1];
+        if (last?.role === "assistant" && !last.live && text.trim() !== "" && last.text.includes(text.trim())) return current;
+        return [...current, { id: liveId(), eventId: event.id, live: true, role: "assistant", text, activity }];
+      });
       // A reply means the turn that recorded our pending send has finished;
       // reconcile now rather than waiting for the next reconnect.
       loadHistory();
@@ -719,7 +809,11 @@ export function ChatPage({
 
     source.addEventListener("edit", (raw) => {
       const event = JSON.parse((raw as MessageEvent).data) as ChatEvent;
-      setHistory((current) => current.map((message) => (message.id === event.id ? { ...message, text: event.text ?? "" } : message)));
+      setMessages((current) => {
+        // The newest with this id: the server's ids repeat after a restart.
+        const at = current.map((message) => message.eventId).lastIndexOf(event.id);
+        return event.id === undefined || at < 0 ? current : current.map((message, index) => (index === at ? { ...message, text: event.text ?? "" } : message));
+      });
     });
 
     source.addEventListener("approval", (raw) => {
@@ -737,14 +831,41 @@ export function ChatPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadId]);
 
-  useEffect(() => {
-    if (atBottomRef.current) scrollTranscriptToEnd();
-  }, [messages]);
+  // While the owner is at the end, the end stays in view: a chat opens there, a
+  // reply grows into view, and the keyboard opening or an image loading leaves
+  // the last line where it was. It is placed before the frame is painted, not
+  // scrolled to, so none of that is seen moving.
+  usePaintEffect(() => {
+    const host = transcriptRef.current;
+    const content = contentRef.current;
+    if (!host || !content || typeof ResizeObserver === "undefined") return;
+    const pin = () => {
+      if (!atBottomRef.current) return;
+      // A jump under way was aimed at the old end, so it is aimed again.
+      if (jumpingRef.current) host.scrollTo({ top: host.scrollHeight, behavior: "smooth" });
+      else host.scrollTop = host.scrollHeight;
+    };
+    const observer = new ResizeObserver(pin);
+    observer.observe(host);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+
+  // Another chat opens at its own end, wherever the last one was left.
+  usePaintEffect(() => {
+    atBottomRef.current = true;
+    jumpingRef.current = false;
+    setAtBottom(true);
+    const host = transcriptRef.current;
+    if (host) host.scrollTop = host.scrollHeight;
+  }, [threadId]);
 
   function onTranscriptScroll() {
     const host = transcriptRef.current;
     if (!host) return;
     const near = host.scrollHeight - host.scrollTop - host.clientHeight < 96;
+    if (jumpingRef.current && !near) return;
+    jumpingRef.current = false;
     atBottomRef.current = near;
     setAtBottom(near);
   }
@@ -752,15 +873,16 @@ export function ChatPage({
   // Scrolls the transcript alone. scrollIntoView also scrolled every ancestor,
   // overflow-hidden ones included, so opening a chat pushed the whole app's
   // shell, rail and all, up the window.
-  function scrollTranscriptToEnd() {
+  function scrollTranscriptToEnd(behavior: ScrollBehavior = "auto") {
     const host = transcriptRef.current;
-    host?.scrollTo({ top: host.scrollHeight, behavior: "smooth" });
+    host?.scrollTo({ top: host.scrollHeight, behavior });
   }
 
   function jumpToBottom() {
     atBottomRef.current = true;
+    jumpingRef.current = true;
     setAtBottom(true);
-    scrollTranscriptToEnd();
+    scrollTranscriptToEnd("smooth");
   }
 
   function rename(next: string) {
@@ -776,12 +898,14 @@ export function ChatPage({
   async function handleSend(text: string, quote: Quote | null, files: File[] = []) {
     // Sending is the owner asking to see the reply, so it brings them to the end.
     atBottomRef.current = true;
+    jumpingRef.current = false;
     setAtBottom(true);
+    scrollTranscriptToEnd();
     // The bubble is what history will record, so the recorded one replaces it:
     // the prompt the model reads, with a marker line per file.
     const attachments = files.map(attachmentOf);
     const prompt = withQuote(quote, text || (quote && attachments.length ? uploadPlaceholder(attachments) : text));
-    setPending((current) => [...current, { id: `local-${Date.now()}-${current.length}`, role: "user", text: recordedText(prompt, attachments), at: new Date().toISOString() }]);
+    setMessages((current) => [...current, { id: liveId(), live: true, role: "user", text: recordedText(prompt, attachments), at: new Date().toISOString() }]);
     try {
       const uploads = await Promise.all(files.map(encodeUpload));
       let target = threadRef.current;
@@ -875,7 +999,14 @@ export function ChatPage({
       <div
         ref={transcriptRef}
         onScroll={onTranscriptScroll}
-        onPointerDown={touch ? startMessagePress : undefined}
+        onPointerDown={(event) => {
+          // A finger or a wheel takes the scroll back from Jump to latest.
+          jumpingRef.current = false;
+          if (touch) startMessagePress(event);
+        }}
+        onWheel={() => {
+          jumpingRef.current = false;
+        }}
         onPointerUp={cancelMessagePress}
         onPointerMove={cancelMessagePress}
         onPointerCancel={cancelMessagePress}
@@ -918,8 +1049,8 @@ export function ChatPage({
             <ReplyIcon className="h-4 w-4" />
           </button>
         )}
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 sm:gap-7 sm:px-8 sm:py-10">
-          {messages.length === 0 && !typing && (
+        <div ref={contentRef} className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 sm:gap-7 sm:px-8 sm:py-10">
+          {messages.length === 0 && !typing && loaded && (
             <div className="py-16 text-center">
               <p className="font-voice text-title text-neutral-700">What can I do for you?</p>
             </div>
@@ -931,7 +1062,7 @@ export function ChatPage({
               const { body, attachments } = splitAttachments(recorded);
               const isQueued = typing && message.id.startsWith("pending-");
               return (
-                <div key={message.id} data-message-id={message.id} data-role="user" className="group flex animate-fade-in-up flex-col items-end gap-1">
+                <div key={message.id} data-message-id={message.id} data-role="user" className={cn("group flex flex-col items-end gap-1", entrance(message.id))}>
                   <div className="max-w-[88%] rounded-card bg-surface px-4 py-3 text-small text-foreground sm:max-w-[72%] sm:px-5">
                     {quoted !== null && (
                       <div className="mb-2.5 flex items-start rounded-control bg-black/5 px-3 py-2">
@@ -967,12 +1098,12 @@ export function ChatPage({
               const hasReply = messages.slice(index + 1).some((next) => next.role === "user" || !next.text.startsWith(THINKING_PREFIX));
               if (hasReply || typing) return null;
               return (
-                <div key={message.id} data-role="assistant" className="animate-fade-in-up">
+                <div key={message.id} data-role="assistant" className={entrance(message.id)}>
                   <TurnActivity thoughts={thoughtsBefore(messages, index + 1)} steps={[]} seconds={null} live={false} onOpenTraces={onOpenTraces} />
                 </div>
               );
             }
-            const activity = message.activity ?? activityByIndex[index];
+            const activity = message.activity;
             const thoughts = thoughtsBefore(messages, index);
             const isLatest = index === lastAssistantIndex;
             // Retry re-sends the owner message before this reply, and only on the
@@ -980,7 +1111,7 @@ export function ChatPage({
             const previous = isLatest && !typing ? previousUserIndex(index) : -1;
             const retryFrom = previous >= 0 && retryText(previous).body.trim() !== "" ? previous : -1;
             return (
-              <div key={message.id} data-message-id={message.id} data-role="assistant" className="group flex animate-fade-in-up flex-col gap-3 text-small">
+              <div key={message.id} data-message-id={message.id} data-role="assistant" className={cn("group flex flex-col gap-3 text-small", entrance(message.id))}>
                 {((activity?.steps.length ?? 0) > 0 || thoughts.length > 0) && (
                   <TurnActivity thoughts={thoughts} steps={activity?.steps ?? []} seconds={activity?.seconds ?? null} live={false} onOpenTraces={onOpenTraces} />
                 )}
@@ -1015,7 +1146,6 @@ export function ChatPage({
               {error}
             </p>
           )}
-          <div ref={bottomRef} />
         </div>
       </div>
       {/* The fade lets the transcript dissolve into the composer rather than

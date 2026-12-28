@@ -8,13 +8,15 @@ import { attachmentOf, recordedText, splitAttachments, uploadPlaceholder, upload
 test("an empty conversation uses one direct title and instruction", () => {
   const html = renderToStaticMarkup(
     createElement(ChatPage, {
-      threadId: "thread-1",
+      threadId: null,
       title: "Deploy the daemon",
     }),
   );
 
   expect(html).toContain("Deploy the daemon");
   expect(html).toContain("What can I do for you?");
+  // A chat that exists is not greeted as a new one while its messages load.
+  expect(renderToStaticMarkup(createElement(ChatPage, { threadId: "t-1", title: "Deploy the daemon" }))).not.toContain("What can I do for you?");
   expect(html).not.toContain("Conversation");
   expect(html).not.toContain("🥚");
 });

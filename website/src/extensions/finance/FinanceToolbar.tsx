@@ -6,6 +6,7 @@ import { Select } from "../../components/ui/select";
 import { KIND_LABEL, KINDS } from "./finance";
 import { SEARCH_DEBOUNCE_MS, SORTS, SORT_KEYS, chooseSort, filterCount, isFiltered, type EntryView } from "./finance-list";
 import { cn } from "../../lib/utils";
+import { revealMenu } from "../../lib/viewport";
 
 type Menu = "filter" | "sort" | null;
 
@@ -91,7 +92,7 @@ export function FinanceToolbar({
           <SlidersIcon className="h-[18px] w-[18px]" />
         </ToolButton>
         {menu === "filter" && (
-          <div className="absolute right-0 top-full z-20 mt-2 flex w-[min(15rem,calc(100vw-2.5rem))] flex-col gap-3 rounded-card border border-neutral-200 bg-card p-3 shadow-lg">
+          <div ref={revealMenu} className="absolute right-0 top-full z-20 mt-2 flex scroll-my-3 w-[min(15rem,calc(100vw-2.5rem))] flex-col gap-3 rounded-card border border-neutral-200 bg-card p-3 shadow-lg">
             <label className={`flex flex-col gap-1.5 ${FIELD_LABEL}`}>
               Kind
               <Select value={view.kind} onChange={(event) => onChange({ kind: event.target.value })} aria-label="Kind">
@@ -123,7 +124,7 @@ export function FinanceToolbar({
           <ArrowsUpDownIcon className="h-[18px] w-[18px]" />
         </ToolButton>
         {menu === "sort" && (
-          <div role="menu" aria-label="Sort by" className="absolute right-0 top-full z-20 mt-2 w-44 rounded-card border border-neutral-200 bg-card p-1.5 shadow-lg">
+          <div ref={revealMenu} role="menu" aria-label="Sort by" className="scroll-my-3 absolute right-0 top-full z-20 mt-2 w-44 rounded-card border border-neutral-200 bg-card p-1.5 shadow-lg">
             {SORT_KEYS.map((key) => {
               const active = view.sort === key;
               return (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { applyLook, applyTheme, checkSession, clearLook, clearSession, getAgent, getMode, logout, sessionEvents, writes, type Account, type Login, type Mode, type Theme } from "../lib/api";
 import { isTheme } from "../lib/theme";
 import { LoginPage } from "../auth/LoginPage";
@@ -58,6 +58,10 @@ export function App() {
   );
   const [activeThreadTitle, setActiveThreadTitle] = useState("New chat");
   const [draftChatOpen, setDraftChatOpen] = useState(false);
+  // Whether a chat has been picked, or could not be. The rail picks the first
+  // one when its list lands; until then the work area stays blank rather than
+  // asking for a choice that is about to be made.
+  const [chatPicked, setChatPicked] = useState(false);
   const [sidebarReloadKey, setSidebarReloadKey] = useState(0);
   // The extension window open over the current view, by extension id. An extension opens
   // as a popup rather than replacing the view, so the owner returns to the same
@@ -129,6 +133,7 @@ export function App() {
   function openThread(id: string | null) {
     setActiveThreadId(id);
     setDraftChatOpen(id === null);
+    setChatPicked(true);
     const nextPath = id ? pathForThread(id) : pathForView("chat");
     if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
   }
@@ -193,12 +198,12 @@ export function App() {
     // Picking a destination leaves any extension that was filling the work area.
     setActiveExtension(null);
     navigate(next);
-    if (window.matchMedia("(max-width: 767px)").matches) setSidebarOpen(false);
+    setDrawerOpen(false);
   }
 
   function openExtension(extensionId: string) {
     setActiveExtension(extensionId);
-    if (window.matchMedia("(max-width: 767px)").matches) setSidebarOpen(false);
+    setDrawerOpen(false);
   }
 
   useEffect(() => {
@@ -280,6 +285,7 @@ export function App() {
     setActiveThreadId(null);
     setActiveThreadTitle("New chat");
     setDraftChatOpen(false);
+    setChatPicked(false);
     setActiveExtension(null);
     setSidebarReloadKey((key) => key + 1);
     setStatus("unauthenticated");
@@ -361,10 +367,10 @@ export function App() {
   // side insets. The top inset stays zero because the home-screen app keeps
   // the default (opaque) status bar, declared in index.html.
   return (
-    <div data-keyboard={visible?.keyboard ? "open" : undefined} className="relative flex h-dvh flex-col overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:flex-row" style={visible ? { height: visible.height, top: visible.top } : undefined}>
+    <div data-keyboard={visible?.keyboard ? "open" : undefined} className="relative flex h-dvh flex-col overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:flex-row" style={visible ? ({ height: visible.height, top: visible.top, "--keyboard-inset": `${visible.below}px` } as CSSProperties) : undefined}>
       {sidebarOpen && (
         <div
-          className="absolute inset-0 z-20 bg-foreground/25 backdrop-blur-[2px] lg:hidden"
+          className="scrim absolute inset-0 z-20 backdrop-blur-[2px] lg:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-hidden="true"
         />
@@ -375,6 +381,7 @@ export function App() {
           activeThreadId={activeThreadId}
           onSelect={(id) => openThread(id)}
           onStartNew={() => openThread(null)}
+          onListFailed={() => setChatPicked(true)}
           onActiveTitleChange={setActiveThreadTitle}
           onCollapse={() => setSidebarOpen(false)}
           onDeleted={(id) => {
@@ -419,7 +426,9 @@ export function App() {
         </button>
       </div>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* Under an open drawer the page is out of reach, for a screen reader and
+          the tab key as much as for a finger. */}
+      <div {...({ inert: drawerOpen && !railPinned ? "" : undefined } as Record<string, string | undefined>)} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {restartPending && <RestartBar />}
         <div className="flex min-h-0 min-w-0 flex-1">
         {activeExtensionDef ? (
@@ -465,6 +474,8 @@ export function App() {
                 onInitialMessageSent={() => setAskOnOpen(null)}
               />
             </div>
+          ) : !chatPicked ? (
+            <div className="app-canvas flex-1" role="status" aria-label="Loading chats" />
           ) : (
             <div className="app-canvas flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
               <p className="text-small text-muted-foreground">Select a chat or start a new one.</p>

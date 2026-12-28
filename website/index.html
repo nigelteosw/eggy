@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- The status bar's colour: the default theme's background, before the script
+         below and then src/lib/api.ts put the painted one on both. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F5F1" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#120F0C" />
     <!-- Paints the last chosen palette and look before the app loads, so a dark-mode
          owner never sees a light frame first. Its key and values match
          src/lib/theme.ts; the app takes over as soon as the server answers. -->
@@ -12,6 +16,9 @@
           var stored = window.localStorage.getItem("eggy.theme");
           var dark = stored === "dark" || ((stored === null || stored === "system") && window.matchMedia("(prefers-color-scheme: dark)").matches);
           if (dark) document.documentElement.classList.add("dark");
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+            meta.setAttribute("content", dark ? "#120F0C" : "#F7F5F1");
+          });
           // The account's look, as src/lib/theme.ts caches it: colour tokens
           // for each palette, already checked by the server. Fonts load once
           // the app runs; until then the fallback face shows.
@@ -26,8 +33,6 @@
       })();
     </script>
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F5F1" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B0C0F" />
     <title>Eggy</title>
     <link rel="icon" href="/egg.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

@@ -66,6 +66,13 @@
     --safe-bottom: 0px;
   }
 
+  /* What the keyboard covers of the layout, set by the app's root. iOS keeps
+     position: fixed on the full-height layout, so anything fixed to its bottom
+     is under the keyboard unless it is lifted by this much. */
+  html {
+    --keyboard-inset: 0px;
+  }
+
   /* An icon's stroke follows the weight of the text it sits in, and its
      colour is the text's (currentColor), so a medium label never carries a
      hairline glyph or a bold one beside regular text. Icon in icons.tsx
@@ -121,6 +128,9 @@
     [role="radio"],
     [role="tab"] {
       min-height: 2.75rem !important;
+    }
+    button {
+      min-width: 2.75rem;
     }
   }
 
@@ -207,8 +217,31 @@
 }
 
 @layer components {
+  /* The padding keeps a field scrolled into view, and its focus ring, off the
+     edge. */
   .app-canvas {
     @apply bg-background;
+    scroll-padding-block: 0.75rem;
+  }
+
+  /* What dims the page behind a drawer, a sheet or a dialog. By day it is the
+     ink at a quarter; by night the ink is near white, and a wash of it would
+     light the page up instead, so it is black. */
+  .scrim {
+    background-color: oklch(var(--foreground) / 0.25);
+  }
+  .dark .scrim {
+    background-color: oklch(0 0 0 / 0.55);
+  }
+
+  /* A screen that shows a save bar keeps the bar's height clear at its end, so
+     the last control scrolls out from under it, and a focused field stops
+     above it. */
+  @media (max-width: 767px) {
+    .app-canvas:has([data-save-bar]) {
+      padding-bottom: 4.5rem;
+      scroll-padding-bottom: 5.25rem;
+    }
   }
 
   .surface-panel {
@@ -315,7 +348,7 @@
   }
 
   .trace-browser {
-    @apply grid min-h-0 flex-1 gap-3 overflow-y-auto p-3 sm:p-4;
+    @apply grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-3 sm:p-4;
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -374,7 +407,7 @@
     .trace-browser {
       grid-template-columns: 13rem 17rem minmax(0, 1fr);
       overflow: hidden;
-      @apply gap-3 p-4;
+      @apply content-stretch gap-3 p-4;
     }
     .trace-conversations,
     .trace-turns,

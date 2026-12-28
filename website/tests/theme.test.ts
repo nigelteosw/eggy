@@ -46,3 +46,23 @@ test("a near-grey gradient end takes the accent's hue so OKLCH does not sweep th
   expect(gradientStop("15.5% 0.006 264.4", "79.5")).toBe("oklch(15.5% 0.006 79.5)");
   expect(gradientStop("79% 0.105 300", "79.5")).toBe("oklch(79% 0.105 300)");
 });
+
+// The status bar is painted from these before the app runs. A colour left from
+// an older palette shows as a band above the page.
+test("index.html's theme colours are the default palettes' backgrounds", () => {
+  const html = readFileSync(join(import.meta.dir, "../index.html"), "utf8");
+  const themes = JSON.parse(readFileSync(join(import.meta.dir, "../../internal/themes/themes.json"), "utf8"));
+  const css = (triple: string) => {
+    const [l, c, h] = triple.split(" ");
+    const [L, C, H] = [parseFloat(l) / 100, Number(c), (Number(h) * Math.PI) / 180];
+    const [a, b] = [C * Math.cos(H), C * Math.sin(H)];
+    const [x, y, z] = [L + 0.3963377774 * a + 0.2158037573 * b, L - 0.1055613458 * a - 0.0638541728 * b, L - 0.0894841775 * a - 1.291485548 * b].map((v) => v ** 3);
+    return [4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z, -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z, -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z]
+      .map((v) => Math.round((v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055) * 255).toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase();
+  };
+  for (const scheme of ["light", "dark"] as const) {
+    expect(html).toContain(`media="(prefers-color-scheme: ${scheme})" content="#${css(themes[0][scheme].background)}"`);
+  }
+});

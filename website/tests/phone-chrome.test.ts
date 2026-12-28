@@ -23,7 +23,9 @@ test("the save bar shows only while a form has changes, and only below md", () =
   const html = renderToStaticMarkup(createElement(SaveBar, { dirty: true, saving: false, label: "Save soul", onSave: () => {} }));
   expect(html).toContain("Save soul");
   expect(html).toContain("md:hidden");
-  expect(html).toContain("env(safe-area-inset-bottom)");
+  // Above the home indicator, and above the keyboard while it is up.
+  expect(html).toContain("var(--safe-bottom)");
+  expect(html).toContain("bottom-[var(--keyboard-inset)]");
 });
 
 // An extension's page carries the menu button in its own heading row too, so

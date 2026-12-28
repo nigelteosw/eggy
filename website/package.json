@@ -8,6 +8,7 @@
     "test": "bun test",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "panel": "bun scripts/panel.ts",
     "audit:mobile": "bun scripts/mobile-audit.ts",
     "screens": "bun scripts/screens.ts"
   },

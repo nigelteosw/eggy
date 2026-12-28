@@ -560,6 +560,10 @@ function paint(theme: Theme): void {
     if (name.startsWith("--")) root.style.removeProperty(name);
   }
   for (const [name, value] of Object.entries(lookProperties(appliedLook, palette))) root.style.setProperty(name, value);
+  // The status bar follows what is painted. The device's own scheme picks
+  // between the two tags, so a palette chosen against it needs both set.
+  const background = getComputedStyle(root).getPropertyValue("--background").trim();
+  if (background) document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute("content", `oklch(${background})`));
 }
 
 function loadFont(family: string | undefined, preloaded: string): void {

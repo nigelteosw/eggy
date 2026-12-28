@@ -39,7 +39,9 @@ function readActivity(raw: string | undefined): Activity | undefined {
 }
 // at is when the message was written, as an ISO time. A reply that has not come
 // back from history yet has none, so its footer shows no time.
-type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; activity?: Activity };
+// live marks one sent or received here that history has not been seen to hold,
+// and eventId is the server's name for it, which an edit refers to.
+type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; activity?: Activity; live?: boolean; eventId?: string };
 
 // The backend delivers a model's reasoning as its own assistant message with
 // this prefix when the owner has thinking shown (see turns.run). The web view
@@ -78,32 +80,82 @@ function splitQuote(text: string): { quote: string | null; ownMessage: boolean; 
 // use has none.
 const usePaintEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-// reconcile lays a fresh history over what the chat is showing. Each message
-// keeps the id it is already drawn under, so the row on screen stays the same
-// row: history numbers its rows, while a message just sent or received was
-// drawn under an id of its own, and taking the new one would remove it and
-// draw it in again, a flash on every turn. Rows match by who wrote them and
-// what they say, the earliest first, so a second "yes" is not taken for the
-// first. unrecorded is what history does not hold yet.
-export function reconcile(fetched: ChatMessage[], history: ChatMessage[], pending: ChatMessage[]): { history: ChatMessage[]; unrecorded: ChatMessage[] } {
-  const waiting = [...history, ...pending];
-  const matched = fetched.map((message) => {
-    const at = waiting.findIndex((row) => row.role === message.role && row.text === message.text);
-    return at < 0 ? undefined : waiting.splice(at, 1)[0];
-  });
-  const used = new Set(matched.map((row) => row?.id));
-  return {
-    history: fetched.map((message, index) => {
-      const row = matched[index];
-      // The trace may not have the turn's steps yet; the live ones stand in.
-      if (row) return { ...message, id: row.id, activity: message.activity ?? row.activity };
-      let id = message.id;
-      while (used.has(id)) id += "+";
-      used.add(id);
-      return { ...message, id };
-    }),
-    unrecorded: pending.filter((message) => waiting.includes(message)),
+// A row's id is the browser's own. The server's message ids start again at a
+// restart, so a chat left open through one would see the same id twice.
+let liveRows = 0;
+const liveId = () => `live-${++liveRows}`;
+
+// reconcile lays a fresh history over what the chat is showing. A message
+// keeps the id it is already drawn under, so its row stays the same row: a new
+// id would remove it and draw it in again, a flash on every turn.
+//
+// Rows match by who wrote them and what they say, the earliest first, so a
+// second "yes" is not taken for the first. A turn is not always recorded as it
+// was sent: text and its image become one row, and a "noted" line may be left
+// off. So a recorded reply may also take over a live one of the same turn when
+// one's words hold the other's, and any other live row those words cover goes.
+// What history will never hold (a failure notice) or does not hold yet stays,
+// after the row it followed. Reasoning goes once its reply is recorded.
+export function reconcile(fetched: ChatMessage[], shown: ChatMessage[]): ChatMessage[] {
+  const words = fetched.map((row) => row.text.trim());
+  const from = new Map<number, number>(); // fetched index -> shown index
+  const to = new Map<number, number>(); // shown index -> fetched index
+  const match = (recorded: number, drawn: number) => {
+    from.set(recorded, drawn);
+    to.set(drawn, recorded);
   };
+  fetched.forEach((row, index) => {
+    const at = shown.findIndex((other, k) => !to.has(k) && other.role === row.role && other.text.trim() === words[index]);
+    if (at >= 0) match(index, at);
+  });
+
+  // The recorded replies to the owner message a shown row came after.
+  const repliesFor = (at: number): number[] => {
+    for (let k = at - 1; k >= 0; k--) {
+      const asked = shown[k].role === "user" ? to.get(k) : undefined;
+      if (asked === undefined) continue;
+      const replies: number[] = [];
+      for (let n = asked + 1; n < fetched.length && fetched[n].role === "assistant"; n++) replies.push(n);
+      return replies;
+    }
+    return [];
+  };
+  const kept = new Map<number, ChatMessage[]>(); // the fetched index they follow, -1 for before all
+  let anchor = -1;
+  shown.forEach((row, at) => {
+    const recorded = to.get(at);
+    if (recorded !== undefined) {
+      anchor = Math.max(anchor, recorded);
+      return;
+    }
+    if (!row.live) return;
+    if (row.role === "assistant") {
+      const replies = repliesFor(at);
+      if (replies.length > 0 && row.text.startsWith(THINKING_PREFIX)) return;
+      const said = row.text.trim();
+      const same = replies.filter((n) => said !== "" && words[n] !== "" && (words[n].includes(said) || said.includes(words[n])));
+      const free = same.find((n) => !from.has(n));
+      if (free !== undefined) {
+        match(free, at);
+        anchor = Math.max(anchor, free);
+        return;
+      }
+      if (same.some((n) => words[n].includes(said))) return;
+    }
+    kept.set(anchor, [...(kept.get(anchor) ?? []), row]);
+  });
+
+  const used = new Set([...to.keys()].map((at) => shown[at].id));
+  const rows = [...(kept.get(-1) ?? [])];
+  fetched.forEach((row, index) => {
+    const at = from.get(index);
+    let id = at === undefined ? row.id : shown[at].id;
+    while (at === undefined && used.has(id)) id += "+";
+    used.add(id);
+    // The trace may not have the turn's steps yet; the live ones stand in.
+    rows.push({ ...row, id, activity: row.activity ?? (at === undefined ? undefined : shown[at].activity) }, ...(kept.get(index) ?? []));
+  });
+  return rows;
 }
 
 // A message that arrives while the chat is open eases in. One that was there
@@ -599,20 +651,18 @@ export function ChatPage({
   initialMessage?: { text: string; key: number };
   onInitialMessageSent?: () => void;
 }) {
-  const [history, setHistory] = useState<ChatMessage[]>([]);
+  // Every message on screen, in the order it happened: history, and what was
+  // just sent or received and is not in history yet. The backend records a turn
+  // only once it finishes, so a refetch in the middle of one -- an SSE
+  // reconnect while the model thinks -- must not erase what was just typed;
+  // reconcile keeps it.
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Whether the primary pointer is a finger, which decides whether a message's
   // footer is always shown (a finger has no hover to reveal it).
   const touch = usesTouchKeyboard();
   // Whether this chat's history has answered, so an empty one is not greeted as
   // a new chat in the moment before its messages land.
   const [loaded, setLoaded] = useState(threadId === null);
-  // pending holds what was just sent, and what was just received, in the
-  // order it happened, until loadHistory has it. The backend only durably records a turn once the
-  // whole model turn finishes (see ConversationService.Record), so a
-  // history refetch mid-turn -- e.g. on an SSE auto-reconnect while the
-  // model is still thinking -- must never silently erase what the user
-  // just typed by replacing it wholesale.
-  const [pending, setPending] = useState<ChatMessage[]>([]);
   const [typing, setTyping] = useState(false);
   // liveSteps is the running turn's status lines ("Calling web_search..."),
   // shown as the turn's working-out. liveRef mirrors it for the SSE handlers,
@@ -655,9 +705,6 @@ export function ChatPage({
   }
   const threadRef = useRef<string | null>(threadId);
   const previousThreadId = useRef<string | null>(threadId);
-  const messages = [...history, ...pending];
-  const shownRef = useRef({ history, pending });
-  shownRef.current = { history, pending };
   const lastAssistantIndex = messages.map((message) => message.role).lastIndexOf("assistant");
   // previousUserIndex is the owner message a reply answers, or -1 if there is none.
   function previousUserIndex(index: number): number {
@@ -680,10 +727,7 @@ export function ChatPage({
         remember(CACHE.history(targetThreadId), fetched);
         // An answer for a chat that has since been left is only remembered.
         if (threadRef.current !== targetThreadId) return;
-        const next = reconcile(fetched, shownRef.current.history, shownRef.current.pending);
-        shownRef.current = { history: next.history, pending: next.unrecorded };
-        setHistory(next.history);
-        setPending(next.unrecorded);
+        setMessages((shown) => reconcile(fetched, shown));
         setLoaded(true);
       })
       .catch(() => setLoaded(true));
@@ -695,12 +739,11 @@ export function ChatPage({
     // A chat opened before draws what it showed then, while loadHistory below
     // fetches what is new.
     const remembered = threadId ? recall<ChatMessage[]>(CACHE.history(threadId)) : [];
-    setHistory(remembered ?? []);
     setLoaded(remembered !== undefined);
     // The first send creates the durable thread and changes this prop while
     // its message is still in flight. Keep that optimistic message visible;
     // a normal switch between existing chats should reset the pane.
-    if (!createdFromDraft) setPending([]);
+    if (!createdFromDraft) setMessages(remembered ?? []);
     setApprovals([]);
     setDecisions([]);
     setTyping(false);
@@ -740,7 +783,12 @@ export function ChatPage({
         setLiveSteps([]);
       }
       // After the message it answers, which may not be in history yet either.
-      setPending((current) => [...current, { id: event.id ?? `msg-${Date.now()}-${current.length}`, role: "assistant", text, activity }]);
+      // A picture whose reply is already here, recorded with it, adds nothing.
+      setMessages((current) => {
+        const last = current[current.length - 1];
+        if (last?.role === "assistant" && !last.live && text.trim() !== "" && last.text.includes(text.trim())) return current;
+        return [...current, { id: liveId(), eventId: event.id, live: true, role: "assistant", text, activity }];
+      });
       // A reply means the turn that recorded our pending send has finished;
       // reconcile now rather than waiting for the next reconnect.
       loadHistory();
@@ -761,9 +809,11 @@ export function ChatPage({
 
     source.addEventListener("edit", (raw) => {
       const event = JSON.parse((raw as MessageEvent).data) as ChatEvent;
-      const edit = (current: ChatMessage[]) => current.map((message) => (message.id === event.id ? { ...message, text: event.text ?? "" } : message));
-      setHistory(edit);
-      setPending(edit);
+      setMessages((current) => {
+        // The newest with this id: the server's ids repeat after a restart.
+        const at = current.map((message) => message.eventId).lastIndexOf(event.id);
+        return event.id === undefined || at < 0 ? current : current.map((message, index) => (index === at ? { ...message, text: event.text ?? "" } : message));
+      });
     });
 
     source.addEventListener("approval", (raw) => {
@@ -790,7 +840,10 @@ export function ChatPage({
     const content = contentRef.current;
     if (!host || !content || typeof ResizeObserver === "undefined") return;
     const pin = () => {
-      if (atBottomRef.current && !jumpingRef.current) host.scrollTop = host.scrollHeight;
+      if (!atBottomRef.current) return;
+      // A jump under way was aimed at the old end, so it is aimed again.
+      if (jumpingRef.current) host.scrollTo({ top: host.scrollHeight, behavior: "smooth" });
+      else host.scrollTop = host.scrollHeight;
     };
     const observer = new ResizeObserver(pin);
     observer.observe(host);
@@ -852,7 +905,7 @@ export function ChatPage({
     // the prompt the model reads, with a marker line per file.
     const attachments = files.map(attachmentOf);
     const prompt = withQuote(quote, text || (quote && attachments.length ? uploadPlaceholder(attachments) : text));
-    setPending((current) => [...current, { id: `local-${Date.now()}-${current.length}`, role: "user", text: recordedText(prompt, attachments), at: new Date().toISOString() }]);
+    setMessages((current) => [...current, { id: liveId(), live: true, role: "user", text: recordedText(prompt, attachments), at: new Date().toISOString() }]);
     try {
       const uploads = await Promise.all(files.map(encodeUpload));
       let target = threadRef.current;
